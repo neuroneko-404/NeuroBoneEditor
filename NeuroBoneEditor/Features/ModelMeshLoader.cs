@@ -512,7 +512,12 @@ public static partial class ModelMeshLoader
         return TransformMatrix.Identity;
     }
 
-    public static ViewerModelPart? ReadModel(byte[] bytes, string gamePath, bool skinOnly = false)
+    [GeneratedRegex(@"^atr_[a-z]v_([a-j])$", RegexOptions.IgnoreCase)]
+    private static partial Regex AttributeRegex();
+
+    /// <param name="withoutSkin">Leave out the body that clothes bring along, unless there is nothing else.</param>
+    /// <param name="attributes">Which switchable parts are on, one bit each, or null for all.</param>
+    public static ViewerModelPart? ReadModel(byte[] bytes, string gamePath, bool skinOnly = false, bool withoutSkin = false, ushort? attributes = null)
     {
         var mdl = new MdlFile(bytes);
         if (!mdl.Valid || mdl.LodCount == 0 || mdl.Lods.Length == 0)
@@ -532,13 +537,21 @@ public static partial class ModelMeshLoader
         // Skin materials carry a body number, such as mt_c0201b0001_a. Mods may name theirs differently, so keep all if none match.
         bool IsSkin(int m) => mdl.Meshes[m].MaterialIndex < mdl.Materials.Length && SkinRegex().IsMatch(mdl.Materials[mdl.Meshes[m].MaterialIndex]);
         skinOnly = skinOnly && Enumerable.Range(first, Math.Max(0, last - first)).Any(IsSkin);
+        withoutSkin = withoutSkin && Enumerable.Range(first, Math.Max(0, last - first)).Any(m => !IsSkin(m));
+
+        uint off = 0;
+        for (var i = 0; attributes is { } on && i < Math.Min(mdl.Attributes.Length, 32); i++)
+        {
+            if (AttributeRegex().Match(mdl.Attributes[i]) is { Success: true } match && (on >> (char.ToLowerInvariant(match.Groups[1].Value[0]) - 'a') & 1) == 0)
+                off |= 1u << i;
+        }
 
         // Body mods carry every piercing style at once and hide them with a see-through texture, which the viewer does not read.
         bool IsPiercing(int m) => mdl.Meshes[m].MaterialIndex < mdl.Materials.Length
             && mdl.Materials[mdl.Meshes[m].MaterialIndex].Contains("piercing", StringComparison.OrdinalIgnoreCase);
         for (var m = first; m < last; m++)
         {
-            if (IsPiercing(m) || skinOnly && !IsSkin(m))
+            if (IsPiercing(m) || skinOnly && !IsSkin(m) || withoutSkin && IsSkin(m))
                 continue;
 
             var mesh = mdl.Meshes[m];
@@ -576,8 +589,14 @@ public static partial class ModelMeshLoader
 
             var baseVertex = positions.Count;
             positions.AddRange(local);
-            foreach (var index in triangles)
-                indices.Add(baseVertex + index);
+            var hidden = off == 0 ? [] : Enumerable.Range(mesh.SubMeshIndex, mesh.SubMeshCount).Where(s => s < mdl.SubMeshes.Length)
+                .Select(s => mdl.SubMeshes[s]).Where(s => (s.AttributeIndexMask & off) != 0)
+                .Select(s => (Start: (long)s.IndexOffset - mesh.StartIndex, End: (long)s.IndexOffset - mesh.StartIndex + s.IndexCount)).ToArray();
+            for (var i = 0; i < triangles.Length; i++)
+            {
+                if (hidden.Length == 0 || !hidden.Any(h => i >= h.Start && i < h.End))
+                    indices.Add(baseVertex + triangles[i]);
+            }
 
             ReadInfluences(mdl, m, influenceStart, influenceBones, influenceWeights);
         }

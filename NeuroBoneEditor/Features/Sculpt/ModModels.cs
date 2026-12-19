@@ -1,0 +1,184 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using Newtonsoft.Json.Linq;
+
+namespace NeuroBoneEditor.Features.Sculpt;
+
+public sealed record ModOptionGroup(string Name, bool OnlyOne, string[] Options);
+
+/// <summary>
+/// The models of a Penumbra mod, and which of them its options turn on. The mod folder is only read.
+/// </summary>
+public sealed partial class ModModels
+{
+    private sealed record Choice(string Name, int Priority, JObject Data);
+
+    private sealed record Group(string Name, string Type, int Priority, ulong Default, List<Choice> Options, List<JObject> Containers, JObject Data);
+
+    private readonly string _folder;
+    private readonly JObject? _always;
+    private readonly List<Group> _groups = new();
+
+    /// <summary>One model of the mod.</summary>
+    /// <param name="Attributes">Which parts of the model are shown, one bit each, or null if the mod does not say.</param>
+    public readonly record struct Model(string GamePath, string File, ushort? Attributes);
+
+    public IReadOnlyList<ModOptionGroup> Groups { get; }
+
+    public ModModels(string folder)
+    {
+        _folder = folder;
+        var meta = Read(Path.Combine(folder, "meta.json")) ?? new JObject();
+
+        // Newer mods keep everything in one file, older ones have a file for every group.
+        _always = meta["DefaultData"] as JObject ?? Read(Path.Combine(folder, "default_mod.json"));
+        var groups = meta["Groups"] is JArray list
+            ? list.OfType<JObject>()
+            : Directory.EnumerateFiles(folder, "group_*.json").OrderBy(f => f, StringComparer.OrdinalIgnoreCase).Select(Read).OfType<JObject>();
+        foreach (var group in groups)
+        {
+            var options = (group["Options"] as JArray)?.OfType<JObject>().Select(o => new Choice((string?)o["Name"] ?? string.Empty, Number(o["Priority"]), o)).ToList() ?? [];
+            _groups.Add(new Group((string?)group["Name"] ?? string.Empty, (string?)group["Type"] ?? "Single", Number(group["Priority"]),
+                (ulong?)group["DefaultSettings"] ?? 0, options, (group["Containers"] as JArray)?.OfType<JObject>().ToList() ?? [], group));
+        }
+
+        Groups = _groups.Where(g => g.Options.Count > 0 && Matters(g)).Select(g => new ModOptionGroup(g.Name, g.Type == "Single", g.Options.Select(o => o.Name).ToArray())).ToList();
+    }
+
+    private static JObject? Read(string file)
+        => File.Exists(file) ? JObject.Parse(File.ReadAllText(file)) : null;
+
+    private static int Number(JToken? token)
+        => token is { Type: JTokenType.Integer } ? (int)token : 0;
+
+    /// <summary>Options that only change colors or sounds make no difference here.</summary>
+    private static bool Matters(Group group)
+        => group.Type == "Imc" || group.Options.Select(o => o.Data).Concat(group.Containers)
+            .Any(d => (d["Files"] as JObject)?.Properties().Any(p => IsItem(p.Name)) == true || Masks(d).Any());
+
+    /// <summary>What is chosen in every group when nobody chose anything.</summary>
+    public Dictionary<string, List<string>> Defaults()
+    {
+        var chosen = new Dictionary<string, List<string>>();
+        foreach (var group in _groups)
+        {
+            chosen[group.Name] = group.Type == "Single"
+                ? group.Options.Skip((int)Math.Min(group.Default, 1000)).Take(1).Select(o => o.Name).ToList()
+                : group.Options.Where((_, i) => i < 64 && (group.Default >> i & 1) != 0).Select(o => o.Name).ToList();
+        }
+
+        return chosen;
+    }
+
+    /// <summary>The models that are on with these options. Follows the order Penumbra uses: the highest priority wins, then the last group.</summary>
+    public List<Model> Find(IReadOnlyDictionary<string, List<string>> chosen)
+    {
+        var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var masks = new Dictionary<string, ushort>(StringComparer.OrdinalIgnoreCase);
+
+        void Add(JObject? data)
+        {
+            if (data?["Files"] is JObject list)
+            {
+                foreach (var (gamePath, file) in list)
+                {
+                    if (IsItem(gamePath) && (string?)file is { Length: > 0 } path)
+                        files.TryAdd(gamePath.Replace('\\', '/').ToLowerInvariant(), path.Replace('\\', '/'));
+                }
+            }
+
+            if (data == null)
+                return;
+
+            foreach (var (item, mask) in Masks(data))
+                masks.TryAdd(item, mask);
+        }
+
+        foreach (var group in _groups.AsEnumerable().Reverse().OrderByDescending(g => g.Priority))
+        {
+            var on = chosen.GetValueOrDefault(group.Name) ?? [];
+            switch (group.Type)
+            {
+                case "Single":
+                    Add(group.Options.FirstOrDefault(o => on.Contains(o.Name))?.Data);
+                    break;
+                case "Combining":
+                {
+                    var index = 0;
+                    for (var i = 0; i < Math.Min(group.Options.Count, 20); i++)
+                        index |= on.Contains(group.Options[i].Name) ? 1 << i : 0;
+                    Add(group.Containers.ElementAtOrDefault(index));
+                    break;
+                }
+                case "Imc":
+                {
+                    var picked = group.Options.Where(o => on.Contains(o.Name)).ToList();
+                    if (picked.Any(o => (bool?)o.Data["IsDisableSubMod"] == true) || group.Data["Identifier"] is not JObject target || ItemOf(target) is not { } item)
+                        break;
+
+                    // Options switch parts over: something that is on by default goes off.
+                    var mask = picked.Aggregate(Number(group.Data["DefaultEntry"]?["AttributeMask"]), (m, o) => m ^ Number(o.Data["AttributeMask"]));
+                    masks.TryAdd(item, (ushort)mask);
+                    break;
+                }
+                default:
+                    foreach (var option in group.Options.Where(o => on.Contains(o.Name)).OrderByDescending(o => o.Priority))
+                        Add(option.Data);
+                    break;
+            }
+        }
+
+        Add(_always);
+        return files.Select(f => new Model(f.Key, Path.Combine(_folder, f.Value), masks.TryGetValue(KeyOf(f.Key), out var mask) ? mask : null))
+            .Where(m => !m.File.Contains("..") && File.Exists(m.File)).ToList();
+    }
+
+    private static IEnumerable<(string Item, ushort Mask)> Masks(JObject data)
+    {
+        if (data["Manipulations"] is not JArray list)
+            yield break;
+
+        foreach (var change in list.OfType<JObject>())
+        {
+            if ((string?)change["Type"] == "Imc" && change["Manipulation"] is JObject what && ItemOf(what) is { } item && what["Entry"]?["AttributeMask"] is { } mask)
+                yield return (item, (ushort)Number(mask));
+        }
+    }
+
+    private static string? ItemOf(JObject target)
+    {
+        var slot = (string?)target["EquipSlot"] switch
+        {
+            "Head" => "met", "Body" => "top", "Hands" => "glv", "Legs" => "dwn", "Feet" => "sho",
+            "Ears" => "ear", "Neck" => "nek", "Wrists" => "wrs", "RFinger" => "rir", "LFinger" => "ril",
+            _ => null
+        };
+        var kind = (string?)target["ObjectType"] switch { "Equipment" => "e", "Accessory" => "a", _ => null };
+        return slot == null || kind == null ? null : $"{kind}{Number(target["PrimaryId"]):D4}_{slot}";
+    }
+
+    /// <summary>Clothes, jewelry and hair: the things that can be laid over the body.</summary>
+    public static bool IsItem(string gamePath)
+        => ItemRegex().IsMatch(gamePath.Replace('\\', '/'));
+
+    /// <summary>The same for every race, such as e6039_met.</summary>
+    public static string KeyOf(string gamePath)
+    {
+        var name = Path.GetFileNameWithoutExtension(gamePath.Replace('\\', '/')).ToLowerInvariant();
+        return name.Length > 5 && name[0] == 'c' ? name[5..] : name;
+    }
+
+    public static string SlotName(string key)
+        => key.Split('_')[^1] switch
+        {
+            "met" => "Hat", "top" => "Top", "glv" => "Gloves", "dwn" => "Legs", "sho" => "Shoes", "ear" => "Earrings",
+            "nek" => "Necklace", "wrs" => "Bracelets", "rir" => "Right ring", "ril" => "Left ring", "hir" => "Hair",
+            var other => other
+        };
+
+    [GeneratedRegex(@"^chara/(equipment/e\d{4}|accessory/a\d{4}|human/c\d{4}/obj/hair/h\d{4})/model/c\d{4}\w+\.mdl$", RegexOptions.IgnoreCase)]
+    private static partial Regex ItemRegex();
+}

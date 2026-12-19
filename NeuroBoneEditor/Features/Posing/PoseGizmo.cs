@@ -25,7 +25,7 @@ public sealed class PoseGizmo
     private float _rowHeight;
     private int _dragging = None;
 
-    public PoseGizmoMode Mode { get; private set; } = PoseGizmoMode.Rotation;
+    public PoseGizmoMode Mode { get; set; } = PoseGizmoMode.Rotation;
 
     public bool IsDragging
         => _dragging != None;

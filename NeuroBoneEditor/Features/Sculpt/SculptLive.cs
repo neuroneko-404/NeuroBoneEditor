@@ -78,7 +78,7 @@ public sealed class SculptLive : IDisposable
 
     /// <summary>The model files of the character, as the mods have them, so without the sculpt that may be on it.</summary>
     public sealed record Sources(List<(string Resolved, string GamePath)> Worn, List<(string Resolved, string GamePath)> Body, string Deformer,
-        ushort Race, Dictionary<string, string> BoneParents, Guid Collection);
+        ushort Race, Dictionary<string, string> BoneParents, Guid Collection, string ModFolder);
 
     /// <summary>Has to run on the main thread of the game.</summary>
     /// <param name="who">Whose models to find. The player's own if not given.</param>
@@ -131,13 +131,24 @@ public sealed class SculptLive : IDisposable
                     parents.TryAdd(node.Name, nodes[node.Parent].Name);
             }
 
-            return new Sources(worn, body, resolve.Invoke(ModelMeshLoader.RacialDeformerPath, player.ObjectIndex), race, parents, collection.Id);
+            return new Sources(worn, body, resolve.Invoke(ModelMeshLoader.RacialDeformerPath, player.ObjectIndex), race, parents, collection.Id, new GetModDirectory(_pi).Invoke());
         }
         finally
         {
             if (lift)
                 new AddTemporaryMod(_pi).Invoke(Tag, _collection, _paths, string.Empty, Priority);
         }
+    }
+
+    /// <summary>The folder and name of every mod in Penumbra.</summary>
+    public Dictionary<string, string> Mods()
+        => new GetModList(_pi).Invoke();
+
+    /// <summary>The options that are chosen for a mod in Penumbra, or null if it was never set up there.</summary>
+    public Dictionary<string, List<string>>? ChosenOptions(Guid collection, string mod, string name)
+    {
+        var (answer, settings) = new GetCurrentModSettings(_pi).Invoke(collection, mod, name);
+        return answer == PenumbraApiEc.Success && settings is { } found ? found.Item3.ToDictionary(o => o.Key, o => o.Value.ToList()) : null;
     }
 
     public byte[]? ReadFile(string resolved, string gamePath)
@@ -201,11 +212,12 @@ public sealed class SculptLive : IDisposable
 
             var shape = preset.Shape;
             var clothes = _store.Settings.ClothesFollow;
+            var items = preset.Items.Select(i => i.Copy()).Where(i => i.Places.Count > 0).ToList();
             Task.Run(() =>
             {
                 try
                 {
-                    var paths = WriteModels(sources, SculptField.Unpack(shape), clothes, out var problems);
+                    var paths = WriteModels(sources, SculptField.Unpack(shape), items, clothes, out var problems);
                     _framework.RunOnFrameworkThread(() => PutOn(run, sources, paths, problems));
                 }
                 catch (Exception ex)
@@ -228,11 +240,11 @@ public sealed class SculptLive : IDisposable
         Refresh();
     }
 
-    private Dictionary<string, string> WriteModels(Sources sources, List<SculptPoint> points, bool clothes, out List<string> problems)
+    private Dictionary<string, string> WriteModels(Sources sources, List<SculptPoint> points, List<SculptItem> items, bool clothes, out List<string> problems)
     {
         problems = new List<string>();
         var paths = new Dictionary<string, string>();
-        if (points.Count == 0)
+        if (points.Count == 0 && items.Count == 0)
             return paths;
 
         var fields = new Dictionary<SculptGroup, SculptField>();
@@ -244,12 +256,13 @@ public sealed class SculptLive : IDisposable
         foreach (var (resolved, gamePath) in sources.Body.Concat(sources.Worn.Where(w => !body.Contains(w.GamePath))))
         {
             var (group, isClothes) = body.Contains(gamePath) ? (SculptGroup.Body, false) : KindOf(gamePath);
-            if (group == SculptGroup.None || isClothes && !clothes)
-                continue;
-
-            if (!fields.TryGetValue(group, out var field))
+            var place = body.Contains(gamePath) ? null : FindPlace(items, sources.ModFolder, resolved, gamePath);
+            SculptField? field = null;
+            if (group != SculptGroup.None && (clothes || !isClothes) && !fields.TryGetValue(group, out field))
                 fields[group] = field = new SculptField(points, group);
-            if (field.IsEmpty)
+            if (field is { IsEmpty: true })
+                field = null;
+            if (field == null && place == null)
                 continue;
 
             var name = Path.GetFileName(gamePath);
@@ -273,7 +286,7 @@ public sealed class SculptLive : IDisposable
                     }
                 }
 
-                if (ModelMeshLoader.Reshape(bytes, field, deformers, sources.BoneParents, isClothes) is not { } changed)
+                if (ModelMeshLoader.Reshape(bytes, field, deformers, sources.BoneParents, isClothes, place) is not { } changed)
                     continue;
 
                 // Named after what is in it: the game keeps files it knows by name, so a new shape needs a new name.
@@ -294,6 +307,20 @@ public sealed class SculptLive : IDisposable
         }
 
         return paths;
+    }
+
+    /// <summary>Where a worn piece was moved to. Only counts for the mod it was moved for, as another mod can use the same item for something else.</summary>
+    private static SculptPlace? FindPlace(List<SculptItem> items, string modFolder, string resolved, string gamePath)
+    {
+        if (!ModModels.IsItem(gamePath))
+            return null;
+
+        var key = ModModels.KeyOf(gamePath);
+        var file = resolved.Replace('\\', '/');
+        var root = modFolder.Replace('\\', '/').TrimEnd('/');
+        return items.OrderBy(i => i.Mod.Length == 0)
+            .Where(i => i.Mod.Length == 0 || file.StartsWith($"{root}/{i.Mod}/", StringComparison.OrdinalIgnoreCase))
+            .Select(i => i.Places.GetValueOrDefault(key)).FirstOrDefault(p => p != null);
     }
 
     private static (SculptGroup Group, bool Clothes) KindOf(string gamePath)
@@ -466,7 +493,8 @@ public sealed class SculptLive : IDisposable
             return 0;
 
         var hash = new HashCode();
-        foreach (var slot in (ReadOnlySpan<HumanSlot>)[HumanSlot.Body, HumanSlot.Hands, HumanSlot.Legs, HumanSlot.Feet, HumanSlot.Face, HumanSlot.Ear])
+        foreach (var slot in (ReadOnlySpan<HumanSlot>)[HumanSlot.Body, HumanSlot.Hands, HumanSlot.Legs, HumanSlot.Feet, HumanSlot.Face, HumanSlot.Ear,
+                     HumanSlot.Head, HumanSlot.Hair, HumanSlot.Ears, HumanSlot.Neck, HumanSlot.Wrists, HumanSlot.RFinger, HumanSlot.LFinger])
             hash.Add(model.GetModelId(slot).Id);
         hash.Add(BoneSkeletonReader.RaceCode(player.Address));
         hash.Add(new GetCollectionForObject(_pi).Invoke(player.ObjectIndex).EffectiveCollection.Id);

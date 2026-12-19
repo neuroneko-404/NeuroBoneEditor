@@ -18,8 +18,10 @@ public static partial class ModelMeshLoader
     /// </summary>
     /// <param name="deformers">The steps that fit this model to the character's race, or null if it was made for that race.</param>
     /// <param name="clothes">Clothes can be turned any way, so their fabric follows the closest skin. Skin only follows skin that faces the same way.</param>
+    /// <param name="place">Where the whole model is moved to, after the sculpt.</param>
     /// <returns>Null if the sculpt does not touch this model.</returns>
-    public static byte[]? Reshape(byte[] original, Sculpt.SculptField field, List<RacialDeformer>? deformers, IReadOnlyDictionary<string, string> boneParents, bool clothes)
+    public static byte[]? Reshape(byte[] original, Sculpt.SculptField? field, List<RacialDeformer>? deformers, IReadOnlyDictionary<string, string> boneParents, bool clothes,
+        Sculpt.SculptPlace? place = null)
     {
         var mdl = new MdlFile(original);
         if (!mdl.Valid)
@@ -36,14 +38,14 @@ public static partial class ModelMeshLoader
                 .Concat(Enumerable.Range(info.ShadowMeshIndex, info.ShadowMeshCount))
                 .Where(m => m < mdl.Meshes.Length && m < mdl.VertexDeclarations.Length).Distinct();
             foreach (var m in meshes)
-                touched += ReshapeMesh(mdl, m, lod, bytes, start, field, deformers, boneParents, clothes);
+                touched += ReshapeMesh(mdl, m, lod, bytes, start, field, deformers, boneParents, clothes, place);
         }
 
         return touched > 0 ? bytes : null;
     }
 
-    private static int ReshapeMesh(MdlFile mdl, int meshIndex, int lod, byte[] bytes, int start, Sculpt.SculptField field,
-        List<RacialDeformer>? deformers, IReadOnlyDictionary<string, string> boneParents, bool clothes)
+    private static int ReshapeMesh(MdlFile mdl, int meshIndex, int lod, byte[] bytes, int start, Sculpt.SculptField? field,
+        List<RacialDeformer>? deformers, IReadOnlyDictionary<string, string> boneParents, bool clothes, Sculpt.SculptPlace? place)
     {
         var mesh = mdl.Meshes[meshIndex];
         var data = mdl.RemainingData;
@@ -92,8 +94,12 @@ public static partial class ModelMeshLoader
             if (skin && normals is { } normal && ReadDirection(data, normal.At(v), normal.Type) is var stored && stored.LengthSquared() > 0.25f)
                 facing = stored;
 
-            if (!field.Find(fitted[v], facing, out var offset, out var turn))
+            var (offset, turn) = (Vector3.Zero, Vector3.Zero);
+            if (field?.Find(fitted[v], facing, out offset, out turn) != true && place == null)
                 return;
+
+            if (place != null)
+                offset = place.Apply(fitted[v] + offset) - fitted[v];
 
             if (fitX != null)
             {
@@ -109,17 +115,22 @@ public static partial class ModelMeshLoader
 
             WriteDirection(bytes, start + position.At(v), position.Type, moved);
             var angle = turn.Length();
-            if (angle > 1e-4f)
+            if (angle > 1e-4f || place != null)
             {
-                var rotation = Quaternion.CreateFromAxisAngle(turn / angle, angle);
+                var rotation = angle > 1e-4f ? Quaternion.CreateFromAxisAngle(turn / angle, angle) : Quaternion.Identity;
                 foreach (var element in directions)
                 {
                     var direction = ReadDirection(data, element.At(v), element.Type);
                     var length = direction.Length();
 
                     // Some models leave these empty or use them for something else.
-                    if (length is > 0.7f and < 1.3f)
-                        WriteDirection(bytes, start + element.At(v), element.Type, Vector3.Transform(direction, rotation));
+                    if (length is not (> 0.7f and < 1.3f))
+                        continue;
+
+                    direction = Vector3.Transform(direction, rotation);
+                    if (place != null)
+                        direction = place.Point(direction, normals is { } own && element.At(v) == own.At(v));
+                    WriteDirection(bytes, start + element.At(v), element.Type, direction);
                 }
             }
 
@@ -155,5 +166,37 @@ public static partial class ModelMeshLoader
                     break;
             }
         }
+    }
+
+    /// <summary>The chosen models of a mod, fitted to the character. One for each piece, in the version that is closest to the character's race.</summary>
+    public static List<Sculpt.SculptPiece> LoadItem(Sculpt.SculptItem item, IEnumerable<Sculpt.ModModels.Model> models, PbdFile? pbd, ushort race,
+        IReadOnlyDictionary<string, string> boneParents, Func<Sculpt.ModModels.Model, byte[]?> read, List<string> problems)
+    {
+        var pieces = new List<Sculpt.SculptPiece>();
+        foreach (var versions in models.GroupBy(m => Sculpt.ModModels.KeyOf(m.GamePath)).OrderBy(g => g.Key, StringComparer.Ordinal))
+        {
+            var (model, steps) = versions.Select(m => (Model: m, Steps: ModelRace(m.GamePath) == race || pbd == null ? [] : GetDeformers(pbd, race, ModelRace(m.GamePath))))
+                .OrderBy(m => ModelRace(m.Model.GamePath) == race ? -1 : m.Steps?.Count ?? int.MaxValue).First();
+            try
+            {
+                if (read(model) is not { Length: > 0 } bytes || ReadModel(bytes, model.GamePath, false, true, model.Attributes) is not { } part)
+                {
+                    problems.Add($"{versions.Key} could not be read");
+                    continue;
+                }
+
+                if (steps == null)
+                    problems.Add($"{versions.Key} is not made for your race");
+                else if (steps.Count > 0)
+                    Refit(part, steps, boneParents);
+                pieces.Add(new Sculpt.SculptPiece(item, versions.Key, part));
+            }
+            catch (Exception ex)
+            {
+                problems.Add($"{versions.Key}: {ex.GetType().Name}");
+            }
+        }
+
+        return pieces;
     }
 }

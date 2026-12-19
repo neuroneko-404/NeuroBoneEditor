@@ -13,7 +13,11 @@ public enum SculptTool
     Grab,
     Smooth,
     Relax,
-    Restore
+    Restore,
+    Bridge,
+    Move,
+    Rotate,
+    Scale
 }
 
 /// <summary>
@@ -24,6 +28,7 @@ public sealed class SculptMesh
 {
     private const float JoinDistance = 0.0002f;
     private const int MaxUndo = 60;
+    private const int SettleRounds = 4;
 
     private readonly int[] _triangles;
     private readonly int[] _neighborStart;
@@ -251,6 +256,20 @@ public sealed class SculptMesh
         }
     }
 
+    /// <summary>The closest spot on the side turned towards the viewer, or -1.</summary>
+    public int SpotAt(Vector3 place, Vector3 toViewer)
+    {
+        var (spot, best) = (-1, float.MaxValue);
+        for (var v = 0; v < _current.Length; v++)
+        {
+            var distance = Vector3.DistanceSquared(_current[v], place);
+            if (distance < best && Vector3.Dot(_normals[v], toViewer) > 0f)
+                (spot, best) = (v, distance);
+        }
+
+        return spot;
+    }
+
     private static Vector3 Flip(Vector3 v)
         => v with { X = -v.X };
 
@@ -288,6 +307,108 @@ public sealed class SculptMesh
         Changed();
     }
 
+    private Vector3 _pivot;
+
+    /// <summary>Marks what Move, Rotate and Scale work on. Call after <see cref="BeginStroke"/>.</summary>
+    public void BeginTransform(Vector3 center, float radius, bool mirror, SculptGroup groups)
+    {
+        BeginGrab(center, radius, mirror, groups);
+
+        // Turn and grow around the middle of what is held: inside an arm if the brush goes all around it, not at its surface.
+        var (sum, total) = (Vector3.Zero, 0f);
+        for (var v = 0; v < _weights.Length; v++)
+        {
+            sum += _current[v] * _weights[v];
+            total += _weights[v];
+        }
+
+        _pivot = total > 0f ? sum / total : center;
+    }
+
+    /// <summary>Everything is counted from the start of the stroke.</summary>
+    /// <param name="turn">The axis, as long as the angle in radians.</param>
+    public void Transform(Vector3 move, Vector3 turn, Vector3 scale, float limit)
+    {
+        var angle = turn.Length();
+        var axis = angle > 1e-6f ? turn / angle : Vector3.UnitY;
+
+        // Skin that is held less turns less far. Going there in a straight line instead would make it shrink.
+        Vector3 Step(Vector3 place, float weight)
+        {
+            var arm = place - _pivot;
+            var grown = arm * new Vector3(MathF.Pow(scale.X, weight), MathF.Pow(scale.Y, weight), MathF.Pow(scale.Z, weight));
+            return Vector3.Transform(grown, Quaternion.CreateFromAxisAngle(axis, angle * weight)) - arm + move * weight;
+        }
+
+        for (var v = 0; v < _offsets.Length; v++)
+        {
+            var (one, two) = (_weights[v], _mirrorWeights[v]);
+            if (one + two <= 0f)
+                continue;
+
+            // Where both sides hold the same skin, they share it.
+            var place = Base[v] + _before[v];
+            var step = Vector3.Zero;
+            if (one > 0f)
+                step += Step(place, one) * one;
+            if (two > 0f)
+                step += Flip(Step(Flip(place), two)) * two;
+            _offsets[v] = Limit(_before[v], _before[v] + step / (one + two), limit);
+        }
+
+        Changed();
+    }
+
+    /// <summary>Moves skin towards the middle of its neighbors a few times over: Relax along the skin, Bridge only outwards.</summary>
+    private void Settle(SculptTool tool, Vector3 front, Vector3 mirrorFront, float amount, float limit)
+    {
+        var held = new List<int>();
+        for (var v = 0; v < _offsets.Length; v++)
+        {
+            if (MathF.Max(_weights[v], _mirrorWeights[v]) > 0f && !_border[v] && _neighborStart[v] < _neighborStart[v + 1])
+                held.Add(v);
+        }
+
+        var next = new Vector3[held.Count];
+        for (var round = 0; round < SettleRounds; round++)
+        {
+            for (var i = 0; i < next.Length; i++)
+            {
+                var v = held[i];
+                var (start, end) = (_neighborStart[v], _neighborStart[v + 1]);
+                var sum = Vector3.Zero;
+
+                // Relax compares how far the spots were moved and not where they are. That undoes stretching by the sculpt,
+                // but leaves the mod's own layout alone, or tattoos and other textures would slide over the skin.
+                var from = tool == SculptTool.Relax ? _offsets : _current;
+                for (var n = start; n < end; n++)
+                    sum += from[_neighbors[n]];
+                var step = sum / (end - start) - from[v];
+                var outwards = Vector3.Dot(step, _normals[v]);
+                if (tool == SculptTool.Relax)
+                {
+                    step -= _normals[v] * outwards;
+                }
+                else
+                {
+                    // Only dips have their neighbors above them. Lifting them partly along the whole patch keeps the walls of a fold from closing in.
+                    var way = _normals[v] + front * _weights[v] + mirrorFront * _mirrorWeights[v];
+                    step = outwards > 0f && way.LengthSquared() > 1e-8f ? Vector3.Normalize(way) * outwards : Vector3.Zero;
+                }
+
+                next[i] = Limit(_offsets[v], _offsets[v] + step * (MathF.Max(_weights[v], _mirrorWeights[v]) * Math.Clamp(amount, 0f, 1f)), limit);
+            }
+
+            for (var i = 0; i < next.Length; i++)
+            {
+                _offsets[held[i]] = next[i];
+                _current[held[i]] = Base[held[i]] + next[i];
+            }
+        }
+
+        Changed();
+    }
+
     /// <param name="amount">Distance for Pull out and Push in; for the others a share from 0 to 1.</param>
     public void Dab(SculptTool tool, Vector3 center, Vector3 facing, float radius, float amount, float limit, bool mirror, SculptGroup groups)
     {
@@ -302,6 +423,12 @@ public sealed class SculptMesh
         else
         {
             Array.Clear(_mirrorWeights);
+        }
+
+        if (tool is SculptTool.Relax or SculptTool.Bridge)
+        {
+            Settle(tool, front, mirrorFront, amount, limit);
+            return;
         }
 
         for (var v = 0; v < _offsets.Length; v++)
@@ -325,7 +452,7 @@ public sealed class SculptMesh
                     _scratch[v] = Limit(_offsets[v], _offsets[v] + step, limit);
                     break;
                 }
-                case SculptTool.Smooth or SculptTool.Relax:
+                case SculptTool.Smooth:
                 {
                     var (start, end) = (_neighborStart[v], _neighborStart[v + 1]);
                     if (_border[v] || start == end)
@@ -335,10 +462,6 @@ public sealed class SculptMesh
                     for (var i = start; i < end; i++)
                         sum += _current[_neighbors[i]];
                     var step = sum / (end - start) - _current[v];
-
-                    // Relax only slides along the skin, which evens out stretched spots without changing the shape.
-                    if (tool == SculptTool.Relax)
-                        step -= _normals[v] * Vector3.Dot(step, _normals[v]);
                     _scratch[v] = Limit(_offsets[v], _offsets[v] + step * (weight * Math.Clamp(amount, 0f, 1f)), limit);
                     break;
                 }

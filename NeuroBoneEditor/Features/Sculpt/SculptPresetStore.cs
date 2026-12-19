@@ -11,6 +11,9 @@ public sealed class SculptPreset
 
     /// <summary>The moved spots, packed by <see cref="SculptField.Pack"/>.</summary>
     public string Shape { get; set; } = string.Empty;
+
+    /// <summary>Clothes and hats loaded next to the body, and where they were moved to.</summary>
+    public List<SculptItem> Items { get; set; } = new();
 }
 
 /// <summary>What is remembered for the Sculpt tab as a whole.</summary>
@@ -65,13 +68,13 @@ public sealed class SculptPresetStore
     public SculptPreset? Find(Guid id)
         => id == Guid.Empty ? null : Presets.FirstOrDefault(p => p.Id == id);
 
-    public SculptPreset Add(string name, string shape = "")
+    public SculptPreset Add(string name, string shape = "", IEnumerable<SculptItem>? items = null)
     {
         var free = name;
         for (var i = 2; Presets.Any(p => p.Name == free); i++)
             free = $"{name} {i}";
 
-        var preset = new SculptPreset { Name = free, Shape = shape };
+        var preset = new SculptPreset { Name = free, Shape = shape, Items = items?.Select(i => i.Copy()).ToList() ?? [] };
         Presets.Add(preset);
         Save(preset);
         Selected = preset;

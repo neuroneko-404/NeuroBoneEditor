@@ -14,7 +14,8 @@ public class NeuroChangeLog
         Add0_1_1_2,
         Add0_1_1_3,
         Add0_1_1_4,
-        Add0_1_1_5
+        Add0_1_1_5,
+        Add0_1_1_6
     };
 
     private readonly PluginConfiguration _configuration;
@@ -103,4 +104,16 @@ public class NeuroChangeLog
             .RegisterEntry("For a pose made on another race or face, turn off \"Take positions of the face\"."u8, 1)
             .RegisterHighlight("NeuroLink: sculpts"u8)
             .RegisterEntry("Presets can now also put on a sculpt, or take it off. Sculpting is still experimental, so make a backup first."u8, 1);
+
+    private static void Add0_1_1_6(Changelog log)
+        => log.NextVersion("Version 0.1.1.6 - More sculpting"u8)
+            .RegisterImportant("Sculpting is still experimental and has barely been tested in the game. MAKE A BACKUP FIRST."u8)
+            .RegisterHighlight("Sculpt: new tools"u8)
+            .RegisterEntry("Move, Rotate and Scale: click a spot on the skin, then drag the gizmo in the corner."u8, 1)
+            .RegisterEntry("Bridge: fills dips, so the skin goes straight across them."u8, 1)
+            .RegisterEntry("Relax now evens out skin that your sculpt stretched, and leaves untouched skin alone."u8, 1)
+            .RegisterHighlight("Sculpt: clothes and hats (optional)"u8)
+            .RegisterEntry("Load any mod next to your body, with the options you chose in Penumbra, or show what you wear."u8, 1)
+            .RegisterEntry("Move, turn or scale each piece, such as a hat. It is saved in your sculpt preset, and your mods are not edited."u8, 1)
+            .RegisterEntry("Use Show on my character to see it in the game. You have to wear the item with its mod turned on."u8, 1);
 }
