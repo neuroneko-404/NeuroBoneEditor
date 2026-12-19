@@ -1,0 +1,682 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+using System.Text.RegularExpressions;
+using Penumbra.GameData.Data;
+using Penumbra.GameData.Enums;
+using Penumbra.GameData.Files;
+
+namespace NeuroBoneEditor.Features;
+
+/// <summary>One model file (a face, a glove, ...) in its rest pose, plus which bones pull on each vertex.</summary>
+public sealed class ViewerModelPart
+{
+    public string Label = string.Empty;
+    public string Group = "Other";
+    public Vector3[] Positions = Array.Empty<Vector3>();
+    public int[] Indices = Array.Empty<int>();
+    public bool Visible = true;
+
+    /// <summary>Which body slot this fills, such as "top" or "dwn". Taken from the end of the file name.</summary>
+    public string Slot = string.Empty;
+
+    /// <summary>Corner positions in the viewer image, refilled for every picture.</summary>
+    public Vector3[] Screen = Array.Empty<Vector3>();
+
+    /// <summary>Bone names used by this model. <see cref="InfluenceBones"/> points into this list.</summary>
+    public string[] BoneNames = Array.Empty<string>();
+
+    /// <summary>Vertex v is pulled by entries InfluenceStart[v] up to (not including) InfluenceStart[v + 1].</summary>
+    public int[] InfluenceStart = Array.Empty<int>();
+    public ushort[] InfluenceBones = Array.Empty<ushort>();
+    public float[] InfluenceWeights = Array.Empty<float>();
+
+    public int TriangleCount => Indices.Length / 3;
+
+    /// <summary>
+    /// Move one vertex by its bones. Bones the character does not have are skipped;
+    /// if none are left, <paramref name="fallback"/> moves the vertex instead.
+    /// </summary>
+    public Vector3 Skin(int vertex, Matrix4x4[] palette, bool[] available, in Matrix4x4 fallback)
+    {
+        var position = Positions[vertex];
+        var sum = Vector3.Zero;
+        var total = 0f;
+        var end = InfluenceStart[vertex + 1];
+        for (var i = InfluenceStart[vertex]; i < end; i++)
+        {
+            var bone = InfluenceBones[i];
+            if (!available[bone])
+                continue;
+
+            var weight = InfluenceWeights[i];
+            sum += Vector3.Transform(position, palette[bone]) * weight;
+            total += weight;
+        }
+
+        return total > 1e-4f ? sum / total : Vector3.Transform(position, fallback);
+    }
+
+    /// <summary>The same as the other Skin, for single vertices. Null if the character has none of the vertex's bones.</summary>
+    public Vector3? Skin(int vertex, IReadOnlyDictionary<string, Matrix4x4> bones)
+    {
+        var sum = Vector3.Zero;
+        var total = 0f;
+        for (var i = InfluenceStart[vertex]; i < InfluenceStart[vertex + 1]; i++)
+        {
+            if (!bones.TryGetValue(BoneNames[InfluenceBones[i]], out var bone))
+                continue;
+
+            sum += Vector3.Transform(Positions[vertex], bone) * InfluenceWeights[i];
+            total += InfluenceWeights[i];
+        }
+
+        return total > 1e-4f ? sum / total : null;
+    }
+}
+
+/// <summary>The point on a model where a bone's dot is shown.</summary>
+public readonly record struct SkinPoint(ViewerModelPart Part, int Vertex);
+
+public static partial class ModelMeshLoader
+{
+    private static readonly string[] BaseBodySlots = ["top", "glv", "dwn", "sho"];
+
+    public const string RacialDeformerPath = "chara/xls/bonedeformer/human.pbd";
+
+    /// <summary>
+    /// The undressed body. The game has no separate body model: skin is part of each piece of clothing,
+    /// and an undressed character simply wears clothing set 0. Races without their own files borrow another race's.
+    /// </summary>
+    /// <param name="findFile">Turns a game path into the file to use, or null if it does not exist.</param>
+    public static List<(string Resolved, string GamePath)> FindBaseBody(ushort race, Func<string, string?> findFile)
+    {
+        var found = new List<(string, string)>();
+        if (race == 0)
+            return found;
+
+        foreach (var slot in BaseBodySlots)
+        {
+            foreach (var candidate in ((GenderRace)race).Dependencies())
+            {
+                var gamePath = $"chara/equipment/e0000/model/c{(ushort)candidate:D4}e0000_{slot}.mdl";
+                if (findFile(gamePath) is not { } resolved)
+                    continue;
+
+                found.Add((resolved, gamePath));
+                break;
+            }
+        }
+
+        return found;
+    }
+
+    /// <param name="entries">The model files the character wears.</param>
+    /// <param name="baseBody">The undressed body, from <see cref="FindBaseBody"/>.</param>
+    /// <param name="readFile">Reads a file, given its resolved path and its game path.</param>
+    /// <param name="deformerPath">Resolved path of human.pbd, the file that fits models to other races.</param>
+    /// <param name="race">Race code of the skeleton, such as 801. 0 if the character is not a human.</param>
+    /// <param name="boneParents">Parent of each bone, by name.</param>
+    public static (List<ViewerModelPart> Parts, string Status) Load(IEnumerable<(string Resolved, string GamePath)> entries,
+        IReadOnlyList<(string Resolved, string GamePath)> baseBody,
+        Func<string, string, byte[]?> readFile, string deformerPath, ushort race, IReadOnlyDictionary<string, string> boneParents)
+    {
+        var parts = new List<ViewerModelPart>();
+        var failures = new List<string>();
+        var refitted = 0;
+
+        PbdFile? pbd = null;
+        if (race != 0)
+        {
+            try
+            {
+                if (readFile(deformerPath, RacialDeformerPath) is { Length: > 0 } pbdBytes)
+                    pbd = new PbdFile(pbdBytes);
+            }
+            catch (Exception ex)
+            {
+                failures.Add($"human.pbd: {ex.GetType().Name}");
+            }
+        }
+
+        var bodyPaths = baseBody.Select(e => e.GamePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var (resolved, gamePath) in baseBody.Concat(entries.Where(e => !bodyPaths.Contains(e.GamePath) && !HelperModelRegex().IsMatch(e.GamePath))))
+        {
+            var name = Path.GetFileName(gamePath);
+            try
+            {
+                var bytes = readFile(resolved, gamePath);
+                if (bytes == null || bytes.Length == 0)
+                {
+                    failures.Add($"{name}: file could not be read");
+                    continue;
+                }
+
+                // The undressed set still wears sandals; leave those out. Its underwear stays, because there is no skin beneath it.
+                var barefoot = bodyPaths.Contains(gamePath) && gamePath.EndsWith("_sho.mdl", StringComparison.OrdinalIgnoreCase);
+                var part = ReadModel(bytes, gamePath, barefoot);
+                if (part == null)
+                {
+                    failures.Add($"{name}: no readable meshes");
+                    continue;
+                }
+
+                if (bodyPaths.Contains(gamePath))
+                    part.Group = "Body";
+
+                if (race != 0 && ModelRace(gamePath) is var modelRace && modelRace != 0 && modelRace != race)
+                {
+                    if (pbd != null && GetDeformers(pbd, race, modelRace) is { } deformers)
+                    {
+                        Refit(part, deformers, boneParents);
+                        refitted++;
+                    }
+                    else
+                    {
+                        failures.Add($"{name}: could not be fitted to your race");
+                    }
+                }
+
+                parts.Add(part);
+            }
+            catch (Exception ex)
+            {
+                failures.Add($"{name}: {ex.GetType().Name}");
+            }
+        }
+
+        parts = parts.OrderBy(p => p.Group).ThenBy(p => p.Label).ToList();
+        var status = $"{parts.Count} models, {parts.Sum(p => p.TriangleCount)} triangles.";
+        if (refitted > 0)
+            status += $" {refitted} fitted to your race.";
+        if (failures.Count > 0)
+            status += $" {failures.Count} problems (first: {failures[0]}).";
+        return (parts, status);
+    }
+
+    /// <summary>
+    /// Where to show the dot of each face bone: on the skin it moves, in the neutral pose.
+    /// The bones themselves can sit much deeper. All eyelid bones, for example, turn around the middle of the eyeball.
+    /// </summary>
+    public static Dictionary<string, SkinPoint> FindFaceDots(IEnumerable<ViewerModelPart> parts, IReadOnlyDictionary<string, string> boneParents)
+    {
+        // Which vertices each bone moves, and how strongly.
+        var moved = new Dictionary<string, List<(SkinPoint Point, Vector3 Position, float Weight)>>();
+        foreach (var part in parts.Where(p => p.Group == "Face"))
+        {
+            for (var v = 0; v < part.Positions.Length; v++)
+            {
+                for (var i = part.InfluenceStart[v]; i < part.InfluenceStart[v + 1]; i++)
+                {
+                    var name = part.BoneNames[part.InfluenceBones[i]];
+                    if (!name.StartsWith("j_f_", StringComparison.Ordinal))
+                        continue;
+
+                    if (!moved.TryGetValue(name, out var list))
+                        moved[name] = list = new List<(SkinPoint, Vector3, float)>();
+                    list.Add((new SkinPoint(part, v), part.Positions[v], part.InfluenceWeights[i]));
+                }
+            }
+        }
+
+        var dots = new Dictionary<string, SkinPoint>();
+        foreach (var bone in boneParents.Keys)
+        {
+            // These two carry the whole face and the whole jaw, so there is no single spot for them.
+            if (!bone.StartsWith("j_f_", StringComparison.Ordinal) || bone is "j_f_face" or "j_f_ago")
+                continue;
+
+            // A bone without skin of its own, such as the whole eyelid, uses the skin of the bones below it.
+            if (!moved.TryGetValue(bone, out var skin))
+                skin = moved.Where(m => IsBelow(m.Key, bone, boneParents)).SelectMany(m => m.Value).ToList();
+            if (skin.Count == 0)
+                continue;
+
+            var sum = Vector3.Zero;
+            var total = 0f;
+            foreach (var (_, position, weight) in skin)
+            {
+                sum += position * (weight * weight);
+                total += weight * weight;
+            }
+
+            // The middle of a curved patch lies under the skin. Pick the closest real vertex, mostly as seen from the front.
+            var middle = sum / total;
+            var strong = skin.Max(s => s.Weight) * 0.5f;
+            dots[bone] = skin.Where(s => s.Weight >= strong)
+                .MinBy(s => ((s.Position - middle) * new Vector3(1f, 1f, 0.3f)).LengthSquared() - s.Position.Z * 1e-5f).Point;
+        }
+
+        return dots;
+    }
+
+    /// <summary>
+    /// The same for the breasts and collarbones, which the game puts deep inside the chest, close to the spine.
+    /// Both breast bones get the center of the breast: a body uses one or the other, and clicking again switches between them.
+    /// </summary>
+    public static Dictionary<string, SkinPoint> FindChestDots(IEnumerable<ViewerModelPart> parts)
+    {
+        var body = parts.Where(p => p.Group == "Body").ToList();
+        var dots = new Dictionary<string, SkinPoint>();
+        foreach (var side in new[] { "_l", "_r" })
+        {
+            AddCollarboneDot(body, "j_sako" + side, dots);
+            AddBreastDots(body, "j_mune" + side, "iv_c_mune" + side, dots);
+        }
+
+        return dots;
+    }
+
+    private static void AddCollarboneDot(List<ViewerModelPart> body, string bone, Dictionary<string, SkinPoint> dots)
+    {
+        var skin = new List<SkinPatch>();
+        foreach (var part in body)
+            AddSkinPatches(part, [bone], skin);
+
+        if (skin.Count == 0)
+            return;
+
+        var strong = skin.Max(s => s.Weight) * 0.5f;
+        skin.RemoveAll(s => s.Weight < strong);
+        var middle = skin.Aggregate(Vector3.Zero, (sum, s) => sum + s.Position * s.Weight) / skin.Sum(s => s.Weight);
+
+        // Straight in front of the middle: of the skin around that line, the part furthest forward.
+        float FromMiddle(Vector3 position)
+            => new Vector2(position.X - middle.X, position.Y - middle.Y).Length();
+
+        var around = skin.Min(s => FromMiddle(s.Position)) + 0.01f;
+        dots[bone] = skin.Where(s => FromMiddle(s.Position) <= around).MaxBy(s => s.Position.Z).Point;
+    }
+
+    private static void AddBreastDots(List<ViewerModelPart> body, string own, string extra, Dictionary<string, SkinPoint> dots)
+    {
+        // Every body mod divides this skin differently between the two bones, so look at what they move together.
+        var skin = new List<SkinPatch>();
+        foreach (var part in body)
+            AddSkinPatches(part, [own, extra], skin);
+
+        if (skin.Count == 0)
+            return;
+
+        // Chains, piercings and the like are small separate pieces. They are not the skin the dot belongs on.
+        var largest = skin.GroupBy(s => (s.Point.Part, s.Piece)).MaxBy(g => g.Sum(s => s.Area))!.Key;
+        skin.RemoveAll(s => (s.Point.Part, s.Piece) != largest);
+
+        var strong = skin.Max(s => s.Weight) * 0.5f;
+        skin.RemoveAll(s => s.Weight < strong);
+
+        // By surface and not by number of points, as a detailed spot has many more points than the smooth skin around it.
+        var total = skin.Sum(s => s.Area);
+        if (total <= 0f)
+            return;
+
+        var middle = skin.Aggregate(Vector3.Zero, (sum, s) => sum + s.Position * s.Area) / total;
+        var facing = skin.Aggregate(Vector3.Zero, (sum, s) => sum + s.Normal);
+        if (facing.LengthSquared() < 1e-12f)
+            facing = Vector3.UnitZ;
+        facing = Vector3.Normalize(facing.Z < 0f ? -facing : facing);
+
+        // From the middle along the way the skin faces, to the point furthest out.
+        var front = Outermost(skin, middle, facing, 0.005f);
+        dots[own] = front.Point;
+        dots[extra] = front.Point;
+    }
+
+    /// <summary>The bones that really move some skin of these models. Body mods leave out many of the bones a character has.</summary>
+    public static HashSet<string> FindUsedBones(IEnumerable<ViewerModelPart> parts)
+    {
+        var used = new HashSet<string>();
+        foreach (var part in parts)
+        {
+            for (var i = 0; i < part.InfluenceBones.Length; i++)
+            {
+                if (part.InfluenceWeights[i] > 0f)
+                    used.Add(part.BoneNames[part.InfluenceBones[i]]);
+            }
+        }
+
+        return used;
+    }
+
+    /// <summary>One vertex with its share of the surface around it. Piece tells separate parts of a model apart.</summary>
+    private readonly record struct SkinPatch(SkinPoint Point, Vector3 Position, float Weight, float Area, Vector3 Normal, int Piece);
+
+    private static SkinPatch Outermost(List<SkinPatch> skin, Vector3 from, Vector3 direction, float margin)
+    {
+        float FromLine(Vector3 position)
+            => Vector3.Cross(position - from, direction).Length();
+
+        // Only the side that faces the same way, not the back of a piece with two sides.
+        var facing = skin.Where(s => Vector3.Dot(s.Normal, direction) > 0f).ToList();
+        if (facing.Count == 0)
+            facing = skin;
+
+        var around = facing.Min(s => FromLine(s.Position)) + margin;
+        return facing.Where(s => FromLine(s.Position) <= around).MaxBy(s => Vector3.Dot(s.Position, direction));
+    }
+
+    private static void AddSkinPatches(ViewerModelPart part, string[] bones, List<SkinPatch> patches)
+    {
+        if (!part.BoneNames.Any(bones.Contains))
+            return;
+
+        // Models repeat a vertex where the texture is cut. Join those by place, so one piece of skin stays one piece.
+        var count = part.Positions.Length;
+        var piece = new int[count];
+        var byPlace = new Dictionary<(int, int, int), int>();
+        for (var v = 0; v < count; v++)
+        {
+            var place = part.Positions[v] * 20000f;
+            var key = ((int)MathF.Round(place.X), (int)MathF.Round(place.Y), (int)MathF.Round(place.Z));
+            byPlace.TryAdd(key, v);
+            piece[v] = byPlace[key];
+        }
+
+        int Root(int v)
+        {
+            while (piece[v] != v)
+                v = piece[v] = piece[piece[v]];
+            return v;
+        }
+
+        var normals = new Vector3[count];
+        var areas = new float[count];
+        for (var i = 0; i + 2 < part.Indices.Length; i += 3)
+        {
+            var (a, b, c) = (part.Indices[i], part.Indices[i + 1], part.Indices[i + 2]);
+            var normal = Vector3.Cross(part.Positions[b] - part.Positions[a], part.Positions[c] - part.Positions[a]) / 6f;
+            var area = normal.Length();
+            foreach (var v in (ReadOnlySpan<int>)[a, b, c])
+            {
+                normals[v] += normal;
+                areas[v] += area;
+            }
+
+            piece[Root(b)] = Root(a);
+            piece[Root(c)] = Root(a);
+        }
+
+        for (var v = 0; v < count; v++)
+        {
+            var weight = 0f;
+            for (var i = part.InfluenceStart[v]; i < part.InfluenceStart[v + 1]; i++)
+            {
+                if (bones.Contains(part.BoneNames[part.InfluenceBones[i]]))
+                    weight += part.InfluenceWeights[i];
+            }
+
+            if (weight > 0f)
+                patches.Add(new SkinPatch(new SkinPoint(part, v), part.Positions[v], weight, areas[v], normals[v], Root(v)));
+        }
+    }
+
+    private static bool IsBelow(string bone, string ancestor, IReadOnlyDictionary<string, string> boneParents)
+    {
+        for (var depth = 0; depth < 64 && boneParents.TryGetValue(bone, out var parent); depth++)
+        {
+            if (parent == ancestor)
+                return true;
+
+            bone = parent;
+        }
+
+        return false;
+    }
+
+    /// <summary>The race a model was made for, read from the cXXXX in its file name.</summary>
+    public static ushort ModelRace(string gamePath)
+    {
+        var match = RaceRegex().Match(Path.GetFileName(gamePath));
+        return match.Success ? ushort.Parse(match.Groups[1].ValueSpan) : (ushort)0;
+    }
+
+    [GeneratedRegex(@"^c(\d{4})", RegexOptions.IgnoreCase)]
+    private static partial Regex RaceRegex();
+
+    // Helper models every player character carries next to the real ones:
+    // 3 is a rough copy of the whole body and head, about 500 triangles, which would cover the real face.
+    // 2 and 5 to 8 are thin strips over the seams at the neck, waist, wrists and ankles. They stick out of body mods,
+    // and the bare body has no gaps there for them to cover.
+    [GeneratedRegex(@"^chara/human/c\d{4}/obj/body/b000[235678]/", RegexOptions.IgnoreCase)]
+    private static partial Regex HelperModelRegex();
+
+    [GeneratedRegex(@"mt_c\d{4}b\d{4}", RegexOptions.IgnoreCase)]
+    private static partial Regex SkinRegex();
+
+    /// <summary>The steps from the model's race to the skeleton's race, in the order they are applied.</summary>
+    public static List<RacialDeformer>? GetDeformers(PbdFile pbd, ushort skeletonRace, ushort modelRace)
+    {
+        var steps = new List<RacialDeformer>();
+        try
+        {
+            var current = pbd[(GenderRace)skeletonRace];
+            while (current.GenderRace != (GenderRace)modelRace)
+            {
+                steps.Add(current.RacialDeformer);
+                if (steps.Count > 16)
+                    return null;
+
+                current = pbd.GetParent(current);
+            }
+        }
+        catch (Exception)
+        {
+            // The model's race is not an ancestor of the skeleton's race.
+            return null;
+        }
+
+        steps.Reverse();
+        return steps;
+    }
+
+    public static void Refit(ViewerModelPart part, List<RacialDeformer> steps, IReadOnlyDictionary<string, string> boneParents)
+    {
+        foreach (var step in steps)
+        {
+            if (step.IsEmpty)
+                continue;
+
+            var matrices = part.BoneNames.Select(name => FindDeformer(step, name, boneParents)).ToArray();
+            for (var v = 0; v < part.Positions.Length; v++)
+            {
+                var start = part.InfluenceStart[v];
+                var end = part.InfluenceStart[v + 1];
+                if (start == end)
+                    continue;
+
+                var sum = Vector3.Zero;
+                for (var i = start; i < end; i++)
+                    sum += matrices[part.InfluenceBones[i]].Apply(part.Positions[v]) * part.InfluenceWeights[i];
+
+                part.Positions[v] = sum;
+            }
+        }
+    }
+
+    // Bones missing from the race file (mostly from mods) follow their closest listed parent.
+    private static TransformMatrix FindDeformer(RacialDeformer step, string bone, IReadOnlyDictionary<string, string> boneParents)
+    {
+        for (var depth = 0; depth < 64; depth++)
+        {
+            if (step.DeformMatrices.TryGetValue(bone, out var matrix))
+                return matrix;
+
+            if (!boneParents.TryGetValue(bone, out var parent) || parent == bone)
+                break;
+
+            bone = parent;
+        }
+
+        return TransformMatrix.Identity;
+    }
+
+    public static ViewerModelPart? ReadModel(byte[] bytes, string gamePath, bool skinOnly = false)
+    {
+        var mdl = new MdlFile(bytes);
+        if (!mdl.Valid || mdl.LodCount == 0 || mdl.Lods.Length == 0)
+            return null;
+
+        var data = mdl.RemainingData;
+        var lod = mdl.Lods[0];
+        var positions = new List<Vector3>();
+        var indices = new List<int>();
+        var influenceStart = new List<int> { 0 };
+        var influenceBones = new List<ushort>();
+        var influenceWeights = new List<float>();
+
+        int first = lod.MeshIndex;
+        var last = Math.Min(first + lod.MeshCount, Math.Min(mdl.Meshes.Length, mdl.VertexDeclarations.Length));
+
+        // Skin materials carry a body number, such as mt_c0201b0001_a. Mods may name theirs differently, so keep all if none match.
+        bool IsSkin(int m) => mdl.Meshes[m].MaterialIndex < mdl.Materials.Length && SkinRegex().IsMatch(mdl.Materials[mdl.Meshes[m].MaterialIndex]);
+        skinOnly = skinOnly && Enumerable.Range(first, Math.Max(0, last - first)).Any(IsSkin);
+
+        // Body mods carry every piercing style at once and hide them with a see-through texture, which the viewer does not read.
+        bool IsPiercing(int m) => mdl.Meshes[m].MaterialIndex < mdl.Materials.Length
+            && mdl.Materials[mdl.Meshes[m].MaterialIndex].Contains("piercing", StringComparison.OrdinalIgnoreCase);
+        for (var m = first; m < last; m++)
+        {
+            if (IsPiercing(m) || skinOnly && !IsSkin(m))
+                continue;
+
+            var mesh = mdl.Meshes[m];
+            if (mesh.VertexCount == 0 || mesh.IndexCount < 3)
+                continue;
+
+            if (FindElement(mdl, m, MdlFile.VertexUsage.Position) is not { } position)
+                continue;
+
+            var indexCount = (int)(mesh.IndexCount / 3 * 3);
+            var indexBase = mdl.IndexOffset[0] + 2L * mesh.StartIndex;
+            if (position.Size < 8 || !position.Fits(data, mesh.VertexCount) || indexBase + 2L * indexCount > data.Length)
+                continue;
+
+            var triangles = new int[indexCount];
+            var valid = true;
+            for (var i = 0; i < indexCount && valid; i++)
+            {
+                triangles[i] = BitConverter.ToUInt16(data, (int)(indexBase + 2L * i));
+                valid = triangles[i] < mesh.VertexCount;
+            }
+
+            var local = new Vector3[mesh.VertexCount];
+            for (var v = 0; v < local.Length && valid; v++)
+            {
+                var at = position.At(v);
+                local[v] = position.Type == MdlFile.VertexType.Half4
+                    ? new Vector3((float)BitConverter.ToHalf(data, at), (float)BitConverter.ToHalf(data, at + 2), (float)BitConverter.ToHalf(data, at + 4))
+                    : new Vector3(BitConverter.ToSingle(data, at), BitConverter.ToSingle(data, at + 4), BitConverter.ToSingle(data, at + 8));
+                valid = float.IsFinite(local[v].LengthSquared()) && local[v].LengthSquared() < 10000f;
+            }
+
+            if (!valid)
+                continue;
+
+            var baseVertex = positions.Count;
+            positions.AddRange(local);
+            foreach (var index in triangles)
+                indices.Add(baseVertex + index);
+
+            ReadInfluences(mdl, m, influenceStart, influenceBones, influenceWeights);
+        }
+
+        if (positions.Count == 0 || indices.Count < 3)
+            return null;
+
+        return new ViewerModelPart
+        {
+            Label = Path.GetFileName(gamePath),
+            Group = GroupOf(gamePath),
+            Slot = Path.GetFileNameWithoutExtension(gamePath).Split('_')[^1].ToLowerInvariant(),
+            Positions = positions.ToArray(),
+            Indices = indices.ToArray(),
+            BoneNames = mdl.Bones,
+            InfluenceStart = influenceStart.ToArray(),
+            InfluenceBones = influenceBones.ToArray(),
+            InfluenceWeights = influenceWeights.ToArray()
+        };
+    }
+
+    // Weights and bone slots are stored as matching bytes: 4 per vertex in older models, 8 in newer ones.
+    private static void ReadInfluences(MdlFile mdl, int meshIndex, List<int> starts, List<ushort> bones, List<float> weights)
+    {
+        var data = mdl.RemainingData;
+        var mesh = mdl.Meshes[meshIndex];
+        var weightElement = FindElement(mdl, meshIndex, MdlFile.VertexUsage.BlendWeights);
+        var boneElement = FindElement(mdl, meshIndex, MdlFile.VertexUsage.BlendIndices);
+        var skinned = weightElement is { } w && boneElement is { } b
+            && w.Fits(data, mesh.VertexCount) && b.Fits(data, mesh.VertexCount)
+            && mesh.BoneTableIndex < mdl.BoneTables.Length;
+
+        var table = skinned ? mdl.BoneTables[mesh.BoneTableIndex] : default;
+        var slots = skinned ? Math.Min(weightElement!.Value.Size, boneElement!.Value.Size) : 0;
+        for (var v = 0; v < mesh.VertexCount; v++)
+        {
+            var begin = weights.Count;
+            var total = 0;
+            for (var s = 0; s < slots; s++)
+            {
+                int weight = data[weightElement!.Value.At(v) + s];
+                int slot = data[boneElement!.Value.At(v) + s];
+                if (weight == 0 || slot >= table.BoneCount || slot >= table.BoneIndex.Length || table.BoneIndex[slot] >= mdl.Bones.Length)
+                    continue;
+
+                bones.Add(table.BoneIndex[slot]);
+                weights.Add(weight);
+                total += weight;
+            }
+
+            for (var i = begin; i < weights.Count; i++)
+                weights[i] /= total;
+
+            starts.Add(weights.Count);
+        }
+    }
+
+    private readonly record struct Element(long Base, int Stride, int Offset, MdlFile.VertexType Type)
+    {
+        public int Size => Type switch
+        {
+            MdlFile.VertexType.Single3 => 12,
+            MdlFile.VertexType.Single4 => 16,
+            MdlFile.VertexType.Half4 or MdlFile.VertexType.UShort4 => 8,
+            MdlFile.VertexType.UByte4 or MdlFile.VertexType.NByte4 => 4,
+            _ => 0
+        };
+
+        public int At(int vertex) => (int)(Base + (long)Stride * vertex + Offset);
+
+        public bool Fits(byte[] data, int vertexCount)
+            => Size > 0 && Stride >= Offset + Size && Base >= 0 && Base + (long)Stride * vertexCount <= data.Length;
+    }
+
+    private static Element? FindElement(MdlFile mdl, int meshIndex, MdlFile.VertexUsage usage)
+    {
+        var mesh = mdl.Meshes[meshIndex];
+        foreach (var element in mdl.VertexDeclarations[meshIndex].VertexElements)
+        {
+            if (element.Usage != (byte)usage || element.UsageIndex != 0 || element.Stream > 2)
+                continue;
+
+            return new Element(mdl.VertexOffset[0] + (long)mesh.VertexBufferOffset(element.Stream),
+                mesh.VertexBufferStride(element.Stream), element.Offset, (MdlFile.VertexType)element.Type);
+        }
+
+        return null;
+    }
+
+    private static string GroupOf(string gamePath)
+    {
+        var lower = gamePath.ToLowerInvariant();
+        // Gear first: weapons are stored in folders called "/obj/body/" too.
+        return lower.StartsWith("chara/equipment/") || lower.StartsWith("chara/accessory/") || lower.StartsWith("chara/weapon/") ? "Gear"
+            : lower.Contains("/obj/face/") ? "Face"
+            : lower.Contains("/obj/hair/") ? "Hair"
+            : lower.Contains("/obj/body/") ? "Body"
+            : lower.Contains("/obj/tail/") ? "Tail"
+            : lower.Contains("/obj/zear/") ? "Ear"
+            : "Other";
+    }
+}

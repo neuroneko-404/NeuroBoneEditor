@@ -18,3 +18,6 @@
 	path = submodules/Luna
 	url = https://github.com/Ottermandias/Luna.git
 	branch = main
+[submodule "submodules/Glamourer.Api"]
+	path = submodules/Glamourer.Api
+	url = https://github.com/Ottermandias/Glamourer.Api

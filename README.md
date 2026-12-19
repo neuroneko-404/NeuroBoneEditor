@@ -1,26 +1,22 @@
-# Customize+
-Customize+ is a Dalamud plugin designed to give you better control over your Final Fantasy XIV character appearance. Namely it allows you to apply character bone manipulations during gameplay.
+# Neuro Bone Editor
+A Dalamud plugin for shaping your Final Fantasy XIV character in a 3D view, in the style of a character creator. This is an early build.
 
-### <center>[FAQ](https://github.com/Aether-Tools/CustomizePlus/blob/main/docs/FAQ.md) | [Support Discord](https://discord.gg/KvGJCCnG8t) | [Contributing](https://github.com/Aether-Tools/CustomizePlus/blob/main/docs/CONTRIBUTING.md) | [Changelog for external tool developers](https://github.com/Aether-Tools/CustomizePlus/blob/main/docs/DEVELOPER_CHANGELOG.md)</center>
+Made by OnlyCats. Parts of this plugin were written with the help of AI.
 
-## I need help with using Customize+!
-Please check FAQ and, if needed, ask your question in support discord server run by our community: [Aetherworks](https://discord.gg/KvGJCCnG8t).
+Open it in the game with `/neurobone` or `/nbe`.
 
-**Do not ask for help or support in issues section on GitHub.**
+## Install
+1. In the game, type `/xlsettings` and open the **Experimental** tab.
+2. Under **Custom Plugin Repositories**, paste this link, press the **+** button and save:
+   `https://raw.githubusercontent.com/neuroneko-404/NeuroBoneEditor/main/repo.json`
+3. Type `/xlplugins`, search for **Neuro Bone Editor** and install it.
 
-**Consult with community support team over at Discord before creating an issue in this repository.**
+Questions are answered in the [FAQ](docs/FAQ.md).
 
-**Before reporting bug or leaving a suggestion in this GitHub you need to **carefully** read [issue creation guidelines](https://github.com/Aether-Tools/CustomizePlus/issues/11).**
+## Based on Customize+
+Neuro Bone Editor is a modified version (fork) of [Customize+](https://github.com/Aether-Tools/CustomizePlus) 2.2.1.3 by [Risa](https://github.com/RisaDev/) and contributors. It is not made or supported by the Customize+ team, so please do not ask them for help with it.
 
-## Installing
-**Do not use repo.json from this repository**
-
-Add [Aether Tools](https://github.com/Aether-Tools/DalamudPlugins) or [Sea of Stars](https://github.com/Ottermandias/SeaOfStars) dalamud repository by following instructions on the respective pages. 
-
-Then search for Customize+ in the plugin manager.
-
-## Development team
-* [Risa](https://github.com/RisaDev/) - Customize+ 2.0 Author and Lead Developer.
+The text below comes from Customize+ and credits the work it is built on.
 
 ## Acknowledgements
 * User interface and general plugin architecture is heavily based on the code written as a part of [Glamourer](https://github.com/Ottermandias/Glamourer) project and supporting libraries. Original code is licensed under Apache License 2.0.

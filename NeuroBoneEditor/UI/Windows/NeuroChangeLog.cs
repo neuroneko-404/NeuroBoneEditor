@@ -1,0 +1,59 @@
+using NeuroBoneEditor.Configuration.Data;
+
+namespace NeuroBoneEditor.UI.Windows;
+
+/// <summary>The update history of the Neuro Bone Editor. The older history of Customize+ itself is in its own repository.</summary>
+public class NeuroChangeLog
+{
+    public const int LastChangelogVersion = 0;
+
+    // Oldest first. Put new versions at the end, and the window opens once to show them.
+    private static readonly Action<Changelog>[] Versions =
+    {
+        Add0_1_1_1
+    };
+
+    private readonly PluginConfiguration _configuration;
+    public readonly Changelog Changelog;
+
+    public NeuroChangeLog(PluginConfiguration configuration)
+    {
+        _configuration = configuration;
+        Changelog = new Changelog("Neuro Bone Editor update history", ConfigData, Save);
+        foreach (var add in Versions)
+            add(Changelog);
+    }
+
+    private (int, ChangeLogDisplayType) ConfigData()
+    {
+        // A higher number than there are versions was saved while this still was the Customize+ history. Start over then.
+        var seen = _configuration.ChangelogSettings.LastSeenVersion;
+        return (seen > Versions.Length ? 0 : seen, _configuration.ChangelogSettings.ChangeLogDisplayType);
+    }
+
+    private void Save(int version, ChangeLogDisplayType type)
+    {
+        _configuration.ChangelogSettings.LastSeenVersion = version;
+        _configuration.ChangelogSettings.ChangeLogDisplayType = type;
+        _configuration.Save();
+    }
+
+    private static void Add0_1_1_1(Changelog log)
+        => log.NextVersion("Version 0.1.1.1 - Early build"u8)
+            .RegisterImportant("This is an early build. Expect bugs and unfinished parts, and keep copies of templates you care about."u8)
+            .RegisterEntry("Forked from Customize+ 2.2.1.3, made by Risa and contributors."u8)
+            .RegisterHighlight("Neuro Bone Creator"u8)
+            .RegisterEntry("3D view of your character that follows your bone edits live."u8, 1)
+            .RegisterEntry("Click a bone dot to edit it, with a move, rotate and scale gizmo and a small values panel."u8, 1)
+            .RegisterEntry("T-pose button, body part tabs, and options to show or hide gear and model parts."u8, 1)
+            .RegisterEntry("Bone filter per group, including YAS and IVCS bones."u8, 1)
+            .RegisterEntry("Copy and paste edits per body part."u8, 1)
+            .RegisterEntry("The original bone list is still there as Classic Table."u8, 1)
+            .RegisterHighlight("NeuroLink"u8)
+            .RegisterEntry("Presets that apply a profile, Glamourer design, Penumbra collection, Honorific title, Moodles and Loci together."u8, 1)
+            .RegisterEntry("Right-click a profile to add it to a preset."u8, 1)
+            .RegisterHighlight("New look"u8)
+            .RegisterEntry("Redesigned Profiles page that explains in words what is active and why."u8, 1)
+            .RegisterEntry("Color-coded buttons: pink is selected, blue is a choice."u8, 1)
+            .RegisterEntry("Cleaner Settings page, now the last tab."u8, 1);
+}

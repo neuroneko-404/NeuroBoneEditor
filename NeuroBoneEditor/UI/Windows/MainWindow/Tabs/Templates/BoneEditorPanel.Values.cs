@@ -1,0 +1,146 @@
+using NeuroBoneEditor.Core.Data;
+using NeuroBoneEditor.Core.Helpers;
+using Dalamud.Interface;
+using Dalamud.Interface.Utility;
+
+namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
+
+/// <summary>The small panel in the bottom right corner of the 3D view with the values of the picked bone.</summary>
+public partial class BoneEditorPanel
+{
+    private static float ValuesPanelWidth(float viewWidth)
+        => MathF.Min(250f * ImGuiHelpers.GlobalScale, viewWidth - 16f * ImGuiHelpers.GlobalScale);
+
+    /// <summary>
+    /// The part of the 3D view left of the gizmo and the values panel. The model is centered in it.
+    /// It stays the same with no bone picked, so the model does not jump on a click.
+    /// </summary>
+    private static Vector2 FreeViewSize(Vector2 viewSize)
+    {
+        var column = ValuesPanelWidth(viewSize.X) + 16f * ImGuiHelpers.GlobalScale;
+        return viewSize with { X = viewSize.X - MathF.Min(column, viewSize.X * 0.4f) };
+    }
+
+    private void DrawValuesPanel(Vector2 min, Vector2 max)
+    {
+        if (string.IsNullOrEmpty(_viewSelected))
+            return;
+
+        var scale = ImGuiHelpers.GlobalScale;
+        var style = Im.Style;
+        var found = FindEditRow(_viewSelected);
+        var name = found is { } row ? CreatorBoneName(row) : BoneData.GetBoneDisplayName(_viewSelected);
+
+        var width = ValuesPanelWidth(max.X - min.X);
+        var nameLines = Im.Font.CalculateSize($"{name}").X > width - 2 * style.WindowPadding.X ? 2 : 1;
+        var rows = _editingAttribute == BoneAttribute.Scale ? 5 : 4;
+        var height = 2 * style.WindowPadding.Y + nameLines * Im.Font.CalculateSize("X"u8).Y + rows * style.FrameHeightWithSpacing + 4f * scale;
+
+        // Never over the gizmo's buttons, even in a low window.
+        var top = MathF.Max(max.Y - height - 8f * scale, GizmoToggle(GizmoModes.Length - 1).Max.Y + 10f * scale);
+        height = MathF.Min(height, max.Y - top - 8f * scale);
+
+        // A child window gets the mouse before the 3D view behind it.
+        var after = Im.Cursor.ScreenPosition;
+        Im.Cursor.ScreenPosition = new Vector2(max.X - width - 8f * scale, top);
+        using (Im.Color.Push(ImGuiColor.ChildBackground, new Vector4(0.10f, 0.09f, 0.14f, 0.94f)))
+        using (var child = Im.Child.Begin("viewerValues"u8, new Vector2(width, height), true, WindowFlags.NoMove))
+        {
+            if (child)
+            {
+                Im.TextWrapped($"{name}");
+                if (found is { } bone)
+                    DrawBoneValues(bone);
+                else
+                    Im.TextWrapped("This bone cannot be edited."u8);
+            }
+        }
+
+        Im.Cursor.ScreenPosition = after;
+    }
+
+    private string CreatorBoneName(BoneEditRow bone)
+    {
+        var name = bone.BoneDisplayName;
+        return _isMirrorModeEnabled && bone.Basis?.TwinBone != null && name.EndsWith(" Left") ? name[..^5] + " (both sides)" : name;
+    }
+
+    private void DrawBoneValues(BoneEditRow bone)
+    {
+        var codename = bone.BoneCodeName;
+        var transform = new BoneTransform(bone.Transform);
+        var (vector, propagate) = _editingAttribute switch
+        {
+            BoneAttribute.Position => (transform.Translation, transform.PropagateTranslation),
+            BoneAttribute.Rotation => (transform.Rotation, transform.PropagateRotation),
+            _ => (transform.Scaling, transform.PropagateScale)
+        };
+
+        using var id = Im.Id.Push(codename);
+        var changed = false;
+        var ended = false;
+        var rotating = _editingAttribute == BoneAttribute.Rotation;
+
+        void Axis(string label, int axis, Vector4 tint)
+        {
+            AxisLabel(label);
+            _axisTint = tint;
+            var value = vector[axis];
+            if (TrackedSingleValueSlider($"##value-{axis}", ref value, out var axisEnded))
+            {
+                vector[axis] = value;
+                changed = true;
+            }
+
+            _axisTint = null;
+            ended |= axisEnded;
+            NotifyBoneHover(codename);
+        }
+
+        Axis(rotating ? "Roll" : "X", 0, AxisXTint);
+        Axis(rotating ? "Pitch" : "Y", 1, AxisYTint);
+        Axis(rotating ? "Yaw" : "Z", 2, AxisZTint);
+        if (_editingAttribute == BoneAttribute.Scale)
+        {
+            AxisLabel("All");
+            changed |= TrackedFullBoneSlider("##value-all", ref vector, out var allEnded);
+            ended |= allEnded;
+            NotifyBoneHover(codename);
+        }
+
+        if (changed)
+        {
+            transform.UpdateAttribute(_editingAttribute, vector, propagate);
+            ApplyBoneTransform(bone, transform);
+        }
+
+        if (ended)
+            _editorManager.EndEdit();
+
+        ResetBoneButton(bone);
+        Im.Line.Same();
+        RevertBoneButton(bone);
+        Im.Line.Same();
+        if (PropagateCheckbox(bone, ref propagate))
+        {
+            _editorManager.ExecuteAtomicEdit(() =>
+            {
+                transform.UpdateAttribute(_editingAttribute, vector, propagate);
+                ApplyBoneTransform(bone, transform);
+            });
+        }
+
+        Im.Line.Same();
+        FavoriteButton(bone);
+        Im.Line.Same();
+        if (DrawIconButton("closeValues", FontAwesomeIcon.Times, "Close and unselect this bone"))
+            _viewSelected = null;
+    }
+
+    private static void AxisLabel(string label)
+    {
+        Im.Cursor.FrameAlign();
+        Im.Text(label);
+        Im.Line.Same(Im.Style.WindowPadding.X + Im.Font.CalculateSize("Pitch "u8).X);
+    }
+}
