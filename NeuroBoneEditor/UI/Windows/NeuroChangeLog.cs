@@ -17,7 +17,8 @@ public class NeuroChangeLog
         Add0_1_1_5,
         Add0_1_1_6,
         Add0_1_1_7,
-        Add0_1_1_8
+        Add0_1_1_8,
+        Add0_1_1_9
     };
 
     private readonly PluginConfiguration _configuration;
@@ -153,4 +154,23 @@ public class NeuroChangeLog
             .RegisterHighlight("Known problems"u8)
             .RegisterEntry("RUEXB+ users are shit out of luck this patch: tops do not fit well on it yet."u8, 1)
             .RegisterEntry("Some garters and tops still clip or stretch in spots. Hats, hair and rings are not fitted."u8, 1);
+
+    private static void Add0_1_1_9(Changelog log)
+        => log.NextVersion("Version 0.1.1.9 - One click fitting"u8)
+            .RegisterImportant("Sculpting and fitting are still experimental. Keep a backup of your mods."u8)
+            .RegisterHighlight("New"u8)
+            .RegisterEntry("Load a mod and it is fitted to your body right away. Fit all + save in mod then puts it in the mod as an option, in one click."u8, 1)
+            .RegisterEntry("Tights, garters, chains and piercings in the slot of a ring, earring or other jewelry are fitted too. Real rings, hats and hair stay as they are."u8, 1)
+            .RegisterEntry("Hide parts by clicking: click anything on the clothes in the view to hide it. The Parts list brings it back."u8, 1)
+            .RegisterEntry("The view follows more options of a mod, such as the ones that only hide a part."u8, 1)
+            .RegisterEntry("The Sculpt tab is a lot simpler. Turn on Advanced at the top for every tool and setting."u8, 1)
+            .RegisterHighlight("Better"u8)
+            .RegisterEntry("Pants go over tights and tights over underwear, with far less poking through."u8, 1)
+            .RegisterEntry("Fitted clothes keep the distance to the skin that their maker gave them."u8, 1)
+            .RegisterHighlight("Fixed"u8)
+            .RegisterEntry("Showing things on your character and taking them off again stayed grey in many cases. Both work for loaded clothes now."u8, 1)
+            .RegisterHighlight("Known problems"u8)
+            .RegisterEntry("Skin can still poke through the underwear of tights in a jewelry slot, mostly on bodies with a lot of detail there."u8, 1)
+            .RegisterEntry("Some tops do not fit well on RUEXB+ yet, and some garters can still stretch."u8, 1)
+            .RegisterEntry("Did you save a fit into a mod before? Fit and save it again to get the better one."u8, 1);
 }

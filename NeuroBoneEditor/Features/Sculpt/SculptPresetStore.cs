@@ -42,6 +42,9 @@ public sealed class SculptSettings
     /// <summary>How much loose clothes are pulled in, from 0 to 100.</summary>
     public float FitSnug { get; set; } = 50f;
     public bool ClothesFollow { get; set; } = true;
+
+    /// <summary>Show the tools and settings most people never need.</summary>
+    public bool Advanced { get; set; }
     public bool UpdateAfterStroke { get; set; }
     public bool Mirror { get; set; } = true;
     public float BrushSize { get; set; } = 60f;

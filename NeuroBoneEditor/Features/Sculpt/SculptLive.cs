@@ -193,11 +193,31 @@ public sealed class SculptLive : IDisposable
     {
         var (item, option) = (clothes.Item, OptionName(clothes));
         ModOptionWriter.Add(Path.Combine(sources.ModFolder, item.Mod), option, models, Backups);
-        var answer = new ReloadMod(_pi).Invoke(item.Mod, item.Name);
+        var answer = Reload(item);
         return answer == PenumbraApiEc.Success
             ? $"Saved in the mod. {TurnOn(sources, item, option)}"
             : $"It is saved in the mod, but Penumbra could not reload it ({answer}). Press Reload Mod there.";
     }
+
+    /// <summary>Lets Penumbra read a mod again. It can stumble over one of its collections after it already did so, which is no reason to stop halfway.</summary>
+    private PenumbraApiEc Reload(SculptItem item)
+    {
+        try
+        {
+            return new ReloadMod(_pi).Invoke(item.Mod, item.Name);
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning($"Penumbra had a problem while reloading {item.Mod}: {ex.InnerException?.Message ?? ex.Message}");
+
+            // If it still answers, it did read the mod again.
+            FindAnswer(item);
+            return PenumbraApiEc.Success;
+        }
+    }
+
+    private void FindAnswer(SculptItem item)
+        => new GetAvailableModSettings(_pi).Invoke(item.Mod, item.Name);
 
     /// <summary>Turns on one of the fits saved in a mod, or with <see cref="ModOptionWriter.Off"/> none of them.</summary>
     /// <returns>What to tell the user.</returns>
@@ -231,7 +251,7 @@ public sealed class SculptLive : IDisposable
         if (!ModOptionWriter.Remove(Path.Combine(sources.ModFolder, item.Mod), option, Backups))
             return $"\"{option}\" was not in the mod anymore.";
 
-        var answer = new ReloadMod(_pi).Invoke(item.Mod, item.Name);
+        var answer = Reload(item);
         if (answer != PenumbraApiEc.Success)
             return $"It is deleted from the mod, but Penumbra could not reload it ({answer}). Press Reload Mod there.";
 
@@ -254,6 +274,14 @@ public sealed class SculptLive : IDisposable
         _store.Settings.Shown = preset.Id;
         _store.SaveSettings();
         Refresh();
+    }
+
+    /// <summary>Puts a sculpt and clothes on the character together.</summary>
+    public void Show(SculptPreset? preset, IEnumerable<Guid> clothes)
+    {
+        if (preset != null)
+            _store.Settings.Shown = preset.Id;
+        ShowClothes(clothes);
     }
 
     /// <summary>Puts saved clothes on the character, in place of those that are on it now.</summary>
@@ -332,6 +360,21 @@ public sealed class SculptLive : IDisposable
             var shape = _store.Find(_store.Settings.Shown)?.Shape ?? string.Empty;
             var clothes = _store.Settings.ClothesFollow;
             var items = _store.Settings.ShownClothes.Select(_clothes.Find).OfType<ClothesPreset>().Select(c => c.Item.Copy()).Where(i => i.IsChanged).ToList();
+
+            // With an older fit turned on in the mod, the changes have to start from the model as the mod came.
+            foreach (var item in items.Where(i => i.Mod.Length > 0))
+            {
+                try
+                {
+                    if (ChosenOptions(sources.Collection, item.Mod, item.Name) is { } chosen)
+                        item.Options = chosen;
+                }
+                catch (Exception ex)
+                {
+                    _logger.Debug($"Asking Penumbra for the options of {item.Mod} failed: {ex.Message}");
+                }
+            }
+
             Task.Run(() =>
             {
                 try
@@ -373,10 +416,19 @@ public sealed class SculptLive : IDisposable
 
         SculptFit? bones = null;
         var body = sources.Body.Select(b => b.GamePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var (resolved, gamePath) in sources.Body.Concat(sources.Worn.Where(w => !body.Contains(w.GamePath))))
+        foreach (var (worn, gamePath) in sources.Body.Concat(sources.Worn.Where(w => !body.Contains(w.GamePath))))
         {
+            var resolved = worn;
             var (group, isClothes) = body.Contains(gamePath) ? (SculptGroup.Body, false) : KindOf(gamePath);
             var item = body.Contains(gamePath) ? null : FindItem(items, sources.ModFolder, resolved, gamePath);
+            if (item != null && ModOptionWriter.IsOurs(resolved))
+            {
+                if (Original(sources.ModFolder, item, gamePath) is { } original && Fits(item, original, gamePath))
+                    resolved = original;
+                else
+                    item = null;
+            }
+
             SculptField? field = null;
             if (group != SculptGroup.None && (clothes || !isClothes) && !fields.TryGetValue(group, out field))
                 fields[group] = field = new SculptField(points, group);
@@ -417,7 +469,8 @@ public sealed class SculptLive : IDisposable
                     }
                 }
 
-                if (ModelMeshLoader.Reshape(bytes, field, deformers, sources.BoneParents, isClothes, item?.Places.GetValueOrDefault(key), own, match ? bones : null) is not { } changed)
+                var hidden = item?.Off.GetValueOrDefault(SculptItem.ShapeKey(key, ModelMeshLoader.ContentHash(bytes))) is { } off ? ModelMeshLoader.Hide(bytes, off) : null;
+                if ((ModelMeshLoader.Reshape(hidden ?? bytes, field, deformers, sources.BoneParents, isClothes, item?.Places.GetValueOrDefault(key), own, match ? bones : null) ?? hidden) is not { } changed)
                     continue;
 
                 // Named after what is in it: the game keeps files it knows by name, so a new shape needs a new name.
@@ -447,8 +500,7 @@ public sealed class SculptLive : IDisposable
     /// <summary>The saved clothes for a worn piece. They only count for the mod they were made for, as another mod can use the same item for something else.</summary>
     private static SculptItem? FindItem(List<SculptItem> items, string modFolder, string resolved, string gamePath)
     {
-        // With the fit saved in the mod itself, doing it again would be twice.
-        if (!ModModels.IsItem(gamePath) || ModOptionWriter.IsOurs(resolved))
+        if (!ModModels.IsItem(gamePath))
             return null;
 
         var key = ModModels.KeyOf(gamePath);
@@ -457,6 +509,27 @@ public sealed class SculptLive : IDisposable
         return items.OrderBy(i => i.Mod.Length == 0)
             .Where(i => i.Changes(key))
             .FirstOrDefault(i => i.Mod.Length == 0 || file.StartsWith($"{root}/{i.Mod}/", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Whether the saved changes are for this very model, and not for another size of it.</summary>
+    private bool Fits(SculptItem item, string file, string gamePath)
+    {
+        var key = ModModels.KeyOf(gamePath);
+        return item.Places.ContainsKey(key) || ReadFile(file, gamePath) is { Length: > 0 } bytes && SculptItem.ShapeKey(key, ModelMeshLoader.ContentHash(bytes)) is var name
+            && (item.Shapes.ContainsKey(name) || item.Off.ContainsKey(name));
+    }
+
+    /// <summary>The model as the mod came, without the fits that were saved into it.</summary>
+    private static string? Original(string modFolder, SculptItem item, string gamePath)
+    {
+        if (item.Mod.Length == 0)
+            return null;
+
+        var mod = new ModModels(Path.Combine(modFolder, item.Mod));
+        var options = mod.Defaults();
+        foreach (var (group, chosen) in item.Options)
+            options[group] = chosen;
+        return mod.Find(options).Where(m => m.GamePath.Equals(gamePath, StringComparison.OrdinalIgnoreCase)).Select(m => m.File).FirstOrDefault();
     }
 
     private static (SculptGroup Group, bool Clothes) KindOf(string gamePath)

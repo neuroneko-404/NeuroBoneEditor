@@ -164,13 +164,13 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             Im.TextWrapped("EXPERIMENTAL: be extremely careful and make a backup first!"u8);
         Im.Line.Spacing();
         Im.TextWrapped("Sculpting is brand new and has barely been tested in the game. It can look wrong, and it could crash your game."u8);
-        Im.TextWrapped("It only reads your mods and uses its own copies, unless you press Save into the mod: that adds a new option to a mod. Still, do not rely on that and make a backup."u8);
+        Im.TextWrapped("It only reads your mods and uses its own copies, unless you save a fit in a mod: that adds a new option to a mod. Still, do not rely on that and make a backup."u8);
         Im.Line.Spacing();
         Im.TextWrapped("Close the game and copy these to a safe place:"u8);
         Im.TextWrapped("1. Your Penumbra mod folder. You can find where it is in the Penumbra settings, under Root Directory."u8);
         Im.TextWrapped("2. The pluginConfigs folder inside your XIVLauncher folder. On Windows that is %appdata%\\XIVLauncher."u8);
         Im.Line.Spacing();
-        Im.TextWrapped("If something looks wrong: press Take everything off in this tab, or turn this plugin off. Then your normal body comes back."u8);
+        Im.TextWrapped("If something looks wrong: press Take all off in this tab, or turn this plugin off. Then your normal body comes back."u8);
         Im.Line.Spacing();
         CtrlHelper.Checkbox("I made a backup, and I know this is experimental", ref _madeBackup);
         using (Im.Disabled(!_madeBackup))
@@ -188,11 +188,24 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
     private void DrawTools()
     {
+        var advanced = Settings.Advanced;
+        if (CtrlHelper.Checkbox("Advanced", ref advanced))
+        {
+            Settings.Advanced = advanced;
+
+            // Its buttons are out of sight now, so back to the skin.
+            if (!advanced && _piece != null && !_moving && !_painting)
+                Pick(null);
+            _store.SaveSettings();
+        }
+        CtrlHelper.AddHoverText("Shows every tool and setting: fitting and saving apart from each other, the gap and tightness, moving and shaping single pieces, and more. Leave it off to keep it simple.");
         DrawPresets();
         DrawBrush();
         DrawLive();
         DrawParts();
+        _hidingSeen = false;
         DrawItems();
+        _hiding &= _hidingSeen;
     }
 
     private void DrawBrush()
@@ -224,7 +237,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             Settings.PullSpeed = DrawSlider("Strength", "##speed", Settings.PullSpeed, $"{Settings.PullSpeed:F0} mm per second", 1f, 60f, "How fast the skin moves while you hold the mouse.");
         else if (_tool != SculptTool.Grab && !UsesGizmo)
             Settings.SmoothStrength = DrawSlider("Strength", "##strength", Settings.SmoothStrength, $"{Settings.SmoothStrength:F0} of 100", 1f, 100f, "How fast the brush works while you hold the mouse.");
-        Settings.Limit = DrawSlider("Limit", "##limit", Settings.Limit, $"{Settings.Limit:F0} mm", 5f, 150f, "The skin can not be moved further than this from where it started.");
+        if (Settings.Advanced)
+            Settings.Limit = DrawSlider("Limit", "##limit", Settings.Limit, $"{Settings.Limit:F0} mm", 5f, 150f, "The skin can not be moved further than this from where it started.");
 
         var mirror = Settings.Mirror;
         if (CtrlHelper.Checkbox("Mirror left and right", ref mirror))
@@ -383,19 +397,34 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
         var preset = _store.Selected;
         var shown = preset != null && Settings.Shown == preset.Id;
-        using (Im.Disabled(preset == null || _painting))
+        var clothesToShow = OpenClothes.Where(c => c.Item.IsChanged).ToList();
+        shown |= preset == null && clothesToShow.Any(c => Settings.ShownClothes.Contains(c.Id));
+        using (Im.Disabled(preset == null && clothesToShow.Count == 0 || _painting || _fitting))
         {
-            if (NeuroStyle.Button(shown ? "Update my character" : "Show on my character", "show", NeuroStyle.Selected, WideButton(1) with { Y = NeuroStyle.TallButton }))
-                _live.Show(preset!);
+            if (NeuroStyle.Button(shown ? "Update" : "Show on me", "show", NeuroStyle.Selected, WideButton(2)))
+                _live.Show(preset, Settings.ShownClothes.Concat(clothesToShow.Select(c => c.Id)));
         }
-        CtrlHelper.AddHoverText("Your character blinks for a moment, as the game has to load the new shape.");
-
-        using (Im.Disabled(Settings.Shown == Guid.Empty && Settings.ShownClothes.Count == 0 && !_live.IsShown))
+        CtrlHelper.AddHoverText("Puts your sculpt and the clothes you changed here on your character. Wear those clothes in the game, with their mod turned on. Your character blinks for a moment, as the game has to load the new shape.");
+        Im.Line.Same();
+        var inMods = _sources == null ? [] : OpenClothes.Where(c => c.Item.Mod.Length > 0 && FitsOf(c.Item) is { } fits && fits.On != ModOptionWriter.Off).ToList();
+        using (Im.Disabled(Settings.Shown == Guid.Empty && Settings.ShownClothes.Count == 0 && !_live.IsShown && inMods.Count == 0))
         {
-            if (NeuroStyle.Button("Take everything off", "hide", NeuroStyle.Choice, WideButton(1)))
+            if (NeuroStyle.Button("Take all off", "hide", NeuroStyle.Choice, WideButton(2)))
+            {
                 _live.Hide();
+                foreach (var clothes in inMods)
+                    ChangeMod(clothes.Item, () => _live.TurnOn(_sources!, clothes.Item, ModOptionWriter.Off));
+            }
         }
-        CtrlHelper.AddHoverText("Back to your normal body and clothes. Your sculpt and saved clothes stay saved.");
+        CtrlHelper.AddHoverText("Back to your normal body and clothes. Fits you saved into the mods of the open clothes are turned off too, not deleted. Your sculpt and saved clothes stay saved.");
+
+        if (preset == null && clothesToShow.Count == 0)
+            NeuroStyle.Note("Nothing to show yet: sculpt something, or load clothes and press the Fit button.");
+
+        if (_live.Status.Length > 0)
+            Im.TextWrapped($"{_live.Status}");
+        if (!Settings.Advanced || !Im.Tree.Header("Settings##live"u8))
+            return;
 
         var update = Settings.UpdateAfterStroke;
         if (CtrlHelper.Checkbox("Update after every stroke", ref update))
@@ -405,10 +434,10 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         }
         CtrlHelper.AddHoverText("Only while the sculpt is on your character. It blinks every time.");
 
-        var clothes = Settings.ClothesFollow;
-        if (CtrlHelper.Checkbox("Clothes follow", ref clothes))
+        var follow = Settings.ClothesFollow;
+        if (CtrlHelper.Checkbox("Clothes follow", ref follow))
         {
-            Settings.ClothesFollow = clothes;
+            Settings.ClothesFollow = follow;
             _store.SaveSettings();
             if (_live.IsShown)
                 _live.Refresh();
@@ -421,9 +450,6 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             Settings.ShowAfterRestart = restart;
             _store.SaveSettings();
         }
-
-        if (_live.Status.Length > 0)
-            Im.TextWrapped($"{_live.Status}");
     }
 
     private void LoadModels()
@@ -665,6 +691,14 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         {
             if (_rasterizer.DepthAt((int)place.X, (int)place.Y) is { } depth)
                 hit = Vector3.Transform(new Vector3(place, depth), back);
+
+            if (_hiding && _pieces.Count > 0 && !_painting)
+            {
+                PointAtPart(hovered ? hit : null, pressed && !Im.Io.KeyAlt);
+                if (_pointed.Piece != null || pressed && hit != null)
+                    pressed = false;
+                hit = null;
+            }
 
             // A piece is shaped as it was before it was moved, so find the same spot there.
             if (hit is { } seen && _shaping && _piece != null)

@@ -43,6 +43,9 @@ public sealed class SculptItem
     /// </summary>
     public Dictionary<string, string> Shapes { get; set; } = new();
 
+    /// <summary>Parts that are hidden, for each model under the same name as in <see cref="Shapes"/>.</summary>
+    public Dictionary<string, HashSet<string>> Off { get; set; } = new();
+
     /// <summary>The pieces that were fitted to the body.</summary>
     public HashSet<string> Fitted { get; set; } = new();
 
@@ -51,21 +54,22 @@ public sealed class SculptItem
 
     [Newtonsoft.Json.JsonIgnore]
     public bool IsChanged
-        => Places.Count > 0 || Shapes.Count > 0 || MatchBones && Fitted.Count > 0;
+        => Places.Count > 0 || Shapes.Count > 0 || Off.Count > 0 || MatchBones && Fitted.Count > 0;
 
     /// <param name="content">From <see cref="ModelMeshLoader.ContentHash"/>.</param>
     public static string ShapeKey(string key, string content)
         => $"{key}@{content}";
 
     public bool Changes(string key)
-        => Places.ContainsKey(key) || Fitted.Contains(key) || Shapes.Keys.Any(s => s.StartsWith(key + "@", StringComparison.Ordinal));
+        => Places.ContainsKey(key) || Fitted.Contains(key) || Shapes.Keys.Concat(Off.Keys).Any(s => s.StartsWith(key + "@", StringComparison.Ordinal));
 
     public SculptItem Copy()
         => new()
         {
             Mod = Mod, Name = Name, Options = Options.ToDictionary(o => o.Key, o => o.Value.ToList()),
             Places = new Dictionary<string, SculptPlace>(Places), Hidden = new HashSet<string>(Hidden),
-            Shapes = new Dictionary<string, string>(Shapes), Fitted = new HashSet<string>(Fitted), MatchBones = MatchBones
+            Shapes = new Dictionary<string, string>(Shapes), Fitted = new HashSet<string>(Fitted), MatchBones = MatchBones,
+            Off = Off.ToDictionary(o => o.Key, o => o.Value.ToHashSet())
         };
 }
 
@@ -137,17 +141,37 @@ public sealed class SculptPiece
     public SculptPlace Place
         => Item.Places.GetValueOrDefault(Key) ?? SculptPlace.At(Middle);
 
+    /// <summary>Whether it lies on the body. Mods also use the slots of rings, earrings and hats for garters, piercings and chains, so for those it depends on the model.</summary>
     public bool CanFit
-        => Fits(Key);
+        => _canFit ??= Slot is "top" or "glv" or "dwn" or "sho" or "nek" or "wrs" || IsLoose && SculptFit.LiesOnBody(Shape);
 
-    /// <summary>Hats, hair and rings do not lie on the body.</summary>
-    public static bool Fits(string key)
-        => key.Split('_')[^1] is "top" or "glv" or "dwn" or "sho" or "nek" or "wrs";
+    private bool? _canFit;
+
+    /// <summary>The skin of the body these were made for, taken from another model of the mod. For jewelry, which has no skin itself.</summary>
+    public ViewerModelPart? MadeFor { get; set; }
+
+    public bool NeedsSkin
+        => (IsLoose || IsBulky || Slot is "wrs") && !Skin.Any(s => s);
+
+    private string Slot
+        => Key.Split('_')[^1];
+
+    /// <summary>Slots that can hold anything: on the head, on a finger, or somewhere on the body.</summary>
+    public bool IsLoose
+        => Slot is "met" or "ear" or "rir" or "ril";
+
+    /// <summary>Wings and plushes are often put in the slot of a necklace.</summary>
+    public bool IsBulky
+        => Slot is "nek";
+
+    /// <summary>Clothes can follow the sculpted skin. Jewelry never does.</summary>
+    public bool FollowsSkin
+        => Slot is "top" or "glv" or "dwn" or "sho";
 
     /// <summary>Lets clothes lie on the sculpted skin, the same way as on the character.</summary>
     public void Follow(SculptField? skin)
     {
-        if (skin is { IsEmpty: false } && Key.Split('_')[^1] is "top" or "glv" or "dwn" or "sho")
+        if (skin is { IsEmpty: false } && FollowsSkin)
             Parallel.For(0, _follow.Length, v => _follow[v] = skin!.Find(Shape.Current[Spots[v]], null, out var offset, out _) ? offset : Vector3.Zero);
         else
             Array.Clear(_follow);
@@ -165,7 +189,7 @@ public sealed class SculptPiece
             Places[v] = place.Apply(Part.Positions[v] + Shape.Offsets[Spots[v]] + _follow[v]);
 
         Array.Clear(Normals);
-        var indices = Part.Indices;
+        var indices = Shown;
         for (var i = 0; i + 2 < indices.Length; i += 3)
         {
             var (a, b, c) = (indices[i], indices[i + 1], indices[i + 2]);
@@ -177,6 +201,78 @@ public sealed class SculptPiece
 
         for (var v = 0; v < Normals.Length; v++)
             Normals[v] = Normals[v].LengthSquared() > 1e-24f ? Vector3.Normalize(Normals[v]) : Vector3.Zero;
+    }
+
+    private int[]? _shown;
+
+    /// <summary>All triangles in the shape that is shown, also the hidden ones.</summary>
+    private int[] _corners = [];
+
+    /// <summary>The triangles that can be seen: without hidden parts, and in the shape the options of the mod ask for.</summary>
+    public int[] Shown
+        => _shown ??= FindShown();
+
+    private int[] FindShown()
+    {
+        var indices = (int[])Part.Indices.Clone();
+        foreach (var name in Source.Shapes ?? new HashSet<string>())
+        {
+            foreach (var (corner, vertex) in Part.Shapes.GetValueOrDefault(name) ?? [])
+                indices[corner] = vertex;
+        }
+
+        _corners = indices;
+        var off = Part.PartNames.Select(p => IsOff(p.Id) || ModTurnsOff(p.Attributes)).ToArray();
+        return off.Any(o => o) ? indices.Where((_, i) => !off[Part.TriangleParts[i / 3]]).ToArray() : indices;
+    }
+
+    /// <summary>The parts that have anything in them.</summary>
+    public IEnumerable<(string Id, string Name, string[] Attributes)> Parts
+        => Part.PartNames.Where((_, i) => (_filled ??= Part.TriangleParts.ToHashSet()).Contains(i));
+
+    private HashSet<int>? _filled;
+
+    /// <summary>Whether the options of the mod hide a part already.</summary>
+    public bool ModTurnsOff(string[] attributes)
+        => Source.Off is { Count: > 0 } off && attributes.Any(off.Contains);
+
+    public bool IsOff(string part)
+        => Item.Off.GetValueOrDefault(ShapeKey)?.Contains(part) == true;
+
+    /// <summary>Hides a part, or shows it again.</summary>
+    public void Switch(string part, bool on)
+    {
+        var off = Item.Off.GetValueOrDefault(ShapeKey) ?? new HashSet<string>();
+        if (on)
+            off.Remove(part);
+        else
+            off.Add(part);
+        if (off.Count > 0)
+            Item.Off[ShapeKey] = off;
+        else
+            Item.Off.Remove(ShapeKey);
+        (_shown, _shaped) = (null, -1);
+    }
+
+    /// <summary>The part closest to a place in the view.</summary>
+    public (int Part, float Distance) PartAt(Vector3 seen)
+    {
+        _ = Shown;
+        var (found, best) = (-1, float.MaxValue);
+        var off = Part.PartNames.Select(p => IsOff(p.Id) || ModTurnsOff(p.Attributes)).ToArray();
+        for (var t = 0; t < Part.TriangleParts.Length; t++)
+        {
+            if (off[Part.TriangleParts[t]])
+                continue;
+
+            var (a, b, c) = (Places[_corners[t * 3]], Places[_corners[t * 3 + 1]], Places[_corners[t * 3 + 2]]);
+            var share = SculptFit.ClosestShare(seen, a, b, c);
+            var distance = Vector3.Distance(seen, a * share.X + b * share.Y + c * share.Z);
+            if (distance < best)
+                (found, best) = (Part.TriangleParts[t], distance);
+        }
+
+        return (found, best);
     }
 
     /// <summary>The spot of the clothes closest to a place in the view, on the side turned towards the viewer. -1 if nothing is near.</summary>

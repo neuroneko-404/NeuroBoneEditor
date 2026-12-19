@@ -39,6 +39,21 @@ public sealed class ViewerModelPart
     /// <summary>Which vertices have a skin texture, and not one of clothes.</summary>
     public bool[] IsSkin = Array.Empty<bool>();
 
+    /// <summary>Spots that only show when the game switches to another shape of the model, and the spot each of them then takes the place of.</summary>
+    public Dictionary<int, int> Twins = new();
+
+    /// <summary>Which mesh of the file each vertex is from. Every material is a mesh of its own, so these are usually the separate garments.</summary>
+    public int[] Meshes = Array.Empty<int>();
+
+    /// <summary>Which of <see cref="PartNames"/> every triangle belongs to. These are the parts a mod can switch on and off.</summary>
+    public int[] TriangleParts = Array.Empty<int>();
+
+    /// <summary>The parts: how they are called in saves, how they are shown, and the attributes that switch them.</summary>
+    public (string Id, string Name, string[] Attributes)[] PartNames = [];
+
+    /// <summary>Other shapes of the model: which corners of <see cref="Indices"/> point to another vertex then.</summary>
+    public Dictionary<string, List<(int Corner, int Vertex)>> Shapes = new();
+
     public int TriangleCount => Indices.Length / 3;
 
     /// <summary>
@@ -539,6 +554,11 @@ public static partial class ModelMeshLoader
         var influenceStart = new List<int> { 0 };
         var influenceBones = new List<ushort>();
         var influenceWeights = new List<float>();
+        var twins = new Dictionary<int, int>();
+        var meshes = new List<int>();
+        var triangleParts = new List<int>();
+        var partNames = new List<(string, string, string[])>();
+        var shapes = new Dictionary<string, List<(int, int)>>();
 
         int first = lod.MeshIndex;
         var last = Math.Min(first + lod.MeshCount, Math.Min(mdl.Meshes.Length, mdl.VertexDeclarations.Length));
@@ -598,16 +618,43 @@ public static partial class ModelMeshLoader
 
             var baseVertex = positions.Count;
             positions.AddRange(local);
+            meshes.AddRange(Enumerable.Repeat(m, local.Length));
             skin.AddRange(Enumerable.Repeat(IsSkin(m), local.Length));
             var uv = FindElement(mdl, m, MdlFile.VertexUsage.UV) is { } element && element.Fits(data, mesh.VertexCount) ? element : (Element?)null;
             texture.AddRange(Enumerable.Range(0, local.Length).Select(v => uv is { } at ? ReadTexture(data, at.At(v), at.Type) : new Vector2(float.NaN)));
             var hidden = off == 0 ? [] : Enumerable.Range(mesh.SubMeshIndex, mesh.SubMeshCount).Where(s => s < mdl.SubMeshes.Length)
                 .Select(s => mdl.SubMeshes[s]).Where(s => (s.AttributeIndexMask & off) != 0)
                 .Select(s => (Start: (long)s.IndexOffset - mesh.StartIndex, End: (long)s.IndexOffset - mesh.StartIndex + s.IndexCount)).ToArray();
+            var subs = PartsOf(mdl, m);
+            var partOf = new int[subs.Count];
+            for (var p = 0; p < subs.Count; p++)
+            {
+                partOf[p] = partNames.Count;
+                partNames.Add((PartId(m - first, subs[p].Mask), PartName(mdl, m, subs[p].Mask), AttributesOf(mdl, subs[p].Mask)));
+            }
+
+            var corners = new int[triangles.Length];
             for (var i = 0; i < triangles.Length; i++)
             {
-                if (hidden.Length == 0 || !hidden.Any(h => i >= h.Start && i < h.End))
-                    indices.Add(baseVertex + triangles[i]);
+                corners[i] = -1;
+                if (hidden.Length > 0 && hidden.Any(h => i >= h.Start && i < h.End))
+                    continue;
+
+                corners[i] = indices.Count;
+                indices.Add(baseVertex + triangles[i]);
+                if (i % 3 == 0)
+                    triangleParts.Add(partOf[Math.Max(0, subs.FindIndex(s => s.Ranges.Any(r => i >= r.Start && i < r.End)))]);
+            }
+
+            foreach (var (name, corner, vertex) in ShapeChanges(mdl, m, 0))
+            {
+                if (corner >= corners.Length || corners[corner] < 0 || vertex >= mesh.VertexCount)
+                    continue;
+
+                if (!shapes.TryGetValue(name, out var list))
+                    shapes[name] = list = new List<(int, int)>();
+                list.Add((corners[corner], baseVertex + vertex));
+                twins.TryAdd(baseVertex + vertex, baseVertex + triangles[corner]);
             }
 
             ReadInfluences(mdl, m, influenceStart, influenceBones, influenceWeights);
@@ -625,6 +672,11 @@ public static partial class ModelMeshLoader
             Texture = texture.ToArray(),
             IsSkin = skin.ToArray(),
             Indices = indices.ToArray(),
+            Twins = twins,
+            Meshes = meshes.ToArray(),
+            TriangleParts = triangleParts.ToArray(),
+            PartNames = partNames.ToArray(),
+            Shapes = shapes,
             BoneNames = mdl.Bones,
             InfluenceStart = influenceStart.ToArray(),
             InfluenceBones = influenceBones.ToArray(),

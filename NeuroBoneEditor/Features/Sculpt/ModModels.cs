@@ -24,7 +24,9 @@ public sealed partial class ModModels
 
     /// <summary>One model of the mod.</summary>
     /// <param name="Attributes">Which parts of the model are shown, one bit each, or null if the mod does not say.</param>
-    public readonly record struct Model(string GamePath, string File, ushort? Attributes);
+    /// <param name="Off">Attributes by name that the options turn off.</param>
+    /// <param name="Shapes">Other shapes of the model that the options turn on.</param>
+    public readonly record struct Model(string GamePath, string File, ushort? Attributes, IReadOnlySet<string>? Off = null, IReadOnlySet<string>? Shapes = null);
 
     public IReadOnlyList<ModOptionGroup> Groups { get; }
 
@@ -57,7 +59,7 @@ public sealed partial class ModModels
     /// <summary>Options that only change colors or sounds make no difference here.</summary>
     private static bool Matters(Group group)
         => group.Type == "Imc" || group.Options.Select(o => o.Data).Concat(group.Containers)
-            .Any(d => (d["Files"] as JObject)?.Properties().Any(p => IsItem(p.Name)) == true || Masks(d).Any());
+            .Any(d => (d["Files"] as JObject)?.Properties().Any(p => IsItem(p.Name)) == true || Masks(d).Any() || Switches(d).Any());
 
     /// <summary>What is chosen in every group when nobody chose anything.</summary>
     public Dictionary<string, List<string>> Defaults()
@@ -80,6 +82,8 @@ public sealed partial class ModModels
         var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var masks = new Dictionary<string, ushort>(StringComparer.OrdinalIgnoreCase);
 
+        var switches = new Dictionary<(string Type, string Slot, int Id, string Name), bool>();
+
         void Add(JObject? data)
         {
             if (data?["Files"] is JObject list)
@@ -96,6 +100,19 @@ public sealed partial class ModModels
 
             foreach (var (item, mask) in Masks(data))
                 masks.TryAdd(item, mask);
+            foreach (var (target, on) in Switches(data))
+                switches.TryAdd(target, on);
+        }
+
+        // The most exact one counts: for this item, then for the slot, then for everything.
+        HashSet<string> Named(string type, string gamePath, bool wanted)
+        {
+            var key = KeyOf(gamePath);
+            var slot = key.Split('_')[^1];
+            var id = key.Length > 5 && int.TryParse(key.AsSpan(1, 4), out var number) ? number : -1;
+            return switches.Keys.Where(s => s.Type == type && (s.Slot.Length == 0 || s.Slot == slot) && (s.Id < 0 || s.Id == id))
+                .GroupBy(s => s.Name).Where(g => switches[g.OrderByDescending(s => s.Id >= 0).ThenByDescending(s => s.Slot.Length > 0).First()] == wanted)
+                .Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
 
         foreach (var group in _groups.AsEnumerable().Reverse().OrderByDescending(g => g.Priority))
@@ -136,9 +153,17 @@ public sealed partial class ModModels
         }
 
         Add(_always);
-        return files.Select(f => new Model(f.Key, Path.Combine(_folder, f.Value), masks.TryGetValue(KeyOf(f.Key), out var mask) ? mask : null))
+        return files.Select(f => new Model(f.Key, Path.Combine(_folder, f.Value), masks.TryGetValue(KeyOf(f.Key), out var mask) ? mask : null, Named("Atr", f.Key, false), Named("Shp", f.Key, true)))
             .Where(m => !m.File.Contains("..") && File.Exists(m.File)).ToList();
     }
+
+    /// <summary>All clothes models of the mod, whatever the options are. Only tops and legs, as those bring the skin of a body along.</summary>
+    public List<Model> WithSkin()
+        => _groups.SelectMany(g => g.Name == ModOptionWriter.GroupName ? [] : g.Options.Select(o => o.Data).Concat(g.Containers)).Append(_always)
+            .SelectMany(d => (d?["Files"] as JObject)?.Properties() ?? [])
+            .Where(p => IsItem(p.Name) && KeyOf(p.Name).Split('_')[^1] is "top" or "dwn")
+            .Select(p => new Model(p.Name.Replace('\\', '/').ToLowerInvariant(), Path.Combine(_folder, ((string?)p.Value ?? string.Empty).Replace('\\', '/')), null))
+            .Where(m => !m.File.Contains("..") && File.Exists(m.File)).DistinctBy(m => m.File.ToLowerInvariant()).Take(12).ToList();
 
     private static IEnumerable<(string Item, ushort Mask)> Masks(JObject data)
     {
@@ -152,14 +177,35 @@ public sealed partial class ModModels
         }
     }
 
-    private static string? ItemOf(JObject target)
+    /// <summary>Parts and shapes that are switched by name. Those that depend on something else, such as a race, are left out.</summary>
+    private static IEnumerable<((string Type, string Slot, int Id, string Name) Target, bool On)> Switches(JObject data)
     {
-        var slot = (string?)target["EquipSlot"] switch
+        if (data["Manipulations"] is not JArray list)
+            yield break;
+
+        foreach (var change in list.OfType<JObject>())
+        {
+            var type = (string?)change["Type"];
+            if (type is not ("Atr" or "Shp") || change["Manipulation"] is not JObject what || what["GenderRaceCondition"] is { } race && Number(race) != 0
+                || (string?)what["ConnectorCondition"] is { Length: > 0 } and not "None" || (string?)what[type == "Atr" ? "Attribute" : "Shape"] is not { } name)
+                continue;
+
+            var place = (string?)what["Slot"] is { Length: > 0 } slot and not "Unknown" ? SlotOf(slot) ?? "other" : string.Empty;
+            yield return ((type, place, what["Id"] is { Type: JTokenType.Integer } id ? (int)id : -1, name), (bool?)what["Entry"] ?? true);
+        }
+    }
+
+    private static string? SlotOf(string? slot)
+        => slot switch
         {
             "Head" => "met", "Body" => "top", "Hands" => "glv", "Legs" => "dwn", "Feet" => "sho",
-            "Ears" => "ear", "Neck" => "nek", "Wrists" => "wrs", "RFinger" => "rir", "LFinger" => "ril",
+            "Ears" => "ear", "Neck" => "nek", "Wrists" => "wrs", "RFinger" => "rir", "LFinger" => "ril", "Hair" => "hir",
             _ => null
         };
+
+    private static string? ItemOf(JObject target)
+    {
+        var slot = SlotOf((string?)target["EquipSlot"]);
         var kind = (string?)target["ObjectType"] switch { "Equipment" => "e", "Accessory" => "a", _ => null };
         return slot == null || kind == null ? null : $"{kind}{Number(target["PrimaryId"]):D4}_{slot}";
     }

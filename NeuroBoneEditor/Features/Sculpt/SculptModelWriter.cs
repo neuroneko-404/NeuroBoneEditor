@@ -348,7 +348,7 @@ public static partial class ModelMeshLoader
     /// <summary>The chosen models of a mod, fitted to the character. One for each piece, in the version that is closest to the character's race.</summary>
     /// <param name="shapes">The shapes saved for this item.</param>
     public static List<Sculpt.SculptPiece> LoadItem(Sculpt.SculptItem item, IReadOnlyDictionary<string, string> shapes, IEnumerable<Sculpt.ModModels.Model> models, PbdFile? pbd, ushort race,
-        IReadOnlyDictionary<string, string> boneParents, Func<Sculpt.ModModels.Model, byte[]?> read, List<string> problems)
+        IReadOnlyDictionary<string, string> boneParents, Func<Sculpt.ModModels.Model, byte[]?> read, List<string> problems, Func<List<Sculpt.ModModels.Model>>? others = null)
     {
         var pieces = new List<Sculpt.SculptPiece>();
         foreach (var versions in models.GroupBy(m => Sculpt.ModModels.KeyOf(m.GamePath)).OrderBy(g => g.Key, StringComparer.Ordinal))
@@ -382,6 +382,52 @@ public static partial class ModelMeshLoader
             }
         }
 
+        foreach (var piece in pieces.Where(p => others != null && p.NeedsSkin && p.CanFit))
+            piece.MadeFor = FindSkin(piece, others!(), pbd, race, boneParents, read);
         return pieces;
+    }
+
+    /// <summary>Looks for another model in the mod that has the same fabric, together with the skin below it.</summary>
+    public static ViewerModelPart? FindSkin(Sculpt.SculptPiece piece, List<Sculpt.ModModels.Model> others, PbdFile? pbd, ushort race, IReadOnlyDictionary<string, string> boneParents,
+        Func<Sculpt.ModModels.Model, byte[]?> read)
+    {
+        var (found, best) = ((ViewerModelPart?)null, 0.5f);
+        foreach (var other in others)
+        {
+            try
+            {
+                var steps = ModelRace(other.GamePath) == race || pbd == null ? [] : GetDeformers(pbd, race, ModelRace(other.GamePath));
+                if (steps == null || read(other) is not { Length: > 0 } bytes || ReadModel(bytes, other.GamePath, false, true) is not { } fabric
+                    || fabric.IsSkin.All(s => s) || ReadModel(bytes, other.GamePath, true, false, null, true) is not { } skin)
+                    continue;
+
+                if (steps.Count > 0)
+                {
+                    Refit(fabric, steps, boneParents);
+                    Refit(skin, steps, boneParents);
+                }
+
+                var tree = new Sculpt.PointTree(fabric.Positions);
+                var (same, all) = (0, 0);
+                Span<int> near = stackalloc int[1];
+                Span<float> square = stackalloc float[1];
+                for (var v = 0; v < piece.Part.Positions.Length; v += 7)
+                {
+                    all++;
+                    same += tree.Nearest(piece.Part.Positions[v], 0.0005f, near, square);
+                }
+
+                if (same > best * all)
+                    (found, best) = (skin, (float)same / all);
+            }
+            catch (Exception)
+            {
+                // It only helps the fit, which works without it too.
+            }
+        }
+
+        if (found != null)
+            found.Group = "Body";
+        return found;
     }
 }
