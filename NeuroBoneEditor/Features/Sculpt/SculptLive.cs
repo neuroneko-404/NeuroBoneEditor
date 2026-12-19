@@ -153,27 +153,94 @@ public sealed class SculptLive : IDisposable
         return answer == PenumbraApiEc.Success && settings is { } found ? found.Item3.ToDictionary(o => o.Key, o => o.Value.ToList()) : null;
     }
 
+    /// <summary>The fits that are saved in a mod, which of them is on, and whether the mod itself is on.</summary>
+    public sealed record ModFits(List<string> Options, string On, bool Enabled);
+
+    private string Backups
+        => Path.Combine(_pi.GetPluginConfigDirectory(), "mod_backups");
+
+    /// <summary>The name an option gets in a mod.</summary>
+    public static string OptionName(ClothesPreset clothes)
+        => clothes.Name.Trim() is { Length: > 0 } name && name != ModOptionWriter.Off ? name : "My fit";
+
+    /// <summary>Asks Penumbra which fits a mod has.</summary>
+    public ModFits FindFits(Sources sources, SculptItem item)
+    {
+        var groups = new GetAvailableModSettings(_pi).Invoke(item.Mod, item.Name);
+        var options = groups != null && groups.TryGetValue(ModOptionWriter.GroupName, out var group)
+            ? group.Item1.Where(o => o != ModOptionWriter.Off).ToList()
+            : [];
+        var (answer, settings) = new GetCurrentModSettings(_pi).Invoke(Collection(sources), item.Mod, item.Name);
+        if (answer != PenumbraApiEc.Success || settings is not { } found)
+            return new ModFits(options, ModOptionWriter.Off, false);
+
+        return new ModFits(options, found.Item3.GetValueOrDefault(ModOptionWriter.GroupName)?.FirstOrDefault() ?? ModOptionWriter.Off, found.Item1);
+    }
+
+    /// <summary>The collection the character uses now, which can be another one than when the models were loaded.</summary>
+    private Guid Collection(Sources sources)
+    {
+        if (_objects.LocalPlayer is not { } player)
+            return sources.Collection;
+
+        var (valid, _, collection) = new GetCollectionForObject(_pi).Invoke(player.ObjectIndex);
+        return valid ? collection.Id : sources.Collection;
+    }
+
     /// <summary>Saves pieces into their mod as a new option, and turns that option on.</summary>
     /// <returns>What to tell the user.</returns>
     public string AddToMod(Sources sources, ClothesPreset clothes, Dictionary<string, byte[]> models)
     {
-        var mod = clothes.Item.Mod;
-        ModOptionWriter.Add(Path.Combine(sources.ModFolder, mod), clothes.Name, models, Path.Combine(_pi.GetPluginConfigDirectory(), "mod_backups"));
-        var answer = new ReloadMod(_pi).Invoke(mod, clothes.Item.Name);
-        if (answer != PenumbraApiEc.Success)
-            return $"It is saved in the mod, but Penumbra could not reload it ({answer}). Press Reload Mod there.";
+        var (item, option) = (clothes.Item, OptionName(clothes));
+        ModOptionWriter.Add(Path.Combine(sources.ModFolder, item.Mod), option, models, Backups);
+        var answer = new ReloadMod(_pi).Invoke(item.Mod, item.Name);
+        return answer == PenumbraApiEc.Success
+            ? $"Saved in the mod. {TurnOn(sources, item, option)}"
+            : $"It is saved in the mod, but Penumbra could not reload it ({answer}). Press Reload Mod there.";
+    }
 
-        // The mod has it now, so the temporary copy is not needed anymore.
-        if (_store.Settings.ShownClothes.Remove(clothes.Id))
+    /// <summary>Turns on one of the fits saved in a mod, or with <see cref="ModOptionWriter.Off"/> none of them.</summary>
+    /// <returns>What to tell the user.</returns>
+    public string TurnOn(Sources sources, SculptItem item, string option)
+    {
+        var answer = new TrySetModSetting(_pi).Invoke(Collection(sources), item.Mod, ModOptionWriter.GroupName, option, item.Name);
+        if (answer is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged))
+        {
+            _logger.Error($"Penumbra did not switch {ModOptionWriter.GroupName} of {item.Mod} to {option}: {answer}");
+            return $"Penumbra did not switch it ({answer}). Choose \"{option}\" under \"{ModOptionWriter.GroupName}\" there.";
+        }
+
+        // The mod has it now. A temporary copy of the same clothes would hide it.
+        if (option != ModOptionWriter.Off && _store.Settings.ShownClothes.RemoveAll(id => _clothes.Find(id)?.Item.Mod == item.Mod) > 0)
         {
             _store.SaveSettings();
             Refresh();
         }
 
-        answer = new TrySetModSetting(_pi).Invoke(sources.Collection, mod, ModOptionWriter.GroupName, clothes.Name, clothes.Item.Name);
-        return answer is PenumbraApiEc.Success or PenumbraApiEc.NothingChanged
-            ? $"Saved in the mod and turned on: option \"{clothes.Name}\" under \"{ModOptionWriter.GroupName}\"."
-            : $"Saved in the mod. Turn it on in Penumbra: option \"{clothes.Name}\" under \"{ModOptionWriter.GroupName}\".";
+        Redraw();
+        if (option == ModOptionWriter.Off)
+            return "Turned off. The mod is back to its own shape.";
+        return FindFits(sources, item).Enabled ? $"\"{option}\" is on." : $"\"{option}\" is chosen, but the mod itself is off. Turn the mod on in Penumbra to see it.";
+    }
+
+    /// <summary>Deletes a fit from its mod.</summary>
+    /// <returns>What to tell the user.</returns>
+    public string DeleteFromMod(Sources sources, SculptItem item, string option)
+    {
+        var on = FindFits(sources, item).On;
+        if (!ModOptionWriter.Remove(Path.Combine(sources.ModFolder, item.Mod), option, Backups))
+            return $"\"{option}\" was not in the mod anymore.";
+
+        var answer = new ReloadMod(_pi).Invoke(item.Mod, item.Name);
+        if (answer != PenumbraApiEc.Success)
+            return $"It is deleted from the mod, but Penumbra could not reload it ({answer}). Press Reload Mod there.";
+
+        // What was chosen can shift when an option before it goes away.
+        if (FindFits(sources, item).Options.Count > 0)
+            TurnOn(sources, item, on == option ? ModOptionWriter.Off : on);
+        else
+            Redraw();
+        return $"Deleted \"{option}\" from the mod. Your save here is still there.";
     }
 
     public byte[]? ReadFile(string resolved, string gamePath)

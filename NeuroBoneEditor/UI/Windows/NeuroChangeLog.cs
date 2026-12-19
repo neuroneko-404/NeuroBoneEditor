@@ -16,7 +16,8 @@ public class NeuroChangeLog
         Add0_1_1_4,
         Add0_1_1_5,
         Add0_1_1_6,
-        Add0_1_1_7
+        Add0_1_1_7,
+        Add0_1_1_8
     };
 
     private readonly PluginConfiguration _configuration;
@@ -134,4 +135,15 @@ public class NeuroChangeLog
             .RegisterEntry("Save into the mod adds your version to the mod as a new option in Penumbra, under Neuro fit. The files of the mod stay as they are, and its list of options is backed up first."u8, 1)
             .RegisterHighlight("NeuroLink: fitted clothes"u8)
             .RegisterEntry("A preset can put on as many saved clothes as you want, next to a sculpt."u8, 1);
+
+    private static void Add0_1_1_8(Changelog log)
+        => log.NextVersion("Version 0.1.1.8 - Fixes for clothes"u8)
+            .RegisterImportant("Sculpting and fitting are still experimental. Keep a backup of your mods."u8)
+            .RegisterHighlight("Fixed"u8)
+            .RegisterEntry("Save into the mod looked broken: the button was hidden under More and stayed grey without Ctrl. It is now right below Fit to my body, and one click is enough."u8, 1)
+            .RegisterEntry("Saving a new shape over an old one in a mod could keep showing the old shape."u8, 1)
+            .RegisterEntry("Rename and Delete of saved clothes were hard to find. They are now at the top of every save. Delete asks once more instead of needing Ctrl, also for sculpts."u8, 1)
+            .RegisterHighlight("New"u8)
+            .RegisterEntry("Turn the fits you saved into a mod on and off, or delete them from it, without leaving the Sculpt tab."u8, 1)
+            .RegisterEntry("Click a title on the left in Sculpt or the Pose Editor to fold that part away, also every clothes save. It stays that way after a restart."u8, 1);
 }

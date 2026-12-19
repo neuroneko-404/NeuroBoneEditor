@@ -59,6 +59,9 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
         public bool IncognitoMode { get; set; } = false;
 
         public List<string> ViewedMessageWindows { get; set; } = new();
+
+        /// <summary>The parts of a page that are folded away.</summary>
+        public HashSet<string> FoldedSections { get; set; } = new();
     }
 
     public UISettingsEntries UISettings { get; set; } = new();

@@ -23,16 +23,11 @@ public static class ModOptionWriter
     /// <param name="backups">Where to keep the old list of options.</param>
     public static void Add(string mod, string option, IReadOnlyDictionary<string, byte[]> models, string backups)
     {
+        if (option == Off)
+            throw new ArgumentException("This name is taken.", nameof(option));
+
+        var (meta, together, groupFiles, groups) = Open(mod);
         var metaFile = Path.Combine(mod, "meta.json");
-        var meta = Read(metaFile) ?? throw new InvalidDataException("This mod has no meta.json.");
-
-        // Newer mods keep all options in one file, older ones have a file for every group.
-        var together = meta["Groups"] is JArray || (int?)meta["FileVersion"] >= 4;
-        var groupFiles = together ? [] : Directory.GetFiles(mod, "group_*.json");
-        var groups = together
-            ? (meta["Groups"] as JArray)?.OfType<JObject>().Select(g => (File: metaFile, Group: g)).ToList() ?? []
-            : groupFiles.Select(f => (File: f, Group: Read(f)!)).ToList();
-
         var (file, group) = groups.FirstOrDefault(g => (string?)g.Group["Name"] == GroupName);
         var first = group == null;
         if (group == null)
@@ -78,15 +73,104 @@ public static class ModOptionWriter
         // Models first: if something goes wrong here, the mod does not know about them yet.
         var place = Path.Combine(Folder, SafeName(option));
         Directory.CreateDirectory(Path.Combine(mod, place));
+        var replaced = new List<string>();
         foreach (var (gamePath, bytes) in models)
         {
-            var relative = Path.Combine(place, Path.GetFileName(gamePath));
+            // Named after what is in it too: the game keeps files it knows by name, so a new shape needs a new name.
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))[..8];
+            var relative = Path.Combine(place, $"{Path.GetFileNameWithoutExtension(gamePath)}_{hash}.mdl");
             var target = Path.Combine(mod, relative);
             File.WriteAllBytes(target + ".tmp", bytes);
             File.Move(target + ".tmp", target, true);
+            if ((string?)files[gamePath] is { } old)
+                replaced.Add(old);
             files[gamePath] = relative.Replace('/', '\\');
         }
 
+        Backup(mod, file, backups);
+        Write(file, together ? meta : group);
+        DeleteUnused(mod, replaced, group);
+    }
+
+    /// <summary>Takes an option made by <see cref="Add"/> out of the mod again, with its models. The last one takes the whole group along.</summary>
+    /// <returns>False if the mod does not have it.</returns>
+    public static bool Remove(string mod, string option, string backups)
+    {
+        if (option == Off)
+            return false;
+
+        var (meta, together, _, groups) = Open(mod);
+        var (file, group) = groups.FirstOrDefault(g => (string?)g.Group["Name"] == GroupName);
+        if (group?["Options"] is not JArray options || options.OfType<JObject>().FirstOrDefault(o => (string?)o["Name"] == option) is not { } entry)
+            return false;
+
+        var models = (entry["Files"] as JObject)?.Properties().Select(p => (string?)p.Value).OfType<string>().ToList() ?? [];
+        Backup(mod, file, backups);
+        entry.Remove();
+        group["DefaultSettings"] = 0;
+        if (options.OfType<JObject>().Any(o => (string?)o["Name"] != Off))
+        {
+            Write(file, together ? meta : group);
+        }
+        else if (together)
+        {
+            group.Remove();
+            Write(file, meta);
+        }
+        else
+        {
+            File.Delete(file);
+        }
+
+        // The mod does not know about them anymore, so now they can go.
+        DeleteUnused(mod, models, group);
+        return true;
+    }
+
+    private static (JObject Meta, bool Together, string[] GroupFiles, List<(string File, JObject Group)> Groups) Open(string mod)
+    {
+        var metaFile = Path.Combine(mod, "meta.json");
+        var meta = Read(metaFile) ?? throw new InvalidDataException("This mod has no meta.json.");
+
+        // Newer mods keep all options in one file, older ones have a file for every group.
+        var together = meta["Groups"] is JArray || (int?)meta["FileVersion"] >= 4;
+        var groupFiles = together ? [] : Directory.GetFiles(mod, "group_*.json");
+        var groups = together
+            ? (meta["Groups"] as JArray)?.OfType<JObject>().Select(g => (File: metaFile, Group: g)).ToList() ?? []
+            : groupFiles.Select(f => (File: f, Group: Read(f)!)).ToList();
+        return (meta, together, groupFiles, groups);
+    }
+
+    /// <summary>Deletes models made by this class that no option uses anymore. Never touches anything outside of its own folder.</summary>
+    private static void DeleteUnused(string mod, List<string> files, JObject group)
+    {
+        static string Same(string file)
+            => file.Replace('\\', '/').ToLowerInvariant();
+
+        var used = (group["Options"] as JArray)?.OfType<JObject>().SelectMany(o => (o["Files"] as JObject)?.Properties() ?? [])
+            .Select(p => Same((string?)p.Value ?? string.Empty)).ToHashSet() ?? [];
+        var own = Path.GetFullPath(Path.Combine(mod, Folder)) + Path.DirectorySeparatorChar;
+        foreach (var file in files.Where(f => !used.Contains(Same(f))))
+        {
+            var full = Path.GetFullPath(Path.Combine(mod, file.Replace('\\', Path.DirectorySeparatorChar)));
+            if (!full.StartsWith(own, StringComparison.OrdinalIgnoreCase) || !full.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            try
+            {
+                File.Delete(full);
+                for (var folder = Path.GetDirectoryName(full)!; folder.Length >= own.Length - 1 && !Directory.EnumerateFileSystemEntries(folder).Any(); folder = Path.GetDirectoryName(folder)!)
+                    Directory.Delete(folder);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // A model that is left behind is not used by anything.
+            }
+        }
+    }
+
+    private static void Backup(string mod, string file, string backups)
+    {
         if (File.Exists(file))
         {
             var safe = Path.Combine(backups, SafeName(Path.GetFileName(mod)), DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss"));
@@ -96,8 +180,11 @@ public static class ModOptionWriter
             if (Path.Combine(safe, Path.GetFileName(file)) is var copy && !File.Exists(copy))
                 File.Copy(file, copy);
         }
+    }
 
-        File.WriteAllText(file + ".tmp", (together ? meta : group).ToString(Formatting.Indented));
+    private static void Write(string file, JObject data)
+    {
+        File.WriteAllText(file + ".tmp", data.ToString(Formatting.Indented));
         File.Move(file + ".tmp", file, true);
     }
 

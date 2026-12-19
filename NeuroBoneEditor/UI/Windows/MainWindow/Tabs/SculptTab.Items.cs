@@ -55,7 +55,9 @@ public sealed partial class SculptTab
 
     private void DrawItems()
     {
-        NeuroStyle.Section("Clothes and hats", "own save files", NeuroStyle.Clipboard);
+        if (!NeuroStyle.Fold(_configuration, "sculpt.clothes", "Clothes and hats", "own save files", NeuroStyle.Clipboard))
+            return;
+
         var half = WideButton(2);
         using (Im.Disabled(_mesh == null || _sources == null || _loading || _painting || _fitting))
         {
@@ -103,6 +105,23 @@ public sealed partial class SculptTab
             if (CtrlHelper.Checkbox($"{preset.Name}###{preset.Id}", ref open) && !_painting && !_fitting)
                 Open(preset, open);
         }
+    }
+
+    private void Delete(ClothesPreset preset)
+    {
+        if (!_clothes.Remove(preset))
+        {
+            _itemMessage = "Could not delete it, see the log.";
+            return;
+        }
+
+        if (_configuration.UISettings.FoldedSections.Remove($"clothes.{preset.Id}"))
+            _configuration.Save();
+        Settings.OpenClothes.Remove(preset.Id);
+        if (Settings.ShownClothes.Contains(preset.Id))
+            _live.ShowClothes(Settings.ShownClothes.Where(c => c != preset.Id));
+        _store.SaveSettings();
+        LoadItems();
     }
 
     private void Open(ClothesPreset preset, bool open)
@@ -188,14 +207,30 @@ public sealed partial class SculptTab
     private void DrawItem(ClothesPreset preset, SculptItem item)
     {
         using var id = Im.Id.Push(preset.Id.ToString());
-        Im.Line.Spacing();
-        Im.Separator();
+        if (!NeuroStyle.Fold(_configuration, $"clothes.{preset.Id}", preset.Name, string.Empty, NeuroStyle.Choice))
+            return;
+
         var name = preset.Name;
+        Im.Text("Name (click to rename)"u8);
         Im.Item.SetNextWidthFull();
         if (Im.Input.Text("##clothesName"u8, ref name, "Name..."u8, maxLength: 64))
             preset.Name = name;
         if (Im.Item.DeactivatedAfterEdit)
             _clothes.Save(preset);
+        CtrlHelper.AddHoverText("Type a new name for this save. An option you saved into the mod before keeps its old name.");
+
+        var third = WideButton(3);
+        if (Im.Button("Close##close"u8, third))
+            Open(preset, false);
+        CtrlHelper.AddHoverText("Takes it out of the view. It stays saved, and you find it back under Saved clothes.");
+        Im.Line.Same();
+        if (Im.Button("Copy##copy"u8, third))
+            Open(_clothes.Add($"{preset.Name} copy", item.Copy()), true);
+        CtrlHelper.AddHoverText("A second save of the same mod, such as one for another body.");
+        Im.Line.Same();
+        if (DeleteButton("Delete", $"save{preset.Id}", third))
+            Delete(preset);
+        CtrlHelper.AddHoverText("Deletes this save, after asking once more. The mod stays as it is, also the options you saved into it.");
 
         var pieces = _pieces.Where(p => p.Item == item).ToList();
         foreach (var piece in pieces)
@@ -226,6 +261,8 @@ public sealed partial class SculptTab
         }
         CtrlHelper.AddHoverText("Back to how the mod has it. Your changes stay saved.");
 
+        DrawInMod(preset, item, pieces);
+
         if (item.Fitted.Count > 0)
         {
             var match = item.MatchBones;
@@ -243,14 +280,6 @@ public sealed partial class SculptTab
         if (!Im.Tree.Header("More"u8))
             return;
 
-        if (Im.Button("Close##close"u8, half))
-            Open(preset, false);
-        CtrlHelper.AddHoverText("Takes it out of the view. It stays saved.");
-        Im.Line.Same();
-        if (Im.Button("Copy##copy"u8, half))
-            Open(_clothes.Add($"{preset.Name} copy", item.Copy()), true);
-        CtrlHelper.AddHoverText("A second save of the same mod, such as one for another body.");
-
         using (Im.Disabled(!item.IsChanged))
         {
             if (Im.Button("Original shape##original"u8, half))
@@ -263,30 +292,93 @@ public sealed partial class SculptTab
             }
         }
         CtrlHelper.AddHoverText("Takes away everything you changed here, also the fit.");
-        Im.Line.Same();
-        using (Im.Disabled(!Im.Io.KeyControl))
-        {
-            if (Im.Button("Delete##delete"u8, half) && _clothes.Remove(preset))
-            {
-                Settings.OpenClothes.Remove(preset.Id);
-                if (shown)
-                    _live.ShowClothes(Settings.ShownClothes.Where(c => c != preset.Id));
-                _store.SaveSettings();
-                LoadItems();
-            }
-        }
-        CtrlHelper.AddHoverText("Hold Ctrl to delete this save. The mod itself stays.");
+    }
 
-        if (item.Mod.Length == 0)
+    private readonly Dictionary<string, (long Until, SculptLive.ModFits Fits)> _modFits = new();
+    private (string Id, long Until) _sure;
+
+    /// <summary>A delete button that asks once more. The second click has to come within a few seconds.</summary>
+    private bool DeleteButton(string label, string id, Vector2 size)
+    {
+        var now = Environment.TickCount64;
+        var asking = _sure.Id == id && now < _sure.Until;
+        if (!Im.Button($"{(asking ? "Sure?" : label)}###{id}", size))
+            return false;
+
+        _sure = asking ? (string.Empty, 0) : (id, now + 4000);
+        return asking;
+    }
+
+    /// <summary>What Penumbra says about the fits in a mod, asked again every second.</summary>
+    private SculptLive.ModFits? FitsOf(SculptItem item)
+    {
+        var now = Environment.TickCount64;
+        if (_modFits.TryGetValue(item.Mod, out var known) && now < known.Until)
+            return known.Fits;
+
+        try
+        {
+            var fits = _live.FindFits(_sources!, item);
+            _modFits[item.Mod] = (now + 1000, fits);
+            return fits;
+        }
+        catch (Exception ex)
+        {
+            _logger.Debug($"Asking Penumbra for the fits of {item.Mod} failed: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>Saving into the mod itself, and the saved ones to turn on, off or delete.</summary>
+    private void DrawInMod(ClothesPreset preset, SculptItem item, List<SculptPiece> pieces)
+    {
+        if (item.Mod.Length == 0 || _sources == null)
             return;
 
-        using (Im.Disabled(!Im.Io.KeyControl || !item.IsChanged || _loadingItems || _mesh == null || pieces.Count == 0))
+        var fits = FitsOf(item);
+        var option = SculptLive.OptionName(preset);
+        var again = fits?.Options.Contains(option) == true;
+        using (Im.Disabled(!item.IsChanged || _loadingItems || _mesh == null || pieces.Count == 0))
         {
-            if (NeuroStyle.Button("Save into the mod", "export", NeuroStyle.Clipboard, WideButton(1)))
+            if (NeuroStyle.Button(again ? "Save into the mod again" : "Save into the mod", "export", NeuroStyle.Clipboard, WideButton(1)))
                 AddToMod(preset, pieces);
         }
-        CtrlHelper.AddHoverText("Hold Ctrl. Adds this as a new option to the mod in Penumbra, under \"Neuro fit\", so it also works without this plugin. "
-            + "The files of the mod stay as they are, and its list of options is backed up first. The name above becomes the name of the option.");
+        CtrlHelper.AddHoverText("Adds this to the mod in Penumbra as an option you can turn on and off, so it also works without this plugin. The option gets the name of this save. "
+            + "The files of the mod stay as they are, and its list of options is backed up first.");
+        if (!item.IsChanged)
+            NeuroStyle.Note("Press Fit to my body or change something first, then you can save it into the mod.");
+
+        if (fits == null || fits.Options.Count == 0)
+            return;
+
+        NeuroStyle.Note(fits.Enabled ? "In the mod (one can be on at a time):" : "In the mod (the mod itself is off in Penumbra):");
+        foreach (var name in fits.Options)
+        {
+            using var id = Im.Id.Push(name);
+            if (DeleteButton("Delete", $"fit{preset.Id}{name}", new Vector2(130f * ImGuiHelpers.GlobalScale, 0)))
+                ChangeMod(item, () => _live.DeleteFromMod(_sources!, item, name));
+            CtrlHelper.AddHoverText("Deletes this option and its models from the mod. Your save here and the rest of the mod stay.");
+            Im.Line.Same();
+            var on = fits.On == name;
+            if (CtrlHelper.Checkbox($"{name}###on", ref on))
+                ChangeMod(item, () => _live.TurnOn(_sources!, item, on ? name : ModOptionWriter.Off));
+            CtrlHelper.AddHoverText("Turns this option on or off in Penumbra. Off is the mod as it came.");
+        }
+    }
+
+    private void ChangeMod(SculptItem item, Func<string> change)
+    {
+        try
+        {
+            _itemMessage = change();
+        }
+        catch (Exception ex)
+        {
+            _itemMessage = "That did not work, see the log.";
+            _logger.Error($"Changing the fits in {item.Mod} failed: {ex}");
+        }
+
+        _modFits.Remove(item.Mod);
     }
 
     private void DrawPiece(ClothesPreset preset, SculptItem item, SculptPiece piece)
@@ -433,11 +525,12 @@ public sealed partial class SculptTab
 
             if (models.Count == 0)
             {
-                _itemMessage = "There is nothing to save into the mod with these options.";
+                _itemMessage = "There is nothing to save into the mod: your changes are for another size or option of it. Press Fit to my body again for this one.";
                 return;
             }
 
             _itemMessage = _live.AddToMod(sources, preset, models);
+            _modFits.Remove(item.Mod);
             _mods.Remove(item.Mod);
             LoadItems(true);
         }

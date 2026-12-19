@@ -1,4 +1,5 @@
 using Dalamud.Interface.Utility;
+using NeuroBoneEditor.Configuration.Data;
 
 namespace NeuroBoneEditor.UI.Windows.Controls;
 
@@ -39,6 +40,57 @@ public static class NeuroStyle
         Im.Line.Same();
         Note(explanation);
         Im.Line.Spacing();
+    }
+
+    /// <summary>The same title, but a click on it folds that part of the page away. It stays that way after a restart.</summary>
+    /// <param name="key">What to remember it by.</param>
+    /// <returns>Whether that part is open, so has to be drawn.</returns>
+    public static bool Fold(PluginConfiguration configuration, string key, string title, string explanation, Vector4 color)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var folded = configuration.UISettings.FoldedSections;
+        Im.Line.Spacing();
+        var start = Im.Cursor.ScreenPosition;
+        var size = new Vector2(MathF.Max(Im.ContentRegion.Available.X, 1f), Im.Style.FrameHeight);
+        using (Im.Color.Push(ImGuiColor.Button, color with { W = 0.10f })
+                   .Push(ImGuiColor.ButtonHovered, color with { W = 0.25f })
+                   .Push(ImGuiColor.ButtonActive, color with { W = 0.35f }))
+        {
+            if (Im.Button($"###fold{key}", size))
+            {
+                if (!folded.Remove(key))
+                    folded.Add(key);
+                configuration.Save();
+            }
+        }
+
+        var open = !folded.Contains(key);
+        var end = Im.Cursor.ScreenPosition;
+        var paint = new Rgba32((byte)(color.X * 255), (byte)(color.Y * 255), (byte)(color.Z * 255), 255);
+        var shape = Im.Window.DrawList.Shape;
+        shape.RectangleFilled(start, start + new Vector2(4f * scale, size.Y), paint, 2f * scale);
+
+        // An arrow that points down when open, and to the right when folded.
+        var middle = start + new Vector2(16f * scale, size.Y * 0.5f);
+        var (wide, low) = (4f * scale, 2.5f * scale);
+        var (a, b, c) = open
+            ? (new Vector2(-wide, -low), new Vector2(0, low), new Vector2(wide, -low))
+            : (new Vector2(-low, -wide), new Vector2(low, 0), new Vector2(-low, wide));
+        shape.Line(middle + a, middle + b, paint, 2f * scale);
+        shape.Line(middle + b, middle + c, paint, 2f * scale);
+
+        Im.Cursor.ScreenPosition = start + new Vector2(28f * scale, (size.Y - Im.Font.CalculateSize("X"u8).Y) * 0.5f);
+        using (Im.Color.Push(ImGuiColor.Text, color))
+            Im.Text(title);
+        if (explanation.Length > 0)
+        {
+            Im.Line.Same();
+            Note(explanation);
+        }
+
+        Im.Cursor.ScreenPosition = end;
+        Im.Line.Spacing();
+        return open;
     }
 
     /// <summary>Quiet text that explains something.</summary>

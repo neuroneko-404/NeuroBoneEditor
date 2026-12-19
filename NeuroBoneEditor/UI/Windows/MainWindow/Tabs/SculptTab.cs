@@ -1,3 +1,4 @@
+using NeuroBoneEditor.Configuration.Data;
 using System.Threading.Tasks;
 using Dalamud.Interface.Textures;
 using Dalamud.Interface.Textures.TextureWraps;
@@ -32,6 +33,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private static readonly (SculptGroup Group, string Name)[] PartNames =
         [(SculptGroup.Body, "Body"), (SculptGroup.Face, "Face"), (SculptGroup.Ear, "Ears"), (SculptGroup.Tail, "Tail")];
 
+    private readonly PluginConfiguration _configuration;
     private readonly SculptPresetStore _store;
     private readonly ClothesStore _clothes;
     private readonly SculptLive _live;
@@ -81,8 +83,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private Matrix4x4 _imageView;
     private bool _drawFailed;
 
-    public SculptTab(SculptPresetStore store, ClothesStore clothes, SculptLive live, ITextureProvider textures, Logger logger)
+    public SculptTab(PluginConfiguration configuration, SculptPresetStore store, ClothesStore clothes, SculptLive live, ITextureProvider textures, Logger logger)
     {
+        _configuration = configuration;
         _store = store;
         _clothes = clothes;
         _live = live;
@@ -186,8 +189,17 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private void DrawTools()
     {
         DrawPresets();
+        DrawBrush();
+        DrawLive();
+        DrawParts();
+        DrawItems();
+    }
 
-        NeuroStyle.Section("Brush", string.Empty, NeuroStyle.Selected);
+    private void DrawBrush()
+    {
+        if (!NeuroStyle.Fold(_configuration, "sculpt.brush", "Brush", string.Empty, NeuroStyle.Selected))
+            return;
+
         var half = WideButton(2);
         for (var i = 0; i < Tools.Length; i++)
         {
@@ -262,9 +274,14 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         }
         CtrlHelper.AddHoverText("Back to the original shape. You can undo this.");
 
-        DrawLive();
+    }
 
-        NeuroStyle.Section("View", string.Empty, NeuroStyle.View);
+    private void DrawParts()
+    {
+        if (!NeuroStyle.Fold(_configuration, "sculpt.view", "View", string.Empty, NeuroStyle.View))
+            return;
+
+        var half = WideButton(2);
         for (var i = 0; i < PartNames.Length; i++)
         {
             if (i % 2 == 1)
@@ -286,8 +303,6 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                 LoadModels();
         }
         CtrlHelper.AddHoverText("Load your body again after changing body mods. Your sculpt is put on the new body.");
-
-        DrawItems();
     }
 
     private float DrawSlider(string name, string id, float value, string text, float low, float high, string help)
@@ -304,7 +319,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
     private void DrawPresets()
     {
-        NeuroStyle.Section("Sculpt preset", string.Empty, NeuroStyle.Clipboard);
+        if (!NeuroStyle.Fold(_configuration, "sculpt.preset", "Sculpt preset", string.Empty, NeuroStyle.Clipboard))
+            return;
+
         var selected = _store.Selected;
         using (Im.Disabled(_painting))
         {
@@ -333,16 +350,13 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                     _store.Add($"{selected!.Name} copy", selected.Shape);
                 CtrlHelper.AddHoverText("Make a copy of this sculpt, to try something without losing this one.");
                 Im.Line.Same();
-                using (Im.Disabled(!Im.Io.KeyControl))
+                if (DeleteButton("Delete", $"sculpt{selected?.Id}", third) && selected != null)
                 {
-                    if (NeuroStyle.Button("Delete", "delete", NeuroStyle.Choice, third))
-                    {
-                        if (Settings.Shown == selected!.Id)
-                            _live.HideSculpt();
-                        _store.Remove(selected);
-                    }
+                    if (Settings.Shown == selected.Id)
+                        _live.HideSculpt();
+                    _store.Remove(selected);
                 }
-                CtrlHelper.AddHoverText("Hold Ctrl to delete this sculpt.");
+                CtrlHelper.AddHoverText("Deletes this sculpt, after asking once more.");
             }
         }
 
@@ -354,6 +368,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
         using var own = Im.Id.Push(open.Id.ToString());
         var name = open.Name;
+        Im.Text("Name (click to rename)"u8);
         Im.Item.SetNextWidthFull();
         if (Im.Input.Text("##name"u8, ref name, "Name..."u8, maxLength: 64))
             open.Name = name;
@@ -363,7 +378,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
     private void DrawLive()
     {
-        NeuroStyle.Section("On my character", string.Empty, NeuroStyle.Selected);
+        if (!NeuroStyle.Fold(_configuration, "sculpt.live", "On my character", string.Empty, NeuroStyle.Selected))
+            return;
+
         var preset = _store.Selected;
         var shown = preset != null && Settings.Shown == preset.Id;
         using (Im.Disabled(preset == null || _painting))

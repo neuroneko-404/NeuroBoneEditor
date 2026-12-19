@@ -45,7 +45,7 @@ public sealed partial class ModModels
                 (ulong?)group["DefaultSettings"] ?? 0, options, (group["Containers"] as JArray)?.OfType<JObject>().ToList() ?? [], group));
         }
 
-        Groups = _groups.Where(g => g.Options.Count > 0 && Matters(g)).Select(g => new ModOptionGroup(g.Name, g.Type == "Single", g.Options.Select(o => o.Name).ToArray())).ToList();
+        Groups = _groups.Where(g => g.Name != ModOptionWriter.GroupName && g.Options.Count > 0 && Matters(g)).Select(g => new ModOptionGroup(g.Name, g.Type == "Single", g.Options.Select(o => o.Name).ToArray())).ToList();
     }
 
     private static JObject? Read(string file)
@@ -74,7 +74,8 @@ public sealed partial class ModModels
     }
 
     /// <summary>The models that are on with these options. Follows the order Penumbra uses: the highest priority wins, then the last group.</summary>
-    public List<Model> Find(IReadOnlyDictionary<string, List<string>> chosen)
+    /// <param name="fits">Also look at the options this plugin added. Without them, it finds the models as the mod came.</param>
+    public List<Model> Find(IReadOnlyDictionary<string, List<string>> chosen, bool fits = false)
     {
         var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var masks = new Dictionary<string, ushort>(StringComparer.OrdinalIgnoreCase);
@@ -99,6 +100,9 @@ public sealed partial class ModModels
 
         foreach (var group in _groups.AsEnumerable().Reverse().OrderByDescending(g => g.Priority))
         {
+            if (!fits && group.Name == ModOptionWriter.GroupName)
+                continue;
+
             var on = chosen.GetValueOrDefault(group.Name) ?? [];
             switch (group.Type)
             {

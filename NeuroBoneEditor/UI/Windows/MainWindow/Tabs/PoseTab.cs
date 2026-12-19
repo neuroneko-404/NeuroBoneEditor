@@ -1,3 +1,4 @@
+using NeuroBoneEditor.Configuration.Data;
 using System.Threading.Tasks;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Interface.ImGuiFileDialog;
@@ -33,6 +34,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
         (PoseGroup.EarsAndTail, "Ears + tail", "Animal ears and the tail.")
     ];
 
+    private readonly PluginConfiguration _configuration;
     private readonly SculptLive _models;
     private readonly IObjectTable _objects;
     private readonly ITextureProvider _textures;
@@ -82,8 +84,9 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
     private int _imageKey;
     private bool _drawFailed;
 
-    public PoseTab(SculptLive models, IObjectTable objects, ITextureProvider textures, TemplateManager templates, Logger logger)
+    public PoseTab(PluginConfiguration configuration, SculptLive models, IObjectTable objects, ITextureProvider textures, TemplateManager templates, Logger logger)
     {
+        _configuration = configuration;
         _models = models;
         _objects = objects;
         _textures = textures;
@@ -196,7 +199,17 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
 
     private void DrawTools(ICharacter? actor)
     {
-        NeuroStyle.Section("1. Get a pose", string.Empty, NeuroStyle.View);
+        DrawSource(actor);
+        DrawPartChoice();
+        DrawEditing();
+        DrawSaving();
+    }
+
+    private void DrawSource(ICharacter? actor)
+    {
+        if (!NeuroStyle.Fold(_configuration, "pose.source", "1. Get a pose", string.Empty, NeuroStyle.View))
+            return;
+
         DrawActorPicker(actor);
         using (Im.Disabled(_pose == null || _nodes.Count == 0))
         {
@@ -211,7 +224,13 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
         if (!_live && NeuroStyle.Button("Back to live view", "live", NeuroStyle.Choice, Wide(1)))
             _live = true;
 
-        NeuroStyle.Section("Parts", "to take and save", NeuroStyle.Choice);
+    }
+
+    private void DrawPartChoice()
+    {
+        if (!NeuroStyle.Fold(_configuration, "pose.parts", "Parts", "to take and save", NeuroStyle.Choice))
+            return;
+
         var half = Wide(2).X;
         for (var i = 0; i < Parts.Length; i++)
         {
@@ -231,9 +250,6 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
         CtrlHelper.AddHoverText("Turn this off for poses made on another race or face, or your face takes on the shape of that one. Rotations are always taken.");
         CtrlHelper.Checkbox("Take sizes", ref _scales);
         CtrlHelper.AddHoverText("Also takes how big every bone is.");
-
-        DrawEditing();
-        DrawSaving();
     }
 
     private void DrawActorPicker(ICharacter? actor)
@@ -259,7 +275,9 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
 
     private void DrawEditing()
     {
-        NeuroStyle.Section("2. Edit", string.Empty, NeuroStyle.Selected);
+        if (!NeuroStyle.Fold(_configuration, "pose.edit", "2. Edit", string.Empty, NeuroStyle.Selected))
+            return;
+
         if (_live || _pose == null)
         {
             Im.TextWrapped("You see your character live. Take the pose or open a file to edit it."u8);
@@ -308,7 +326,9 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
 
     private void DrawSaving()
     {
-        NeuroStyle.Section("3. Save", string.Empty, NeuroStyle.Clipboard);
+        if (!NeuroStyle.Fold(_configuration, "pose.save", "3. Save", string.Empty, NeuroStyle.Clipboard))
+            return;
+
         Im.Item.SetNextWidthFull();
         Im.Input.Text("##name"u8, ref _name, "Name..."u8, maxLength: 64);
         using (Im.Disabled(_live || _pose == null || _gizmo.IsDragging))
