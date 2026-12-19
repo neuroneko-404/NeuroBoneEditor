@@ -10,7 +10,8 @@ public class NeuroChangeLog
     // Oldest first. Put new versions at the end, and the window opens once to show them.
     private static readonly Action<Changelog>[] Versions =
     {
-        Add0_1_1_1
+        Add0_1_1_1,
+        Add0_1_1_2
     };
 
     private readonly PluginConfiguration _configuration;
@@ -56,4 +57,9 @@ public class NeuroChangeLog
             .RegisterEntry("Redesigned Profiles page that explains in words what is active and why."u8, 1)
             .RegisterEntry("Color-coded buttons: pink is selected, blue is a choice."u8, 1)
             .RegisterEntry("Cleaner Settings page, now the last tab."u8, 1);
+
+    private static void Add0_1_1_2(Changelog log)
+        => log.NextVersion("Version 0.1.1.2 - Early build"u8)
+            .RegisterEntry("Bone editing now always starts on the character you are playing."u8)
+            .RegisterEntry("Turn this off under Change preview character, or in Settings, to keep the last character you picked."u8, 1);
 }

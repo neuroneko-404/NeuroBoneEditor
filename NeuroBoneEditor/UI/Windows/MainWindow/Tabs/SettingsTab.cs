@@ -227,7 +227,7 @@ public class SettingsTab : ITab<MainTabType>
 
         UiHelpers.DefaultLineSpace();
 
-        DrawSetPreviewToCurrentCharacterOnLogin();
+        DrawPreviewOnCurrentCharacter();
 
         UiHelpers.DefaultLineSpace();
 
@@ -302,14 +302,14 @@ public class SettingsTab : ITab<MainTabType>
         }
     }
 
-    private void DrawSetPreviewToCurrentCharacterOnLogin()
+    private void DrawPreviewOnCurrentCharacter()
     {
-        var isChecked = _configuration.EditorConfiguration.SetPreviewToCurrentCharacterOnLogin;
+        var isChecked = _configuration.EditorConfiguration.PreviewOnCurrentCharacter;
 
-        if (CtrlHelper.CheckboxWithTextAndHelp("##setpreviewcharaonlogin", "Automatically Set Current Character as Editor Preview Character",
-                "Controls whether editor character will be automatically set to the current character during login.", ref isChecked))
+        if (CtrlHelper.CheckboxWithTextAndHelp("##previewoncurrentchara", "Always Start Editing on My Current Character",
+                "Every time you start bone editing, the preview is set to the character you are playing. Turn this off to keep the last character you picked.", ref isChecked))
         {
-            _configuration.EditorConfiguration.SetPreviewToCurrentCharacterOnLogin = isChecked;
+            _configuration.EditorConfiguration.PreviewOnCurrentCharacter = isChecked;
             _configuration.Save();
         }
     }

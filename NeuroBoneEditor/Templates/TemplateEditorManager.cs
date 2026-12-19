@@ -133,8 +133,12 @@ public class TemplateEditorManager : IDisposable
             Name = "Template editor temporary template"
         };
 
-        if (!Character.IsValid) //safeguard
-            ChangeEditorCharacterInternal(_gameObjectService.GetCurrentPlayerActorIdentifier().CreatePermanent()); //will set EditorProfile.Character
+        if (_configuration.EditorConfiguration.PreviewOnCurrentCharacter || !Character.IsValid)
+        {
+            var currentPlayer = _gameObjectService.GetCurrentPlayerActorIdentifier().CreatePermanent();
+            if (currentPlayer.IsValid && Character != currentPlayer)
+                ChangeEditorCharacterInternal(currentPlayer); //will set EditorProfile.Character
+        }
 
         EditorProfile.Templates.Clear(); //safeguard
         EditorProfile.Templates.Add(CurrentlyEditedTemplate);
@@ -436,7 +440,7 @@ public class TemplateEditorManager : IDisposable
 
     private void OnLogin()
     {
-        if (_configuration.EditorConfiguration.SetPreviewToCurrentCharacterOnLogin ||
+        if (_configuration.EditorConfiguration.PreviewOnCurrentCharacter ||
             !_configuration.EditorConfiguration.PreviewCharacter.IsValid)
         {
             var localPlayer = _gameObjectService.GetCurrentPlayerActorIdentifier();

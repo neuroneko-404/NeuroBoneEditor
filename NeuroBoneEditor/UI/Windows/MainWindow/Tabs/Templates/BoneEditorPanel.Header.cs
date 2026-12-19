@@ -34,6 +34,13 @@ public partial class BoneEditorPanel
 
         if (isShouldDraw)
         {
+            var previewOnCurrent = _configuration.EditorConfiguration.PreviewOnCurrentCharacter;
+            if (Im.Checkbox("Always start on my current character"u8, ref previewOnCurrent))
+            {
+                _configuration.EditorConfiguration.PreviewOnCurrentCharacter = previewOnCurrent;
+                _configuration.Save();
+            }
+
             var width = new Vector2(Im.ContentRegion.Available.X - Im.Font.CalculateSize("Limit to my creatures"u8).X - 68, 0);
 
             using (var disabled = Im.Disabled(!IsEditorActive || IsEditorPaused))

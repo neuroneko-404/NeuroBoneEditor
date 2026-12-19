@@ -83,7 +83,10 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
 
         public BoneAttribute EditorMode { get; set; } = BoneAttribute.Position;
 
-        public bool SetPreviewToCurrentCharacterOnLogin { get; set; } = false;
+        /// <summary>
+        /// Start every editing session on the character being played instead of the last picked one.
+        /// </summary>
+        public bool PreviewOnCurrentCharacter { get; set; } = true;
 
         public HashSet<string> FavoriteBones { get; set; } = new();
 
