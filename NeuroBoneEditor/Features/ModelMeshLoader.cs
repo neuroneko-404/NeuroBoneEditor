@@ -33,6 +33,12 @@ public sealed class ViewerModelPart
     public ushort[] InfluenceBones = Array.Empty<ushort>();
     public float[] InfluenceWeights = Array.Empty<float>();
 
+    /// <summary>Where each vertex is on the texture.</summary>
+    public Vector2[] Texture = Array.Empty<Vector2>();
+
+    /// <summary>Which vertices have a skin texture, and not one of clothes.</summary>
+    public bool[] IsSkin = Array.Empty<bool>();
+
     public int TriangleCount => Indices.Length / 3;
 
     /// <summary>
@@ -517,7 +523,8 @@ public static partial class ModelMeshLoader
 
     /// <param name="withoutSkin">Leave out the body that clothes bring along, unless there is nothing else.</param>
     /// <param name="attributes">Which switchable parts are on, one bit each, or null for all.</param>
-    public static ViewerModelPart? ReadModel(byte[] bytes, string gamePath, bool skinOnly = false, bool withoutSkin = false, ushort? attributes = null)
+    /// <param name="strict">With <paramref name="skinOnly"/>: nothing at all if the model has no skin.</param>
+    public static ViewerModelPart? ReadModel(byte[] bytes, string gamePath, bool skinOnly = false, bool withoutSkin = false, ushort? attributes = null, bool strict = false)
     {
         var mdl = new MdlFile(bytes);
         if (!mdl.Valid || mdl.LodCount == 0 || mdl.Lods.Length == 0)
@@ -527,6 +534,8 @@ public static partial class ModelMeshLoader
         var lod = mdl.Lods[0];
         var positions = new List<Vector3>();
         var indices = new List<int>();
+        var texture = new List<Vector2>();
+        var skin = new List<bool>();
         var influenceStart = new List<int> { 0 };
         var influenceBones = new List<ushort>();
         var influenceWeights = new List<float>();
@@ -536,7 +545,7 @@ public static partial class ModelMeshLoader
 
         // Skin materials carry a body number, such as mt_c0201b0001_a. Mods may name theirs differently, so keep all if none match.
         bool IsSkin(int m) => mdl.Meshes[m].MaterialIndex < mdl.Materials.Length && SkinRegex().IsMatch(mdl.Materials[mdl.Meshes[m].MaterialIndex]);
-        skinOnly = skinOnly && Enumerable.Range(first, Math.Max(0, last - first)).Any(IsSkin);
+        skinOnly = skinOnly && strict || skinOnly && Enumerable.Range(first, Math.Max(0, last - first)).Any(IsSkin);
         withoutSkin = withoutSkin && Enumerable.Range(first, Math.Max(0, last - first)).Any(m => !IsSkin(m));
 
         uint off = 0;
@@ -589,6 +598,9 @@ public static partial class ModelMeshLoader
 
             var baseVertex = positions.Count;
             positions.AddRange(local);
+            skin.AddRange(Enumerable.Repeat(IsSkin(m), local.Length));
+            var uv = FindElement(mdl, m, MdlFile.VertexUsage.UV) is { } element && element.Fits(data, mesh.VertexCount) ? element : (Element?)null;
+            texture.AddRange(Enumerable.Range(0, local.Length).Select(v => uv is { } at ? ReadTexture(data, at.At(v), at.Type) : new Vector2(float.NaN)));
             var hidden = off == 0 ? [] : Enumerable.Range(mesh.SubMeshIndex, mesh.SubMeshCount).Where(s => s < mdl.SubMeshes.Length)
                 .Select(s => mdl.SubMeshes[s]).Where(s => (s.AttributeIndexMask & off) != 0)
                 .Select(s => (Start: (long)s.IndexOffset - mesh.StartIndex, End: (long)s.IndexOffset - mesh.StartIndex + s.IndexCount)).ToArray();
@@ -610,6 +622,8 @@ public static partial class ModelMeshLoader
             Group = GroupOf(gamePath),
             Slot = Path.GetFileNameWithoutExtension(gamePath).Split('_')[^1].ToLowerInvariant(),
             Positions = positions.ToArray(),
+            Texture = texture.ToArray(),
+            IsSkin = skin.ToArray(),
             Indices = indices.ToArray(),
             BoneNames = mdl.Bones,
             InfluenceStart = influenceStart.ToArray(),
@@ -654,12 +668,23 @@ public static partial class ModelMeshLoader
         }
     }
 
+    private static Vector2 ReadTexture(byte[] data, int at, MdlFile.VertexType type)
+        => type switch
+        {
+            MdlFile.VertexType.Half2 or MdlFile.VertexType.Half4 => new Vector2((float)BitConverter.ToHalf(data, at), (float)BitConverter.ToHalf(data, at + 2)),
+            MdlFile.VertexType.Single2 or MdlFile.VertexType.Single3 or MdlFile.VertexType.Single4
+                => new Vector2(BitConverter.ToSingle(data, at), BitConverter.ToSingle(data, at + 4)),
+            _ => new Vector2(float.NaN)
+        };
+
     private readonly record struct Element(long Base, int Stride, int Offset, MdlFile.VertexType Type)
     {
         public int Size => Type switch
         {
             MdlFile.VertexType.Single3 => 12,
             MdlFile.VertexType.Single4 => 16,
+            MdlFile.VertexType.Half2 => 4,
+            MdlFile.VertexType.Single2 => 8,
             MdlFile.VertexType.Half4 or MdlFile.VertexType.UShort4 => 8,
             MdlFile.VertexType.UByte4 or MdlFile.VertexType.NByte4 => 4,
             _ => 0

@@ -33,6 +33,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         [(SculptGroup.Body, "Body"), (SculptGroup.Face, "Face"), (SculptGroup.Ear, "Ears"), (SculptGroup.Tail, "Tail")];
 
     private readonly SculptPresetStore _store;
+    private readonly ClothesStore _clothes;
     private readonly SculptLive _live;
     private readonly ITextureProvider _textures;
     private readonly Logger _logger;
@@ -80,9 +81,10 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private Matrix4x4 _imageView;
     private bool _drawFailed;
 
-    public SculptTab(SculptPresetStore store, SculptLive live, ITextureProvider textures, Logger logger)
+    public SculptTab(SculptPresetStore store, ClothesStore clothes, SculptLive live, ITextureProvider textures, Logger logger)
     {
         _store = store;
+        _clothes = clothes;
         _live = live;
         _textures = textures;
         _logger = logger;
@@ -159,13 +161,13 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             Im.TextWrapped("EXPERIMENTAL: be extremely careful and make a backup first!"u8);
         Im.Line.Spacing();
         Im.TextWrapped("Sculpting is brand new and has barely been tested in the game. It can look wrong, and it could crash your game."u8);
-        Im.TextWrapped("It is made to never change your mods: it only reads them, and uses its own copies. Still, do not rely on that and make a backup."u8);
+        Im.TextWrapped("It only reads your mods and uses its own copies, unless you press Save into the mod: that adds a new option to a mod. Still, do not rely on that and make a backup."u8);
         Im.Line.Spacing();
         Im.TextWrapped("Close the game and copy these to a safe place:"u8);
         Im.TextWrapped("1. Your Penumbra mod folder. You can find where it is in the Penumbra settings, under Root Directory."u8);
         Im.TextWrapped("2. The pluginConfigs folder inside your XIVLauncher folder. On Windows that is %appdata%\\XIVLauncher."u8);
         Im.Line.Spacing();
-        Im.TextWrapped("If something looks wrong: press Take off in this tab, or turn this plugin off. Then your normal body comes back."u8);
+        Im.TextWrapped("If something looks wrong: press Take everything off in this tab, or turn this plugin off. Then your normal body comes back."u8);
         Im.Line.Spacing();
         CtrlHelper.Checkbox("I made a backup, and I know this is experimental", ref _madeBackup);
         using (Im.Disabled(!_madeBackup))
@@ -196,9 +198,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             {
                 _tool = tool;
 
-                // Brushes are for skin only.
-                if (!UsesGizmo)
-                    _piece = null;
+                // Brushes can not move a piece as a whole.
+                if (!UsesGizmo && _piece != null)
+                    _shaping = true;
             }
 
             CtrlHelper.AddHoverText(help);
@@ -219,42 +221,43 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             _store.SaveSettings();
         }
 
-        using (Im.Disabled(_piece != null ? _moves.Count == 0 : _mesh is not { CanUndo: true }))
+        var target = Target;
+        using (Im.Disabled(_fitting || (MovesWhole ? _moves.Count == 0 : target is not { CanUndo: true })))
         {
             if (Im.Button("Undo##undo"u8, half))
             {
-                if (_piece != null)
+                if (MovesWhole)
                 {
                     StepMove(_moves, _undoneMoves);
                 }
                 else
                 {
-                    _mesh!.Undo();
+                    target!.Undo();
                     SaveShape();
                 }
             }
         }
 
         Im.Line.Same();
-        using (Im.Disabled(_piece != null ? _undoneMoves.Count == 0 : _mesh is not { CanRedo: true }))
+        using (Im.Disabled(_fitting || (MovesWhole ? _undoneMoves.Count == 0 : target is not { CanRedo: true })))
         {
             if (Im.Button("Redo##redo"u8, half))
             {
-                if (_piece != null)
+                if (MovesWhole)
                 {
                     StepMove(_undoneMoves, _moves);
                 }
                 else
                 {
-                    _mesh!.Redo();
+                    target!.Redo();
                     SaveShape();
                 }
             }
         }
 
-        using (Im.Disabled(_mesh == null || _painting))
+        using (Im.Disabled(target == null || _painting || _fitting || MovesWhole))
         {
-            if (Im.Button("Start over##clear"u8, WideButton(1)) && _mesh!.Clear())
+            if (Im.Button("Start over##clear"u8, WideButton(1)) && target!.Clear())
                 SaveShape();
         }
         CtrlHelper.AddHoverText("Back to the original shape. You can undo this.");
@@ -327,7 +330,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             using (Im.Disabled(selected == null))
             {
                 if (NeuroStyle.Button("Copy", "copy", NeuroStyle.Clipboard, third))
-                    _store.Add($"{selected!.Name} copy", selected.Shape, selected.Items);
+                    _store.Add($"{selected!.Name} copy", selected.Shape);
                 CtrlHelper.AddHoverText("Make a copy of this sculpt, to try something without losing this one.");
                 Im.Line.Same();
                 using (Im.Disabled(!Im.Io.KeyControl))
@@ -335,7 +338,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                     if (NeuroStyle.Button("Delete", "delete", NeuroStyle.Choice, third))
                     {
                         if (Settings.Shown == selected!.Id)
-                            _live.Hide();
+                            _live.HideSculpt();
                         _store.Remove(selected);
                     }
                 }
@@ -370,12 +373,12 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         }
         CtrlHelper.AddHoverText("Your character blinks for a moment, as the game has to load the new shape.");
 
-        using (Im.Disabled(Settings.Shown == Guid.Empty && !_live.IsShown))
+        using (Im.Disabled(Settings.Shown == Guid.Empty && Settings.ShownClothes.Count == 0 && !_live.IsShown))
         {
-            if (NeuroStyle.Button("Take off", "hide", NeuroStyle.Choice, WideButton(1)))
+            if (NeuroStyle.Button("Take everything off", "hide", NeuroStyle.Choice, WideButton(1)))
                 _live.Hide();
         }
-        CtrlHelper.AddHoverText("Back to your normal body. The sculpt stays saved.");
+        CtrlHelper.AddHoverText("Back to your normal body and clothes. Your sculpt and saved clothes stay saved.");
 
         var update = Settings.UpdateAfterStroke;
         if (CtrlHelper.Checkbox("Update after every stroke", ref update))
@@ -390,8 +393,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         {
             Settings.ClothesFollow = clothes;
             _store.SaveSettings();
-            if (_live.IsShown && _store.Find(Settings.Shown) is { } current)
-                _live.Show(current);
+            if (_live.IsShown)
+                _live.Refresh();
         }
         CtrlHelper.AddHoverText("Clothes on the sculpted skin move along with it. Without this, the sculpt only shows on bare body parts.");
 
@@ -475,6 +478,19 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         if (_mesh == null)
             return;
 
+        if (_shaping && _piece != null)
+        {
+            StoreShape(_piece);
+            _itemsVersion++;
+
+            // Without any shape left, such as after undoing the fit, it is the original again.
+            if (!_piece.Item.Shapes.ContainsKey(_piece.ShapeKey))
+                _piece.Item.Fitted.Remove(_piece.Key);
+            if (ClothesOf(_piece.Item) is { } clothes)
+                Save(clothes);
+            return;
+        }
+
         var preset = OwnPreset();
         preset.Shape = SculptField.Pack(_mesh.ToPoints());
         Save(preset);
@@ -506,7 +522,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
         _painting = false;
         _gizmo.Release();
-        if (_mesh?.EndStroke() == true)
+        if (Target?.EndStroke() == true)
             SaveShape();
     }
 
@@ -560,7 +576,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         if (_message.Length > 0)
             Im.Text(_message);
         else
-            Im.Text(_piece != null ? $"Drag in the corner to move the {_piece.Label}. Hold Shift for small steps." : Tools.First(t => t.Tool == _tool).Help);
+            Im.Text(MovesWhole ? $"Drag in the corner to move the {_piece!.Label}. Hold Shift for small steps." : Tools.First(t => t.Tool == _tool).Help);
         NeuroStyle.Note("Experimental, keep backups. Drag next to the body, or hold Alt, to turn it. Right-drag moves it, scroll zooms. Every stroke is saved.");
     }
 
@@ -579,21 +595,23 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             _turning = false;
         }
 
+        var target = Target ?? mesh;
+        var groups = target == mesh ? _shown : SculptGroup.All;
         if (UsesGizmo)
         {
             _gizmo.Mode = _tool == SculptTool.Move ? PoseGizmoMode.Position : _tool == SculptTool.Rotate ? PoseGizmoMode.Rotation : PoseGizmoMode.Scale;
-            _gizmo.Place(min, max, _piece?.Place.Turn ?? Quaternion.Identity, BoneEditorPanel.MeshViewMatrix(Vector3.Zero, _yaw, _pitch));
+            _gizmo.Place(min, max, MovesWhole ? _piece!.Place.Turn : Quaternion.Identity, BoneEditorPanel.MeshViewMatrix(Vector3.Zero, _yaw, _pitch));
         }
 
         var overGizmo = UsesGizmo && _gizmo.IsOver(mouse);
         if (pressed && overGizmo)
         {
-            _gizmo.Press(mouse, (_piece != null || _spot >= 0) && !_loading);
+            _gizmo.Press(mouse, (MovesWhole || _spot >= 0) && !_loading && !_fitting);
             _tool = _gizmo.Mode switch { PoseGizmoMode.Position => SculptTool.Move, PoseGizmoMode.Rotation => SculptTool.Rotate, _ => SculptTool.Scale };
-            if (_gizmo.IsDragging && _piece != null)
-                StartMove(_piece);
+            if (_gizmo.IsDragging && MovesWhole)
+                StartMove(_piece!);
             else if (_gizmo.IsDragging)
-                StartStroke(mesh, mesh.Current[_spot]);
+                StartStroke(target, target.Current[_spot], groups);
             pressed = false;
         }
         else if (_gizmo.IsDragging && delta != Vector2.Zero)
@@ -603,7 +621,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             if (_moving && _piece != null)
                 MovePiece(_piece, delta);
             else if (_painting)
-                DragGizmo(mesh, delta);
+                DragGizmo(target, delta);
         }
 
         if (_turning)
@@ -631,52 +649,58 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             if (_rasterizer.DepthAt((int)place.X, (int)place.Y) is { } depth)
                 hit = Vector3.Transform(new Vector3(place, depth), back);
 
+            // A piece is shaped as it was before it was moved, so find the same spot there.
+            if (hit is { } seen && _shaping && _piece != null)
+                hit = _piece.SpotAt(seen, toViewer, MathF.Max(0.03f, Settings.BrushSize * 0.001f), out var there) >= 0 ? there : null;
+            if (_shaping && _piece != null)
+                toViewer = Vector3.Normalize(_piece.Place.Back(toViewer));
+
             if (pressed)
             {
-                if (hit is { } start && !Im.Io.KeyAlt && !_loading && _piece == null)
+                if (hit is { } start && !Im.Io.KeyAlt && !_loading && !_fitting && !MovesWhole && !(_shaping && _loadingItems))
                 {
                     if (UsesGizmo)
-                        _spot = mesh.SpotAt(start, toViewer);
+                        _spot = target.SpotAt(start, toViewer);
                     else
-                        StartStroke(mesh, start);
+                        StartStroke(target, start, groups);
                 }
                 else
                     _turning = true;
             }
             else if (_painting && down && !UsesGizmo)
             {
-                Paint(mesh, hit, delta, back, toViewer);
+                Paint(target, hit, delta, back, toViewer, groups);
             }
         }
 
         var brush = _painting && _tool == SculptTool.Grab ? _lastHit + _grabMove : hit;
-        if (_piece != null)
+        if (MovesWhole)
             brush = null;
         else if (UsesGizmo && _spot >= 0)
-            brush = mesh.Current[_spot];
+            brush = target.Current[_spot];
         else if (_turning || overGizmo)
             brush = null;
         UpdateItems(mesh);
-        Render(mesh, width, height, size, brush, toViewer);
+        Render(mesh, width, height, size, brush, ToViewer());
         if (_image != null)
             Im.Window.DrawList.Image(_image.Id, min, min + new Vector2(width, height));
 
         if (UsesGizmo)
-            _gizmo.Draw(mouse, hovered, _piece != null || _spot >= 0);
-        if (hit != null && !_turning && !overGizmo && !_gizmo.IsDragging && _piece == null)
+            _gizmo.Draw(mouse, hovered, MovesWhole || _spot >= 0);
+        if (hit != null && !_turning && !overGizmo && !_gizmo.IsDragging && !MovesWhole)
             Im.Window.DrawList.Shape.Circle(mouse, MathF.Max(3f, Settings.BrushSize * 0.001f * _scale), new Rgba32(255, 153, 204, 200), 1.5f * ImGuiHelpers.GlobalScale);
     }
 
-    private void StartStroke(SculptMesh mesh, Vector3 hit)
+    private void StartStroke(SculptMesh mesh, Vector3 hit, SculptGroup groups)
     {
         _painting = true;
         _lastHit = hit;
         _grabMove = Vector3.Zero;
         mesh.BeginStroke();
         if (_tool == SculptTool.Grab)
-            mesh.BeginGrab(hit, Settings.BrushSize * 0.001f, Settings.Mirror, _shown);
+            mesh.BeginGrab(hit, Settings.BrushSize * 0.001f, Settings.Mirror, groups);
         else if (UsesGizmo)
-            mesh.BeginTransform(hit, Settings.BrushSize * 0.001f, Settings.Mirror, _shown);
+            mesh.BeginTransform(hit, Settings.BrushSize * 0.001f, Settings.Mirror, groups);
         _turned = Vector3.Zero;
         _grown = Vector3.One;
     }
@@ -690,10 +714,13 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         var axis = new Vector3(to.Rotation.X, to.Rotation.Y, to.Rotation.Z);
         if (axis.Length() is var sine and > 1e-7f)
             _turned += axis * (2f * MathF.Atan2(sine, to.Rotation.W) / sine);
-        mesh.Transform(_grabMove, _turned, _grown, Settings.Limit * 0.001f);
+        var (move, turn) = (_grabMove, _turned);
+        if (_shaping && _piece != null)
+            (move, turn) = (_piece.Place.Back(move), Vector3.Transform(turn, Quaternion.Conjugate(_piece.Place.Turn)));
+        mesh.Transform(move, turn, _grown, Settings.Limit * 0.001f);
     }
 
-    private void Paint(SculptMesh mesh, Vector3? hit, Vector2 delta, in Matrix4x4 back, Vector3 toViewer)
+    private void Paint(SculptMesh mesh, Vector3? hit, Vector2 delta, in Matrix4x4 back, Vector3 toViewer, SculptGroup groups)
     {
         var limit = Settings.Limit * 0.001f;
         if (_tool == SculptTool.Grab)
@@ -701,7 +728,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             if (delta == Vector2.Zero)
                 return;
 
-            _grabMove += Vector3.TransformNormal(new Vector3(delta, 0f), back);
+            var step = Vector3.TransformNormal(new Vector3(delta, 0f), back);
+            _grabMove += _shaping && _piece != null ? _piece.Place.Back(step) : step;
             mesh.Grab(_grabMove, limit);
             return;
         }
@@ -719,7 +747,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         for (var i = 1; i <= steps; i++)
         {
             var spot = Vector3.Lerp(_lastHit, goal, i / (float)steps);
-            mesh.Dab(_tool, spot, mesh.FacingAt(spot, toViewer), radius, amount / steps, limit, Settings.Mirror, _shown);
+            mesh.Dab(_tool, spot, mesh.FacingAt(spot, toViewer), radius, amount / steps, limit, Settings.Mirror, groups);
         }
 
         _lastHit = goal;
@@ -757,6 +785,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
     private void Render(SculptMesh mesh, int width, int height, Vector2 size, Vector3? brush, Vector3 toViewer)
     {
+        var target = Target ?? mesh;
         var hash = new HashCode();
         hash.Add(mesh);
         hash.Add(mesh.Version);
@@ -775,6 +804,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         hash.Add(_tool);
         hash.Add(_itemsVersion);
         hash.Add(_piece);
+        hash.Add(_shaping);
+        hash.Add(target.Version);
         var key = hash.ToHashCode();
         if (_image != null && key == _imageKey)
             return;
@@ -787,18 +818,20 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         var total = count + _pieces.Sum(p => p.Places.Length);
         if (_corners.Length != total)
             (_corners, _colors) = (new Vector3[total], new Vector3[total]);
-        if (_glow.Length != count)
-            (_glow, _glowMirror) = (new float[count], new float[count]);
+        if (_glow.Length != target.Base.Length)
+            (_glow, _glowMirror) = (new float[target.Base.Length], new float[target.Base.Length]);
+        var skin = target == mesh;
+        var groups = skin ? _shown : SculptGroup.All;
 
         Array.Clear(_glow);
         Array.Clear(_glowMirror);
         if (brush is { } spot)
         {
             var radius = Settings.BrushSize * 0.001f;
-            Vector3? facing = _tool == SculptTool.Grab || UsesGizmo ? null : mesh.FacingAt(spot, toViewer);
-            mesh.Weigh(_glow, spot, radius, facing, _shown);
+            Vector3? facing = _tool == SculptTool.Grab || UsesGizmo ? null : target.FacingAt(spot, skin ? toViewer : Vector3.Normalize(_piece!.Place.Back(toViewer)));
+            target.Weigh(_glow, spot, radius, facing, groups);
             if (Settings.Mirror)
-                mesh.Weigh(_glowMirror, spot with { X = -spot.X }, radius, facing is { } f ? f with { X = -f.X } : null, _shown);
+                target.Weigh(_glowMirror, spot with { X = -spot.X }, radius, facing is { } f ? f with { X = -f.X } : null, groups);
         }
 
         var (current, normals, offsets) = (mesh.Current, mesh.Normals, mesh.Offsets);
@@ -810,7 +843,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                 var color = new Vector3(0.95f, 0.95f, 1f);
                 if (_showChanges)
                     color = Vector3.Lerp(color, new Vector3(0.45f, 0.75f, 1f), MathF.Min(0.75f, offsets[v].Length() * 60f));
-                color = Vector3.Lerp(color, new Vector3(1f, 0.45f, 0.75f), MathF.Max(_glow[v], _glowMirror[v]) * 0.8f);
+                if (skin)
+                    color = Vector3.Lerp(color, new Vector3(1f, 0.45f, 0.75f), MathF.Max(_glow[v], _glowMirror[v]) * 0.8f);
                 _colors[v] = color * (60f + 165f * MathF.Abs(Vector3.Dot(normals[v], toViewer)));
             }
         });

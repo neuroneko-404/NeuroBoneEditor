@@ -15,7 +15,8 @@ public class NeuroChangeLog
         Add0_1_1_3,
         Add0_1_1_4,
         Add0_1_1_5,
-        Add0_1_1_6
+        Add0_1_1_6,
+        Add0_1_1_7
     };
 
     private readonly PluginConfiguration _configuration;
@@ -116,4 +117,21 @@ public class NeuroChangeLog
             .RegisterEntry("Load any mod next to your body, with the options you chose in Penumbra, or show what you wear."u8, 1)
             .RegisterEntry("Move, turn or scale each piece, such as a hat. It is saved in your sculpt preset, and your mods are not edited."u8, 1)
             .RegisterEntry("Use Show on my character to see it in the game. You have to wear the item with its mod turned on."u8, 1);
+
+    private static void Add0_1_1_7(Changelog log)
+        => log.NextVersion("Version 0.1.1.7 - Clothes that fit"u8)
+            .RegisterImportant("Sculpting and fitting are experimental and have barely been tested in the game. MAKE A BACKUP FIRST."u8)
+            .RegisterEntry("Save into the mod changes the mod itself. Only use it on mods you have a copy of."u8, 1)
+            .RegisterHighlight("Sculpt: Fit to my body"u8)
+            .RegisterEntry("One click makes clothes follow your own body, also if they were made for another body mod."u8, 1)
+            .RegisterEntry("It hangs them on the bones of the body you wear, such as those of YAS and IVCS, so they move along with the skin."u8, 1)
+            .RegisterEntry("Not every outfit fits well yet: some still clip or stretch in spots. Hats, hair and rings are not fitted."u8, 1)
+            .RegisterEntry("Gap sets how far above your skin they lie, Snug how much loose clothes are pulled in."u8, 1)
+            .RegisterHighlight("Sculpt: shape clothes with the brushes"u8)
+            .RegisterEntry("Pick a piece and press Shape it. All brushes work on it, with undo and redo."u8, 1)
+            .RegisterHighlight("Clothes have their own save files"u8)
+            .RegisterEntry("Clothes are no longer part of a sculpt preset, and are put on and taken off by themselves. Pieces you moved before get their own file."u8, 1)
+            .RegisterEntry("Save into the mod adds your version to the mod as a new option in Penumbra, under Neuro fit. The files of the mod stay as they are, and its list of options is backed up first."u8, 1)
+            .RegisterHighlight("NeuroLink: fitted clothes"u8)
+            .RegisterEntry("A preset can put on as many saved clothes as you want, next to a sculpt."u8, 1);
 }

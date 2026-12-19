@@ -23,15 +23,19 @@ public sealed class NeuroPreset
     /// <summary>A preset of the Sculpt tab, or <see cref="NoSculpt"/> to take the sculpt off.</summary>
     public Guid SculptId { get; set; }
 
+    /// <summary>Saved clothes of the Sculpt tab, or only <see cref="NoSculpt"/> to take them off.</summary>
+    public List<Guid> ClothesIds { get; set; } = new();
+
     public static readonly Guid NoSculpt = new("5c0197a0-0000-4000-8000-000000000001");
 
     [JsonIgnore]
     public int LinkCount
-        => new[] { ProfileId, DesignId, CollectionId, MoodleId, LociId, SculptId }.Count(id => id != Guid.Empty) + (string.IsNullOrEmpty(TitleData) ? 0 : 1);
+        => new[] { ProfileId, DesignId, CollectionId, MoodleId, LociId, SculptId }.Count(id => id != Guid.Empty) + (string.IsNullOrEmpty(TitleData) ? 0 : 1) + ClothesIds.Count;
 
     public NeuroPreset Copy()
     {
         var copy = (NeuroPreset)MemberwiseClone();
+        copy.ClothesIds = ClothesIds.ToList();
         copy.Name += " (copy)";
         return copy;
     }

@@ -15,6 +15,7 @@ public class NeuroLinkTab : ITab<MainTabType>
     private readonly NeuroPresetStore _store;
     private readonly NeuroLinkPlugins _plugins;
     private readonly SculptPresetStore _sculpts;
+    private readonly ClothesStore _clothes;
     private readonly SculptLive _sculptLive;
     private readonly IObjectTable _objectTable;
     private readonly IDalamudPluginInterface _pi;
@@ -27,12 +28,13 @@ public class NeuroLinkTab : ITab<MainTabType>
     private NeuroPreset? _lastApplied;
     private long _lastDrawn = long.MinValue / 2;
 
-    public NeuroLinkTab(ProfileManager profileManager, NeuroPresetStore store, NeuroLinkPlugins plugins, SculptPresetStore sculpts, SculptLive sculptLive, IObjectTable objectTable, IDalamudPluginInterface pi, Logger logger)
+    public NeuroLinkTab(ProfileManager profileManager, NeuroPresetStore store, NeuroLinkPlugins plugins, SculptPresetStore sculpts, ClothesStore clothes, SculptLive sculptLive, IObjectTable objectTable, IDalamudPluginInterface pi, Logger logger)
     {
         _profileManager = profileManager;
         _store = store;
         _plugins = plugins;
         _sculpts = sculpts;
+        _clothes = clothes;
         _sculptLive = sculptLive;
         _objectTable = objectTable;
         _pi = pi;
@@ -137,6 +139,8 @@ public class NeuroLinkTab : ITab<MainTabType>
             _store.Save();
         }
 
+        DrawClothes(preset);
+
         if (DrawLink("Outfit", "Glamourer design", NeuroStyle.Choice, _designs, preset.DesignId, out var designId))
         {
             preset.DesignId = designId;
@@ -194,6 +198,54 @@ public class NeuroLinkTab : ITab<MainTabType>
         }
     }
 
+    /// <summary>Unlike the others, any number of these can be picked.</summary>
+    private void DrawClothes(NeuroPreset preset)
+    {
+        var ids = preset.ClothesIds;
+        var summary = ids.Count == 0 ? "(none)" : ids.Contains(NeuroPreset.NoSculpt) ? "(take all fitted clothes off)"
+            : string.Join(", ", ids.Select(id => _clothes.Find(id)?.Name ?? "(not found)"));
+        DrawBar("Fitted clothes", "Saved clothes of the Sculpt tab, pick as many as you want", NeuroStyle.Clipboard, () =>
+        {
+            Im.Item.SetNextWidthFull();
+            using var combo = Im.Combo.Begin("##pick"u8, $"{summary}");
+            if (!combo)
+                return;
+
+            if (Im.Window.Appearing)
+            {
+                _search = string.Empty;
+                Im.Keyboard.SetFocusHere();
+            }
+
+            Im.Item.SetNextWidthFull();
+            Im.Input.Text("##search"u8, ref _search, "Search..."u8, maxLength: 64);
+            if (Im.Selectable("(none)"u8, ids.Count == 0))
+                ids = [];
+
+            var off = ids.Contains(NeuroPreset.NoSculpt);
+            if (CtrlHelper.Checkbox("(take all fitted clothes off)", ref off))
+                ids = off ? [NeuroPreset.NoSculpt] : [];
+
+            // Deleted ones stay in the list, so they can be unticked.
+            foreach (var (id, name) in _clothes.Presets.Select(c => (c.Id, c.Name)).OrderBy(c => c.Name)
+                         .Concat(ids.Where(i => i != NeuroPreset.NoSculpt && _clothes.Find(i) == null).Select(i => (Id: i, Name: "(not found)"))).ToList())
+            {
+                if (!name.Contains(_search, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var on = ids.Contains(id);
+                if (CtrlHelper.Checkbox($"{name}###{id}", ref on))
+                    ids = on ? [.. ids.Where(i => i != NeuroPreset.NoSculpt), id] : ids.Where(i => i != id).ToList();
+            }
+        });
+
+        if (ids == preset.ClothesIds)
+            return;
+
+        preset.ClothesIds = ids;
+        _store.Save();
+    }
+
     private static readonly Vector4 TitleColor = new(1.00f, 0.88f, 0.58f, 1f);
     private static readonly Vector4 MoodleColor = new(1.00f, 0.74f, 0.60f, 1f);
 
@@ -204,9 +256,16 @@ public class NeuroLinkTab : ITab<MainTabType>
     private bool DrawLink(string title, string source, Vector4 color, IReadOnlyList<(Guid Id, string Name)> items, Guid current, out Guid picked,
         string? savedName = null)
     {
+        var (changed, chosen) = (false, current);
+        DrawBar(title, source, color, () => changed = PickFrom("##pick"u8, items, current, out chosen, savedName));
+        picked = chosen;
+        return changed;
+    }
+
+    private static void DrawBar(string title, string source, Vector4 color, Action content)
+    {
         var scale = ImGuiHelpers.GlobalScale;
         using var id = Im.Id.Push(title);
-        bool changed;
         Im.Cursor.X += 14f * scale;
         using (Im.Group())
         {
@@ -217,7 +276,7 @@ public class NeuroLinkTab : ITab<MainTabType>
             using (Im.Color.Push(ImGuiColor.Text, new Vector4(0.62f, 0.60f, 0.70f, 1f)))
                 Im.Text(source);
 
-            changed = PickFrom("##pick"u8, items, current, out picked, savedName);
+            content();
         }
 
         var bounds = Im.Item.Bounds;
@@ -225,7 +284,6 @@ public class NeuroLinkTab : ITab<MainTabType>
             new Rgba32((byte)(color.X * 255), (byte)(color.Y * 255), (byte)(color.Z * 255), 255), 2f * scale);
         Im.Line.Spacing();
         Im.Line.Spacing();
-        return changed;
     }
 
     private bool PickFrom(ReadOnlySpan<byte> label, IReadOnlyList<(Guid Id, string Name)> items, Guid current, out Guid picked, string? savedName)
@@ -369,7 +427,7 @@ public class NeuroLinkTab : ITab<MainTabType>
             // After the collection and the outfit, as the sculpt is made for the models those bring.
             if (preset.SculptId == NeuroPreset.NoSculpt)
             {
-                _sculptLive.Hide();
+                _sculptLive.HideSculpt();
                 results.Add("Sculpt: taken off");
             }
             else if (!_sculpts.Settings.WarningAccepted)
@@ -384,6 +442,26 @@ public class NeuroLinkTab : ITab<MainTabType>
             else
             {
                 results.Add("Sculpt: this sculpt no longer exists");
+            }
+        }
+
+        if (preset.ClothesIds.Count > 0)
+        {
+            var found = preset.ClothesIds.Where(id => _clothes.Find(id) != null).ToList();
+            if (preset.ClothesIds.Contains(NeuroPreset.NoSculpt))
+            {
+                _sculptLive.ShowClothes([]);
+                results.Add("Fitted clothes: taken off");
+            }
+            else if (!_sculpts.Settings.WarningAccepted)
+            {
+                results.Add("Fitted clothes: skipped, read the warning in the Sculpt tab first");
+            }
+            else
+            {
+                _sculptLive.ShowClothes(found);
+                var lost = preset.ClothesIds.Count - found.Count;
+                results.Add(lost == 0 ? $"Fitted clothes: {found.Count} put on" : $"Fitted clothes: {found.Count} put on, {lost} no longer exist");
             }
         }
 

@@ -24,6 +24,7 @@ public sealed class SculptLive : IDisposable
     private readonly IObjectTable _objects;
     private readonly IFramework _framework;
     private readonly SculptPresetStore _store;
+    private readonly ClothesStore _clothes;
     private readonly Logger _logger;
     private readonly string _folder;
     private readonly IDisposable _penumbraStarted;
@@ -47,13 +48,14 @@ public sealed class SculptLive : IDisposable
     public bool IsShown
         => _active;
 
-    public SculptLive(IDalamudPluginInterface pi, IDataManager data, IObjectTable objects, IFramework framework, SculptPresetStore store, Logger logger)
+    public SculptLive(IDalamudPluginInterface pi, IDataManager data, IObjectTable objects, IFramework framework, SculptPresetStore store, ClothesStore clothes, Logger logger)
     {
         _pi = pi;
         _data = data;
         _objects = objects;
         _framework = framework;
         _store = store;
+        _clothes = clothes;
         _logger = logger;
         _folder = Path.Combine(pi.GetPluginConfigDirectory(), "sculpt_live");
         Directory.CreateDirectory(_folder);
@@ -151,6 +153,29 @@ public sealed class SculptLive : IDisposable
         return answer == PenumbraApiEc.Success && settings is { } found ? found.Item3.ToDictionary(o => o.Key, o => o.Value.ToList()) : null;
     }
 
+    /// <summary>Saves pieces into their mod as a new option, and turns that option on.</summary>
+    /// <returns>What to tell the user.</returns>
+    public string AddToMod(Sources sources, ClothesPreset clothes, Dictionary<string, byte[]> models)
+    {
+        var mod = clothes.Item.Mod;
+        ModOptionWriter.Add(Path.Combine(sources.ModFolder, mod), clothes.Name, models, Path.Combine(_pi.GetPluginConfigDirectory(), "mod_backups"));
+        var answer = new ReloadMod(_pi).Invoke(mod, clothes.Item.Name);
+        if (answer != PenumbraApiEc.Success)
+            return $"It is saved in the mod, but Penumbra could not reload it ({answer}). Press Reload Mod there.";
+
+        // The mod has it now, so the temporary copy is not needed anymore.
+        if (_store.Settings.ShownClothes.Remove(clothes.Id))
+        {
+            _store.SaveSettings();
+            Refresh();
+        }
+
+        answer = new TrySetModSetting(_pi).Invoke(sources.Collection, mod, ModOptionWriter.GroupName, clothes.Name, clothes.Item.Name);
+        return answer is PenumbraApiEc.Success or PenumbraApiEc.NothingChanged
+            ? $"Saved in the mod and turned on: option \"{clothes.Name}\" under \"{ModOptionWriter.GroupName}\"."
+            : $"Saved in the mod. Turn it on in Penumbra: option \"{clothes.Name}\" under \"{ModOptionWriter.GroupName}\".";
+    }
+
     public byte[]? ReadFile(string resolved, string gamePath)
         => Path.IsPathRooted(resolved) && File.Exists(resolved)
             ? File.ReadAllBytes(resolved)
@@ -164,10 +189,30 @@ public sealed class SculptLive : IDisposable
         Refresh();
     }
 
+    /// <summary>Puts saved clothes on the character, in place of those that are on it now.</summary>
+    public void ShowClothes(IEnumerable<Guid> ids)
+    {
+        _store.Settings.ShownClothes = ids.Distinct().ToList();
+        _store.SaveSettings();
+        Refresh();
+    }
+
+    /// <summary>Takes off only the sculpt of the skin, and leaves the clothes.</summary>
+    public void HideSculpt()
+    {
+        _store.Settings.Shown = Guid.Empty;
+        _store.SaveSettings();
+        Refresh();
+    }
+
+    private bool AnythingShown
+        => _store.Find(_store.Settings.Shown) != null || _store.Settings.ShownClothes.Any(id => _clothes.Find(id) != null);
+
     /// <summary>Back to how the mods have it.</summary>
     public void Hide()
     {
         _store.Settings.Shown = Guid.Empty;
+        _store.Settings.ShownClothes.Clear();
         _store.SaveSettings();
         _run++;
         _refreshAt = 0;
@@ -177,7 +222,8 @@ public sealed class SculptLive : IDisposable
         Status = "Your character is back to its normal models.";
     }
 
-    private void Refresh()
+    /// <summary>Makes the models on the character again, if there are any.</summary>
+    public void Refresh()
     {
         if (_working)
         {
@@ -185,12 +231,18 @@ public sealed class SculptLive : IDisposable
             return;
         }
 
-        if (_store.Find(_store.Settings.Shown) is not { } preset)
+        if (!AnythingShown)
+        {
+            _run++;
+            if (_active)
+                TakeOff(true);
+            Status = "Your character is back to its normal models.";
             return;
+        }
 
         var run = ++_run;
         _working = true;
-        Status = "Putting the sculpt on your character...";
+        Status = "Putting it on your character...";
         _framework.RunOnFrameworkThread(() =>
         {
             Sources? sources;
@@ -210,9 +262,9 @@ public sealed class SculptLive : IDisposable
                 return;
             }
 
-            var shape = preset.Shape;
+            var shape = _store.Find(_store.Settings.Shown)?.Shape ?? string.Empty;
             var clothes = _store.Settings.ClothesFollow;
-            var items = preset.Items.Select(i => i.Copy()).Where(i => i.Places.Count > 0).ToList();
+            var items = _store.Settings.ShownClothes.Select(_clothes.Find).OfType<ClothesPreset>().Select(c => c.Item.Copy()).Where(i => i.IsChanged).ToList();
             Task.Run(() =>
             {
                 try
@@ -252,17 +304,18 @@ public sealed class SculptLive : IDisposable
         if (sources.Race != 0 && ReadFile(sources.Deformer, ModelMeshLoader.RacialDeformerPath) is { Length: > 0 } pbdBytes)
             pbd = new PbdFile(pbdBytes);
 
+        SculptFit? bones = null;
         var body = sources.Body.Select(b => b.GamePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var (resolved, gamePath) in sources.Body.Concat(sources.Worn.Where(w => !body.Contains(w.GamePath))))
         {
             var (group, isClothes) = body.Contains(gamePath) ? (SculptGroup.Body, false) : KindOf(gamePath);
-            var place = body.Contains(gamePath) ? null : FindPlace(items, sources.ModFolder, resolved, gamePath);
+            var item = body.Contains(gamePath) ? null : FindItem(items, sources.ModFolder, resolved, gamePath);
             SculptField? field = null;
             if (group != SculptGroup.None && (clothes || !isClothes) && !fields.TryGetValue(group, out field))
                 fields[group] = field = new SculptField(points, group);
             if (field is { IsEmpty: true })
                 field = null;
-            if (field == null && place == null)
+            if (field == null && item == null)
                 continue;
 
             var name = Path.GetFileName(gamePath);
@@ -273,6 +326,17 @@ public sealed class SculptLive : IDisposable
                     problems.Add($"{name} could not be read");
                     continue;
                 }
+
+                var key = ModModels.KeyOf(gamePath);
+                SculptField? own = null;
+                if (item != null && item.Shapes.GetValueOrDefault(SculptItem.ShapeKey(key, ModelMeshLoader.ContentHash(bytes))) is { } saved)
+                    own = new SculptField(SculptField.Unpack(saved), SculptGroup.Body);
+                else if (item != null && item.Shapes.Keys.Any(s => s.StartsWith(key + "@", StringComparison.Ordinal)))
+                    problems.Add($"{item.Name}: your shape is for another size or option of this mod than the one you wear");
+
+                var match = item is { MatchBones: true } && item.Fitted.Contains(key) && own != null;
+                if (match)
+                    bones ??= new SculptFit(LoadBody(sources), false);
 
                 List<global::Penumbra.GameData.Data.RacialDeformer>? deformers = null;
                 var race = ModelMeshLoader.ModelRace(gamePath);
@@ -286,7 +350,7 @@ public sealed class SculptLive : IDisposable
                     }
                 }
 
-                if (ModelMeshLoader.Reshape(bytes, field, deformers, sources.BoneParents, isClothes, place) is not { } changed)
+                if (ModelMeshLoader.Reshape(bytes, field, deformers, sources.BoneParents, isClothes, item?.Places.GetValueOrDefault(key), own, match ? bones : null) is not { } changed)
                     continue;
 
                 // Named after what is in it: the game keeps files it knows by name, so a new shape needs a new name.
@@ -309,18 +373,23 @@ public sealed class SculptLive : IDisposable
         return paths;
     }
 
-    /// <summary>Where a worn piece was moved to. Only counts for the mod it was moved for, as another mod can use the same item for something else.</summary>
-    private static SculptPlace? FindPlace(List<SculptItem> items, string modFolder, string resolved, string gamePath)
+    /// <summary>The untouched body, fitted to the character's race.</summary>
+    public SculptMesh LoadBody(Sources sources)
+        => new(ModelMeshLoader.Load([], sources.Body, ReadFile, sources.Deformer, sources.Race, sources.BoneParents).Parts);
+
+    /// <summary>The saved clothes for a worn piece. They only count for the mod they were made for, as another mod can use the same item for something else.</summary>
+    private static SculptItem? FindItem(List<SculptItem> items, string modFolder, string resolved, string gamePath)
     {
-        if (!ModModels.IsItem(gamePath))
+        // With the fit saved in the mod itself, doing it again would be twice.
+        if (!ModModels.IsItem(gamePath) || ModOptionWriter.IsOurs(resolved))
             return null;
 
         var key = ModModels.KeyOf(gamePath);
         var file = resolved.Replace('\\', '/');
         var root = modFolder.Replace('\\', '/').TrimEnd('/');
         return items.OrderBy(i => i.Mod.Length == 0)
-            .Where(i => i.Mod.Length == 0 || file.StartsWith($"{root}/{i.Mod}/", StringComparison.OrdinalIgnoreCase))
-            .Select(i => i.Places.GetValueOrDefault(key)).FirstOrDefault(p => p != null);
+            .Where(i => i.Changes(key))
+            .FirstOrDefault(i => i.Mod.Length == 0 || file.StartsWith($"{root}/{i.Mod}/", StringComparison.OrdinalIgnoreCase));
     }
 
     private static (SculptGroup Group, bool Clothes) KindOf(string gamePath)
@@ -378,7 +447,7 @@ public sealed class SculptLive : IDisposable
             }
 
             _look = Look();
-            Finish(paths.Count == 0 ? "This sculpt has no changes for your models yet." + note : $"The sculpt is on your character ({paths.Count} models)." + note);
+            Finish(paths.Count == 0 ? "Nothing you wear is changed by this. For clothes: wear them, with their mod turned on." + note : $"It is on your character ({paths.Count} models)." + note);
         }
         catch (Exception ex)
         {
@@ -417,7 +486,7 @@ public sealed class SculptLive : IDisposable
     {
         _active = false;
         _paths = new Dictionary<string, string>();
-        if (_store.Settings.Shown != Guid.Empty && _startChecked)
+        if (AnythingShown && _startChecked)
             _refreshAt = Environment.TickCount64 + 2000;
     }
 
@@ -443,7 +512,7 @@ public sealed class SculptLive : IDisposable
             if (!_startChecked)
             {
                 _startChecked = true;
-                if (_store.Settings.Shown != Guid.Empty)
+                if (AnythingShown)
                 {
                     if (_store.Settings.ShowAfterRestart)
                     {
@@ -452,6 +521,7 @@ public sealed class SculptLive : IDisposable
                     else
                     {
                         _store.Settings.Shown = Guid.Empty;
+                        _store.Settings.ShownClothes.Clear();
                         _store.SaveSettings();
                     }
                 }

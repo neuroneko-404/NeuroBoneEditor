@@ -99,6 +99,7 @@ public static class ServiceManagerBuilder
             .AddSingleton<NeuroLinkPlugins>()
             .AddSingleton<NeuroLinkTab>()
             .AddSingleton<SculptPresetStore>()
+            .AddSingleton<ClothesStore>()
             .AddSingleton<SculptLive>()
             .AddSingleton<SculptTab>()
             .AddSingleton<PoseTab>()

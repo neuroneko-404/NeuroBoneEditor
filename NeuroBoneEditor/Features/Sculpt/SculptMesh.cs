@@ -52,12 +52,22 @@ public sealed class SculptMesh
     public readonly SculptGroup[] Groups;
     public readonly IReadOnlyList<(SculptGroup Group, int[] Indices)> Parts;
 
+    /// <summary>The models that were used, and which spot each of their own points became.</summary>
+    public readonly IReadOnlyList<ViewerModelPart> Models;
+    public readonly IReadOnlyList<int[]> Joined;
+
+    /// <summary>Which limb every spot hangs on.</summary>
+    public readonly LimbShare[] Limbs;
+
     public SculptMesh(IEnumerable<ViewerModelPart> models)
     {
         var positions = new List<Vector3>();
         var groups = new List<SculptGroup>();
         var cells = new Dictionary<(int, int, int), List<int>>();
         var parts = new List<(SculptGroup, int[])>();
+        var maps = new List<int[]>();
+        var used = new List<ViewerModelPart>();
+        var limbs = new List<LimbShare>();
 
         // Models repeat a spot where the texture is cut, and where one body part meets the next. Join those, or the skin would tear open.
         int Join(Vector3 place, SculptGroup group)
@@ -95,8 +105,16 @@ public sealed class SculptMesh
                 continue;
 
             var joined = new int[model.Positions.Length];
+            var bones = model.BoneNames.Select(LimbShare.Of).ToArray();
             for (var v = 0; v < joined.Length; v++)
+            {
                 joined[v] = Join(model.Positions[v], group);
+                if (joined[v] == limbs.Count)
+                    limbs.Add(LimbShare.At(model, v, bones));
+            }
+
+            maps.Add(joined);
+            used.Add(model);
 
             var indices = new List<int>(model.Indices.Length);
             for (var i = 0; i + 2 < model.Indices.Length; i += 3)
@@ -112,6 +130,9 @@ public sealed class SculptMesh
         Base = positions.ToArray();
         Groups = groups.ToArray();
         Parts = parts;
+        Models = used;
+        Joined = maps;
+        Limbs = limbs.ToArray();
         _triangles = parts.SelectMany(p => p.Item2).ToArray();
 
         var count = Base.Length;
@@ -193,6 +214,9 @@ public sealed class SculptMesh
 
         return (start, list);
     }
+
+    public ReadOnlySpan<int> NeighborsOf(int spot)
+        => _neighbors.AsSpan(_neighborStart[spot].._neighborStart[spot + 1]);
 
     private void UpdateNormals()
     {
@@ -540,6 +564,15 @@ public sealed class SculptMesh
         for (var i = 0; i < step.Index.Length; i++)
             _offsets[step.Index[i]] = step.New[i];
         Changed();
+    }
+
+    /// <summary>Takes over a whole new shape at once. Can be undone.</summary>
+    public bool Apply(Vector3[] offsets)
+    {
+        BeginStroke();
+        offsets.CopyTo(_offsets, 0);
+        Changed();
+        return EndStroke();
     }
 
     /// <summary>Back to the untouched models. Can be undone.</summary>

@@ -12,8 +12,11 @@ public sealed class SculptPreset
     /// <summary>The moved spots, packed by <see cref="SculptField.Pack"/>.</summary>
     public string Shape { get; set; } = string.Empty;
 
-    /// <summary>Clothes and hats loaded next to the body, and where they were moved to.</summary>
+    /// <summary>Only in files of version 0.1.1.6. Clothes have their own files now, see <see cref="ClothesStore"/>.</summary>
     public List<SculptItem> Items { get; set; } = new();
+
+    public bool ShouldSerializeItems()
+        => Items.Count > 0;
 }
 
 /// <summary>What is remembered for the Sculpt tab as a whole.</summary>
@@ -26,6 +29,18 @@ public sealed class SculptSettings
     /// <summary>The sculpt on the character, or empty.</summary>
     public Guid Shown { get; set; }
     public bool ShowAfterRestart { get; set; }
+
+    /// <summary>The saved clothes that are open in the view.</summary>
+    public List<Guid> OpenClothes { get; set; } = new();
+
+    /// <summary>The saved clothes that are on the character. The first one wins if two change the same thing.</summary>
+    public List<Guid> ShownClothes { get; set; } = new();
+
+    /// <summary>How far above the skin fitted clothes lie, in mm.</summary>
+    public float FitGap { get; set; } = 2f;
+
+    /// <summary>How much loose clothes are pulled in, from 0 to 100.</summary>
+    public float FitSnug { get; set; } = 50f;
     public bool ClothesFollow { get; set; } = true;
     public bool UpdateAfterStroke { get; set; }
     public bool Mirror { get; set; } = true;
@@ -36,7 +51,7 @@ public sealed class SculptSettings
 }
 
 /// <summary>
-/// The sculpt presets: one file each in their own "sculpts" folder. They have nothing to do with templates, profiles or NeuroLink presets.
+/// The sculpt presets: one file each in their own "sculpts" folder. They have nothing to do with templates and profiles.
 /// </summary>
 public sealed class SculptPresetStore
 {
@@ -68,13 +83,13 @@ public sealed class SculptPresetStore
     public SculptPreset? Find(Guid id)
         => id == Guid.Empty ? null : Presets.FirstOrDefault(p => p.Id == id);
 
-    public SculptPreset Add(string name, string shape = "", IEnumerable<SculptItem>? items = null)
+    public SculptPreset Add(string name, string shape = "")
     {
         var free = name;
         for (var i = 2; Presets.Any(p => p.Name == free); i++)
             free = $"{name} {i}";
 
-        var preset = new SculptPreset { Name = free, Shape = shape, Items = items?.Select(i => i.Copy()).ToList() ?? [] };
+        var preset = new SculptPreset { Name = free, Shape = shape };
         Presets.Add(preset);
         Save(preset);
         Selected = preset;
@@ -102,10 +117,14 @@ public sealed class SculptPresetStore
     }
 
     public bool Save(SculptPreset preset)
-        => Write(FileOf(preset), preset);
+        => Write(_logger, FileOf(preset), preset);
+
+    /// <summary>Keeps the file as it is now next to the new one.</summary>
+    public void KeepCopy(SculptPreset preset)
+        => File.Copy(FileOf(preset), FileOf(preset) + ".before-clothes", true);
 
     public void SaveSettings()
-        => Write(_settingsFile, Settings);
+        => Write(_logger, _settingsFile, Settings);
 
     private string FileOf(SculptPreset preset)
         => Path.Combine(_folder, $"{preset.Id}.json");
@@ -144,7 +163,7 @@ public sealed class SculptPresetStore
     }
 
     // Through a temporary file, so a crash never leaves half a file behind.
-    private bool Write(string file, object content)
+    public static bool Write(Logger logger, string file, object content)
     {
         try
         {
@@ -155,7 +174,7 @@ public sealed class SculptPresetStore
         }
         catch (Exception ex)
         {
-            _logger.Error($"Could not save {Path.GetFileName(file)}: {ex}");
+            logger.Error($"Could not save {Path.GetFileName(file)}: {ex}");
             return false;
         }
     }

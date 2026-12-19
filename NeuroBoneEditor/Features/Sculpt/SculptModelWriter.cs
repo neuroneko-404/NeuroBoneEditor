@@ -13,15 +13,17 @@ namespace NeuroBoneEditor.Features;
 public static partial class ModelMeshLoader
 {
     /// <summary>
-    /// A copy of a model file with a sculpt put on it. Only the places and directions of the skin change;
-    /// everything else in the file stays the same, byte for byte.
+    /// A copy of a model file with a sculpt put on it. Only the places and directions of the skin change, and the bones if asked for;
+    /// everything else in the file stays the same.
     /// </summary>
+    /// <param name="shape">The shape given to just this model, before anything else.</param>
+    /// <param name="bones">If given, the model hangs on the same bones as this body.</param>
     /// <param name="deformers">The steps that fit this model to the character's race, or null if it was made for that race.</param>
     /// <param name="clothes">Clothes can be turned any way, so their fabric follows the closest skin. Skin only follows skin that faces the same way.</param>
     /// <param name="place">Where the whole model is moved to, after the sculpt.</param>
     /// <returns>Null if the sculpt does not touch this model.</returns>
     public static byte[]? Reshape(byte[] original, Sculpt.SculptField? field, List<RacialDeformer>? deformers, IReadOnlyDictionary<string, string> boneParents, bool clothes,
-        Sculpt.SculptPlace? place = null)
+        Sculpt.SculptPlace? place = null, Sculpt.SculptField? shape = null, Sculpt.SculptFit? bones = null)
     {
         var mdl = new MdlFile(original);
         if (!mdl.Valid)
@@ -30,6 +32,7 @@ public static partial class ModelMeshLoader
         var bytes = (byte[])original.Clone();
         var start = bytes.Length - mdl.RemainingData.Length;
         var touched = 0;
+        var rig = bones == null ? null : new Rig(mdl, bones, boneParents);
         var lods = Math.Min((int)mdl.LodCount, mdl.Lods.Length);
         for (var lod = 0; lod < lods; lod++)
         {
@@ -38,14 +41,122 @@ public static partial class ModelMeshLoader
                 .Concat(Enumerable.Range(info.ShadowMeshIndex, info.ShadowMeshCount))
                 .Where(m => m < mdl.Meshes.Length && m < mdl.VertexDeclarations.Length).Distinct();
             foreach (var m in meshes)
-                touched += ReshapeMesh(mdl, m, lod, bytes, start, field, deformers, boneParents, clothes, place);
+                touched += ReshapeMesh(mdl, m, lod, bytes, start, field, deformers, boneParents, clothes, place, shape, rig);
         }
 
-        return touched > 0 ? bytes : null;
+        return touched == 0 ? null : rig?.Finish(bytes, start) ?? bytes;
+    }
+
+    /// <summary>The bones of a model, with room for more. Vertices point into a list of at most 64 bones for each mesh.</summary>
+    private sealed class Rig(MdlFile mdl, Sculpt.SculptFit body, IReadOnlyDictionary<string, string> boneParents)
+    {
+        private const int MaxSlots = 64;
+
+        private readonly List<string> _bones = mdl.Bones.ToList();
+        private readonly List<ushort>[] _tables = mdl.BoneTables.Select(t => t.BoneIndex.Take((int)t.BoneCount).ToList()).ToArray();
+
+        public readonly Sculpt.SculptFit Body = body;
+
+        /// <summary>The place of a bone in the list of a mesh, or of the closest bone above it if the list is full. -1 if there is none.</summary>
+        private int Slot(int table, string bone)
+        {
+            for (var depth = 0; depth < 64; depth++)
+            {
+                var index = _bones.IndexOf(bone);
+                var slot = index < 0 ? -1 : _tables[table].IndexOf((ushort)index);
+                if (slot >= 0)
+                    return slot;
+
+                if (_tables[table].Count < MaxSlots)
+                {
+                    if (index < 0)
+                    {
+                        index = _bones.Count;
+                        _bones.Add(bone);
+                    }
+
+                    _tables[table].Add((ushort)index);
+                    return _tables[table].Count - 1;
+                }
+
+                if (!boneParents.TryGetValue(bone, out var parent) || parent == bone)
+                    break;
+
+                bone = parent;
+            }
+
+            return -1;
+        }
+
+        /// <summary>Writes the new weights of one mesh and returns them as they ended up in the file.</summary>
+        public (string Bone, float Weight)[]?[] Write(byte[] bytes, int start, int table, Dictionary<string, float>?[] wanted, Element weightElement, Element boneElement)
+        {
+            var written = new (string, float)[]?[wanted.Length];
+            var slots = Math.Min(weightElement.Size, boneElement.Size);
+
+            // The most important bones first, in case there is no room for all of them.
+            var found = new Dictionary<string, int>();
+            foreach (var bone in wanted.Where(w => w != null).SelectMany(w => w!).GroupBy(w => w.Key).OrderByDescending(g => g.Sum(w => w.Value)).Select(g => g.Key))
+                found[bone] = Slot(table, bone);
+
+            for (var v = 0; v < wanted.Length; v++)
+            {
+                if (wanted[v] is not { } weights)
+                    continue;
+
+                var used = weights.Where(w => found[w.Key] >= 0).GroupBy(w => found[w.Key]).Select(g => (Slot: g.Key, Weight: g.Sum(w => w.Value)))
+                    .OrderByDescending(w => w.Weight).Take(slots).Where(w => w.Weight > 0.002f).ToArray();
+                var total = used.Sum(w => w.Weight);
+                if (total <= 0f)
+                    continue;
+
+                // Together they have to be exactly 255.
+                var parts = used.Select(w => (int)MathF.Round(w.Weight / total * 255f)).ToArray();
+                parts[0] += 255 - parts.Sum();
+                for (var s = 0; s < slots; s++)
+                {
+                    bytes[start + weightElement.At(v) + s] = s < parts.Length ? (byte)parts[s] : (byte)0;
+                    bytes[start + boneElement.At(v) + s] = s < parts.Length ? (byte)used[s].Slot : (byte)0;
+                }
+
+                written[v] = used.Select((w, i) => (_bones[_tables[table][w.Slot]], parts[i] / 255f)).ToArray();
+            }
+
+            return written;
+        }
+
+        /// <summary>Puts the longer lists into the file. Null if there are no new bones, so the file can stay as it is.</summary>
+        public byte[]? Finish(byte[] bytes, int start)
+        {
+            if (_tables.Select((t, i) => t.Count == mdl.BoneTables[i].BoneCount).All(same => same))
+                return null;
+
+            for (var i = 0; i < _tables.Length; i++)
+            {
+                var old = mdl.BoneTables[i];
+                var list = _tables[i].ToArray();
+                old.BoneCount = (uint)list.Length;
+
+                // Older files always have room for all 64.
+                if (mdl.Version == MdlFile.V5)
+                    Array.Resize(ref list, MaxSlots);
+                old.BoneIndex = list;
+                mdl.BoneTables[i] = old;
+            }
+
+            var boxes = mdl.BoneBoundingBoxes.ToList();
+            while (boxes.Count < _bones.Count)
+                boxes.Add(boxes.Count > 0 ? boxes[0] : mdl.ModelBoundingBoxes);
+            mdl.Bones = _bones.ToArray();
+            mdl.BoneBoundingBoxes = boxes.ToArray();
+            mdl.RemainingData = bytes[start..];
+            return mdl.Write();
+        }
     }
 
     private static int ReshapeMesh(MdlFile mdl, int meshIndex, int lod, byte[] bytes, int start, Sculpt.SculptField? field,
-        List<RacialDeformer>? deformers, IReadOnlyDictionary<string, string> boneParents, bool clothes, Sculpt.SculptPlace? place)
+        List<RacialDeformer>? deformers, IReadOnlyDictionary<string, string> boneParents, bool clothes, Sculpt.SculptPlace? place,
+        Sculpt.SculptField? shape, Rig? rig)
     {
         var mesh = mdl.Meshes[meshIndex];
         var data = mdl.RemainingData;
@@ -62,25 +173,72 @@ public static partial class ModelMeshLoader
         // The sculpt is made on the model as fitted to the character's race, while the file has to stay as it was before fitting.
         // Fitting is the same small matrix for a whole spot, so trying three directions is enough to undo it.
         var fitted = places;
+        var start0 = places;
         Vector3[]? fitX = null, fitY = null, fitZ = null;
-        if (deformers != null)
-        {
-            var (starts, bones, weights) = (new List<int> { 0 }, new List<ushort>(), new List<float>());
+        var (starts, bones, weights) = (new List<int> { 0 }, new List<ushort>(), new List<float>());
+        if (deformers != null || rig != null)
             ReadInfluences(mdl, meshIndex, starts, bones, weights, lod);
-            var (allStarts, allBones, allWeights) = (starts.ToArray(), bones.ToArray(), weights.ToArray());
-            Vector3[] Fit(Vector3 shift)
-            {
-                var part = new ViewerModelPart
-                {
-                    Positions = places.Select(p => p + shift).ToArray(), BoneNames = mdl.Bones,
-                    InfluenceStart = allStarts, InfluenceBones = allBones, InfluenceWeights = allWeights
-                };
-                Refit(part, deformers, boneParents);
-                return part.Positions;
-            }
+        var rigged = mdl.Bones;
 
-            (fitted, fitX, fitY, fitZ) = (Fit(Vector3.Zero), Fit(Vector3.UnitX), Fit(Vector3.UnitY), Fit(Vector3.UnitZ));
+        Vector3[] Fit(Vector3 shift)
+        {
+            var part = new ViewerModelPart
+            {
+                Positions = places.Select(p => p + shift).ToArray(), BoneNames = rigged,
+                InfluenceStart = starts.ToArray(), InfluenceBones = bones.ToArray(), InfluenceWeights = weights.ToArray()
+            };
+            Refit(part, deformers!, boneParents);
+            return part.Positions;
         }
+
+        if (deformers != null)
+            start0 = fitted = Fit(Vector3.Zero);
+
+        var rerigged = new bool[count];
+        if (rig != null && mesh.BoneTableIndex < mdl.BoneTables.Length
+            && FindElement(mdl, meshIndex, MdlFile.VertexUsage.BlendWeights, lod) is { } weightElement && weightElement.Fits(data, count)
+            && FindElement(mdl, meshIndex, MdlFile.VertexUsage.BlendIndices, lod) is { } boneElement && boneElement.Fits(data, count))
+        {
+            var wanted = new Dictionary<string, float>?[count];
+            Parallel.For(0, count, v =>
+            {
+                var own = Enumerable.Range(starts[v], starts[v + 1] - starts[v]).Select(i => (rigged[bones[i]], weights[i])).ToArray();
+                wanted[v] = rig.Body.MatchBones(shape?.Find(fitted[v], null, out var move, out _) == true ? fitted[v] + move : fitted[v], own);
+            });
+
+            // The game fits the model to the race by its bones, so from here on the new ones count.
+            var written = rig.Write(bytes, start, mesh.BoneTableIndex, wanted, weightElement, boneElement);
+            if (written.Any(w => w != null))
+            {
+                var (newStarts, newBones, newWeights, names) = (new List<int> { 0 }, new List<ushort>(), new List<float>(), rigged.ToList());
+                for (var v = 0; v < count; v++)
+                {
+                    rerigged[v] = written[v] != null;
+                    var now = written[v] ?? Enumerable.Range(starts[v], starts[v + 1] - starts[v]).Select(i => (rigged[bones[i]], weights[i])).ToArray();
+                    foreach (var (bone, weight) in now)
+                    {
+                        var index = names.IndexOf(bone);
+                        if (index < 0)
+                        {
+                            index = names.Count;
+                            names.Add(bone);
+                        }
+
+                        newBones.Add((ushort)index);
+                        newWeights.Add(weight);
+                    }
+
+                    newStarts.Add(newBones.Count);
+                }
+
+                (starts, bones, weights, rigged) = (newStarts, newBones, newWeights, names.ToArray());
+                if (deformers != null)
+                    start0 = Fit(Vector3.Zero);
+            }
+        }
+
+        if (deformers != null)
+            (fitX, fitY, fitZ) = (Fit(Vector3.UnitX), Fit(Vector3.UnitY), Fit(Vector3.UnitZ));
 
         var directions = new[] { MdlFile.VertexUsage.Normal, MdlFile.VertexUsage.Tangent1, MdlFile.VertexUsage.Tangent2 }
             .Select(usage => FindElement(mdl, meshIndex, usage, lod)).Where(e => e is { } found && found.Fits(data, count)).Select(e => e!.Value).ToArray();
@@ -94,16 +252,30 @@ public static partial class ModelMeshLoader
             if (skin && normals is { } normal && ReadDirection(data, normal.At(v), normal.Type) is var stored && stored.LengthSquared() > 0.25f)
                 facing = stored;
 
+            // The shape of the model itself comes first, as that puts it onto the body the sculpt was made for.
             var (offset, turn) = (Vector3.Zero, Vector3.Zero);
-            if (field?.Find(fitted[v], facing, out offset, out turn) != true && place == null)
+            var changed = shape?.Find(fitted[v], null, out offset, out turn) == true;
+            if (field != null && field.Find(fitted[v] + offset, facing, out var skinOffset, out var skinTurn))
+            {
+                changed = true;
+                offset += skinOffset;
+                turn += skinTurn;
+            }
+
+            if (rerigged[v])
+                Interlocked.Increment(ref touched);
+            if (!changed && place == null && !rerigged[v])
                 return;
 
             if (place != null)
                 offset = place.Apply(fitted[v] + offset) - fitted[v];
 
+            // From where the game will put it now.
+            offset += fitted[v] - start0[v];
+
             if (fitX != null)
             {
-                var (x, y, z) = (fitX[v] - fitted[v], fitY![v] - fitted[v], fitZ![v] - fitted[v]);
+                var (x, y, z) = (fitX[v] - start0[v], fitY![v] - start0[v], fitZ![v] - start0[v]);
                 var fit = new Matrix4x4(x.X, x.Y, x.Z, 0f, y.X, y.Y, y.Z, 0f, z.X, z.Y, z.Z, 0f, 0f, 0f, 0f, 1f);
                 if (Matrix4x4.Invert(fit, out var back))
                     offset = Vector3.TransformNormal(offset, back);
@@ -139,6 +311,10 @@ public static partial class ModelMeshLoader
         return touched;
     }
 
+    /// <summary>The same for every copy of a model, also if it was given other materials.</summary>
+    public static string ContentHash(byte[] bytes)
+        => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(new MdlFile(bytes).RemainingData).AsSpan(0, 8));
+
     private static Vector3 ReadDirection(byte[] data, int at, MdlFile.VertexType type)
         => type switch
         {
@@ -169,7 +345,8 @@ public static partial class ModelMeshLoader
     }
 
     /// <summary>The chosen models of a mod, fitted to the character. One for each piece, in the version that is closest to the character's race.</summary>
-    public static List<Sculpt.SculptPiece> LoadItem(Sculpt.SculptItem item, IEnumerable<Sculpt.ModModels.Model> models, PbdFile? pbd, ushort race,
+    /// <param name="shapes">The shapes saved for this item.</param>
+    public static List<Sculpt.SculptPiece> LoadItem(Sculpt.SculptItem item, IReadOnlyDictionary<string, string> shapes, IEnumerable<Sculpt.ModModels.Model> models, PbdFile? pbd, ushort race,
         IReadOnlyDictionary<string, string> boneParents, Func<Sculpt.ModModels.Model, byte[]?> read, List<string> problems)
     {
         var pieces = new List<Sculpt.SculptPiece>();
@@ -185,11 +362,18 @@ public static partial class ModelMeshLoader
                     continue;
                 }
 
+                var skin = part.IsSkin.All(s => s) ? null : ReadModel(bytes, model.GamePath, true, false, null, true);
                 if (steps == null)
                     problems.Add($"{versions.Key} is not made for your race");
                 else if (steps.Count > 0)
+                {
                     Refit(part, steps, boneParents);
-                pieces.Add(new Sculpt.SculptPiece(item, versions.Key, part));
+                    if (skin != null)
+                        Refit(skin, steps, boneParents);
+                }
+
+                var content = ContentHash(bytes);
+                pieces.Add(new Sculpt.SculptPiece(item, versions.Key, part, skin, model, content, shapes.GetValueOrDefault(Sculpt.SculptItem.ShapeKey(versions.Key, content), string.Empty)));
             }
             catch (Exception ex)
             {
