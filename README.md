@@ -26,7 +26,7 @@ The text below comes from Customize+ and credits the work it is built on.
 * Some of the bone manipulation code was taken from [Ktisis](https://github.com/ktisis-tools/Ktisis).
 * Thanks to [Dalamud](https://github.com/goatcorp/Dalamud) team for making plugins possible at all.
 * Special thanks goes to Yuki, Phenrei, Stoia, dendr01d and others for developing and maintaining original (1.0) version of Customize+.
-* Thank you to everyone who contributed new features and bug fixes through pull requests.
+* Thank you to everyone.
 
 ## License
 All files in this repository are licensed under the license listed in LICENSE.md file unless stated otherwise. By contributing the code into this repository you agreeing with licensing submitted code under this license.
