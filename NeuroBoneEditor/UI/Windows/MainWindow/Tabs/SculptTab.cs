@@ -1,0 +1,713 @@
+using System.Threading.Tasks;
+using Dalamud.Interface.Textures;
+using Dalamud.Interface.Textures.TextureWraps;
+using Dalamud.Interface.Utility;
+using Dalamud.Plugin.Services;
+using NeuroBoneEditor.Core.Helpers;
+using NeuroBoneEditor.Features;
+using NeuroBoneEditor.Features.Sculpt;
+using NeuroBoneEditor.UI.Windows.Controls;
+using NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
+
+namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs;
+
+/// <summary>Shape the skin of the character with brushes. Presets and brushes on the left, the model on the right.</summary>
+public sealed class SculptTab : ITab<MainTabType>, IDisposable
+{
+    private static readonly (SculptTool Tool, string Name, string Help)[] Tools =
+    [
+        (SculptTool.PullOut, "Pull out", "Hold the mouse on the skin to pull it outwards."),
+        (SculptTool.PushIn, "Push in", "Hold the mouse on the skin to push it inwards."),
+        (SculptTool.Grab, "Grab", "Take hold of the skin and drag it where you want it."),
+        (SculptTool.Smooth, "Smooth", "Softens bumps and edges. Small details of the body get softer too."),
+        (SculptTool.Relax, "Relax", "Evens out stretched skin without changing the shape much."),
+        (SculptTool.Restore, "Restore", "Paints the original shape back.")
+    ];
+
+    private static readonly (SculptGroup Group, string Name)[] PartNames =
+        [(SculptGroup.Body, "Body"), (SculptGroup.Face, "Face"), (SculptGroup.Ear, "Ears"), (SculptGroup.Tail, "Tail")];
+
+    private readonly SculptPresetStore _store;
+    private readonly SculptLive _live;
+    private readonly ITextureProvider _textures;
+    private readonly Logger _logger;
+    private readonly MeshRasterizer _rasterizer = new();
+
+    private SculptMesh? _mesh;
+    private volatile Tuple<SculptMesh?, string>? _loaded;
+    private bool _loading;
+    private long _nextTry;
+    private string _message = string.Empty;
+    private Guid _openPreset;
+
+    private SculptTool _tool = SculptTool.PullOut;
+    private SculptGroup _shown = SculptGroup.All;
+    private bool _showChanges = true;
+
+    private float _yaw;
+    private float _pitch = 0.1f;
+    private float _scale = 400f;
+    private Vector3 _center;
+    private Vector2 _pan;
+    private bool _frame = true;
+    private Vector2 _lastMouse;
+    private bool _turning;
+    private bool _painting;
+    private Vector3 _lastHit;
+    private Vector3 _grabMove;
+
+    private Vector3[] _corners = [];
+    private Vector3[] _colors = [];
+    private float[] _glow = [];
+    private float[] _glowMirror = [];
+    private readonly List<(Vector3[], int[])> _drawn = new();
+    private IDalamudTextureWrap? _image;
+    private int _imageKey;
+    private Matrix4x4 _imageView;
+    private bool _drawFailed;
+
+    public SculptTab(SculptPresetStore store, SculptLive live, ITextureProvider textures, Logger logger)
+    {
+        _store = store;
+        _live = live;
+        _textures = textures;
+        _logger = logger;
+    }
+
+    public ReadOnlySpan<byte> Label
+        => "Sculpt"u8;
+
+    public MainTabType Identifier
+        => MainTabType.Sculpt;
+
+    private SculptSettings Settings
+        => _store.Settings;
+
+    public void Dispose()
+    {
+        FinishStroke();
+        _image?.Dispose();
+    }
+
+    public void DrawContent()
+    {
+        if (!Settings.WarningAccepted)
+        {
+            DrawWarning();
+            return;
+        }
+
+        if (_loaded is { } loaded)
+        {
+            _loaded = null;
+            _loading = false;
+            _message = loaded.Item2;
+            if (loaded.Item1 != null)
+            {
+                _mesh = loaded.Item1;
+                _frame = true;
+                _drawFailed = false;
+                OpenPreset();
+            }
+        }
+
+        // Right after logging in the body may not be there yet, so keep asking now and then.
+        if (_mesh == null && !_loading && Environment.TickCount64 >= _nextTry)
+            LoadModels();
+
+        // Also when another preset was picked or the open one was deleted.
+        if (_mesh != null && _openPreset != (_store.Selected?.Id ?? Guid.Empty))
+            OpenPreset();
+
+        using var style = Im.Style.Push(ImStyleSingle.FrameRounding, 6f * ImGuiHelpers.GlobalScale)
+            .Push(ImStyleDouble.ButtonTextAlign, new Vector2(0.5f, 0.5f));
+        var available = Im.ContentRegion.Available;
+        var width = MathF.Min(280f * ImGuiHelpers.GlobalScale, available.X * 0.45f);
+        using (var tools = Im.Child.Begin("sculptTools"u8, new Vector2(width, available.Y), true))
+        {
+            if (tools)
+                DrawTools();
+        }
+
+        Im.Line.Same();
+        using var view = Im.Child.Begin("sculptView"u8, new Vector2(0, available.Y), true);
+        if (view)
+            DrawView();
+    }
+
+    private bool _madeBackup;
+
+    /// <summary>Shown instead of the tab until the user says there is a backup.</summary>
+    private void DrawWarning()
+    {
+        using (Im.Color.Push(ImGuiColor.Text, new Vector4(1f, 0.45f, 0.45f, 1f)))
+            Im.TextWrapped("EXPERIMENTAL: be extremely careful and make a backup first!"u8);
+        Im.Line.Spacing();
+        Im.TextWrapped("Sculpting is brand new and has barely been tested in the game. It can look wrong, and it could crash your game."u8);
+        Im.TextWrapped("It is made to never change your mods: it only reads them, and uses its own copies. Still, do not rely on that and make a backup."u8);
+        Im.Line.Spacing();
+        Im.TextWrapped("Close the game and copy these to a safe place:"u8);
+        Im.TextWrapped("1. Your Penumbra mod folder. You can find where it is in the Penumbra settings, under Root Directory."u8);
+        Im.TextWrapped("2. The pluginConfigs folder inside your XIVLauncher folder. On Windows that is %appdata%\\XIVLauncher."u8);
+        Im.Line.Spacing();
+        Im.TextWrapped("If something looks wrong: press Take off in this tab, or turn this plugin off. Then your normal body comes back."u8);
+        Im.Line.Spacing();
+        CtrlHelper.Checkbox("I made a backup, and I know this is experimental", ref _madeBackup);
+        using (Im.Disabled(!_madeBackup))
+        {
+            if (NeuroStyle.Button("Open Sculpt", "acceptWarning", NeuroStyle.Selected, new Vector2(220f * ImGuiHelpers.GlobalScale, NeuroStyle.TallButton)))
+            {
+                Settings.WarningAccepted = true;
+                _store.SaveSettings();
+            }
+        }
+    }
+
+    private static Vector2 WideButton(int perRow)
+        => new((Im.ContentRegion.Available.X - Im.Style.ItemSpacing.X * (perRow - 1)) / perRow, 0);
+
+    private void DrawTools()
+    {
+        DrawPresets();
+
+        NeuroStyle.Section("Brush", string.Empty, NeuroStyle.Selected);
+        var half = WideButton(2);
+        for (var i = 0; i < Tools.Length; i++)
+        {
+            if (i % 2 == 1)
+                Im.Line.Same();
+            var (tool, name, help) = Tools[i];
+            if (NeuroStyle.Button(name, $"tool{i}", tool == _tool ? NeuroStyle.Selected : NeuroStyle.Choice, half))
+                _tool = tool;
+            CtrlHelper.AddHoverText(help);
+        }
+
+        Im.Line.Spacing();
+        Settings.BrushSize = DrawSlider("Size", "##size", Settings.BrushSize, $"{Settings.BrushSize:F0} mm", 5f, 250f, "How far the brush reaches around the mouse.");
+        if (_tool is SculptTool.PullOut or SculptTool.PushIn)
+            Settings.PullSpeed = DrawSlider("Strength", "##speed", Settings.PullSpeed, $"{Settings.PullSpeed:F0} mm per second", 1f, 60f, "How fast the skin moves while you hold the mouse.");
+        else if (_tool != SculptTool.Grab)
+            Settings.SmoothStrength = DrawSlider("Strength", "##strength", Settings.SmoothStrength, $"{Settings.SmoothStrength:F0} of 100", 1f, 100f, "How fast the brush works while you hold the mouse.");
+        Settings.Limit = DrawSlider("Limit", "##limit", Settings.Limit, $"{Settings.Limit:F0} mm", 5f, 150f, "The skin can not be moved further than this from where it started.");
+
+        var mirror = Settings.Mirror;
+        if (CtrlHelper.Checkbox("Mirror left and right", ref mirror))
+        {
+            Settings.Mirror = mirror;
+            _store.SaveSettings();
+        }
+
+        using (Im.Disabled(_mesh is not { CanUndo: true }))
+        {
+            if (Im.Button("Undo##undo"u8, half))
+            {
+                _mesh!.Undo();
+                SaveShape();
+            }
+        }
+
+        Im.Line.Same();
+        using (Im.Disabled(_mesh is not { CanRedo: true }))
+        {
+            if (Im.Button("Redo##redo"u8, half))
+            {
+                _mesh!.Redo();
+                SaveShape();
+            }
+        }
+
+        using (Im.Disabled(_mesh == null || _painting))
+        {
+            if (Im.Button("Start over##clear"u8, WideButton(1)) && _mesh!.Clear())
+                SaveShape();
+        }
+        CtrlHelper.AddHoverText("Back to the original shape. You can undo this.");
+
+        DrawLive();
+
+        NeuroStyle.Section("View", string.Empty, NeuroStyle.View);
+        for (var i = 0; i < PartNames.Length; i++)
+        {
+            if (i % 2 == 1)
+            {
+                Im.Line.Same();
+                Im.Cursor.X = half.X + Im.Style.ItemSpacing.X + Im.Style.WindowPadding.X;
+            }
+
+            var shown = (_shown & PartNames[i].Group) != 0;
+            if (CtrlHelper.Checkbox($"{PartNames[i].Name}##part{i}", ref shown))
+                _shown ^= PartNames[i].Group;
+            CtrlHelper.AddHoverText("Hidden parts are also safe from the brush.");
+        }
+
+        CtrlHelper.Checkbox("Color what is changed", ref _showChanges);
+        using (Im.Disabled(_loading))
+        {
+            if (Im.Button("Reload models##reload"u8, WideButton(1)))
+                LoadModels();
+        }
+        CtrlHelper.AddHoverText("Load your body again after changing body mods. Your sculpt is put on the new body.");
+    }
+
+    private float DrawSlider(string name, string id, float value, string text, float low, float high, string help)
+    {
+        Im.Item.SetNextWidth(Im.ContentRegion.Available.X - Im.Font.CalculateSize("Strength"u8).X - Im.Style.ItemSpacing.X);
+        Im.Slider(id, ref value, text, low, high);
+        if (Im.Item.DeactivatedAfterEdit)
+            _store.SaveSettings();
+        CtrlHelper.AddHoverText(help);
+        Im.Line.Same();
+        Im.Text(name);
+        return Math.Clamp(value, low, high);
+    }
+
+    private void DrawPresets()
+    {
+        NeuroStyle.Section("Sculpt preset", string.Empty, NeuroStyle.Clipboard);
+        var selected = _store.Selected;
+        using (Im.Disabled(_painting))
+        {
+            Im.Item.SetNextWidthFull();
+            using (var combo = Im.Combo.Begin("##preset"u8, $"{selected?.Name ?? "(none yet)"}"))
+            {
+                if (combo)
+                {
+                    foreach (var preset in _store.Presets)
+                    {
+                        using var id = Im.Id.Push(preset.Id.ToString());
+                        if (Im.Selectable($"{preset.Name}", preset == selected))
+                            _store.Selected = preset;
+                    }
+                }
+            }
+
+            var third = WideButton(3);
+            if (NeuroStyle.Button("New", "new", NeuroStyle.View, third))
+                _store.Add("My sculpt");
+            CtrlHelper.AddHoverText("Start a new sculpt from the original shape.");
+            Im.Line.Same();
+            using (Im.Disabled(selected == null))
+            {
+                if (NeuroStyle.Button("Copy", "copy", NeuroStyle.Clipboard, third))
+                    _store.Add($"{selected!.Name} copy", selected.Shape);
+                CtrlHelper.AddHoverText("Make a copy of this sculpt, to try something without losing this one.");
+                Im.Line.Same();
+                using (Im.Disabled(!Im.Io.KeyControl))
+                {
+                    if (NeuroStyle.Button("Delete", "delete", NeuroStyle.Choice, third))
+                    {
+                        if (Settings.Shown == selected!.Id)
+                            _live.Hide();
+                        _store.Remove(selected);
+                    }
+                }
+                CtrlHelper.AddHoverText("Hold Ctrl to delete this sculpt.");
+            }
+        }
+
+        if (_store.Selected is not { } open)
+        {
+            Im.TextWrapped("Just start painting. Your first sculpt is made for you."u8);
+            return;
+        }
+
+        using var own = Im.Id.Push(open.Id.ToString());
+        var name = open.Name;
+        Im.Item.SetNextWidthFull();
+        if (Im.Input.Text("##name"u8, ref name, "Name..."u8, maxLength: 64))
+            open.Name = name;
+        if (Im.Item.DeactivatedAfterEdit)
+            _store.Save(open);
+    }
+
+    private void DrawLive()
+    {
+        NeuroStyle.Section("On my character", string.Empty, NeuroStyle.Selected);
+        var preset = _store.Selected;
+        var shown = preset != null && Settings.Shown == preset.Id;
+        using (Im.Disabled(preset == null || _painting))
+        {
+            if (NeuroStyle.Button(shown ? "Update my character" : "Show on my character", "show", NeuroStyle.Selected, WideButton(1) with { Y = NeuroStyle.TallButton }))
+                _live.Show(preset!);
+        }
+        CtrlHelper.AddHoverText("Your character blinks for a moment, as the game has to load the new shape.");
+
+        using (Im.Disabled(Settings.Shown == Guid.Empty && !_live.IsShown))
+        {
+            if (NeuroStyle.Button("Take off", "hide", NeuroStyle.Choice, WideButton(1)))
+                _live.Hide();
+        }
+        CtrlHelper.AddHoverText("Back to your normal body. The sculpt stays saved.");
+
+        var update = Settings.UpdateAfterStroke;
+        if (CtrlHelper.Checkbox("Update after every stroke", ref update))
+        {
+            Settings.UpdateAfterStroke = update;
+            _store.SaveSettings();
+        }
+        CtrlHelper.AddHoverText("Only while the sculpt is on your character. It blinks every time.");
+
+        var clothes = Settings.ClothesFollow;
+        if (CtrlHelper.Checkbox("Clothes follow", ref clothes))
+        {
+            Settings.ClothesFollow = clothes;
+            _store.SaveSettings();
+            if (_live.IsShown && _store.Find(Settings.Shown) is { } current)
+                _live.Show(current);
+        }
+        CtrlHelper.AddHoverText("Clothes on the sculpted skin move along with it. Without this, the sculpt only shows on bare body parts.");
+
+        var restart = Settings.ShowAfterRestart;
+        if (CtrlHelper.Checkbox("Put on again after a restart", ref restart))
+        {
+            Settings.ShowAfterRestart = restart;
+            _store.SaveSettings();
+        }
+
+        if (_live.Status.Length > 0)
+            Im.TextWrapped($"{_live.Status}");
+    }
+
+    private void LoadModels()
+    {
+        if (_loading || _painting)
+            return;
+
+        _nextTry = Environment.TickCount64 + 3000;
+        _loading = true;
+        _message = "Loading your body...";
+        try
+        {
+            if (_live.FindSources(out var problem) is not { } sources)
+            {
+                _loading = false;
+                _message = problem;
+                return;
+            }
+
+            Task.Run(() =>
+            {
+                try
+                {
+                    var (parts, status) = ModelMeshLoader.Load(sources.Worn, sources.Body, _live.ReadFile, sources.Deformer, sources.Race, sources.BoneParents);
+                    var mesh = new SculptMesh(parts);
+                    _loaded = mesh.Base.Length == 0
+                        ? Tuple.Create<SculptMesh?, string>(null, $"No body was found. {status}")
+                        : Tuple.Create<SculptMesh?, string>(mesh, string.Empty);
+                }
+                catch (Exception ex)
+                {
+                    _logger.Error($"Loading the body to sculpt failed: {ex}");
+                    _loaded = Tuple.Create<SculptMesh?, string>(null, $"Loading your body failed: {ex.Message}");
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            _loading = false;
+            _message = "Could not ask Penumbra for your models. Is it loaded?";
+            _logger.Error($"Finding the body to sculpt failed: {ex}");
+        }
+    }
+
+    private void OpenPreset()
+    {
+        _openPreset = _store.Selected?.Id ?? Guid.Empty;
+        try
+        {
+            _mesh!.Load(SculptField.Unpack(_store.Selected?.Shape ?? string.Empty));
+        }
+        catch (Exception ex)
+        {
+            // Painting now would save over the damaged file, so open a new one instead.
+            _message = $"This sculpt could not be opened: {ex.Message}";
+            _logger.Error($"Opening a sculpt failed: {ex}");
+            _mesh!.Load([]);
+            _store.Selected = null;
+            _openPreset = Guid.Empty;
+        }
+    }
+
+    private void SaveShape()
+    {
+        if (_mesh == null)
+            return;
+
+        if (_store.Selected is not { } preset)
+        {
+            preset = _store.Add("My sculpt");
+            _openPreset = preset.Id;
+        }
+
+        preset.Shape = SculptField.Pack(_mesh.ToPoints());
+        if (!_store.Save(preset))
+            _message = "Saving the sculpt failed, see the log.";
+        if (Settings.UpdateAfterStroke && Settings.Shown == preset.Id)
+            _live.Show(preset);
+    }
+
+    private void FinishStroke()
+    {
+        if (!_painting)
+            return;
+
+        _painting = false;
+        if (_mesh?.EndStroke() == true)
+            SaveShape();
+    }
+
+    private void DrawView()
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        if (NeuroStyle.Button("Front", "front", NeuroStyle.View, Vector2.Zero))
+            (_yaw, _pitch) = (0f, 0.1f);
+        Im.Line.Same();
+        if (NeuroStyle.Button("Side", "side", NeuroStyle.View, Vector2.Zero))
+            (_yaw, _pitch) = (MathF.PI * 0.5f, 0.1f);
+        Im.Line.Same();
+        if (NeuroStyle.Button("Back", "back", NeuroStyle.View, Vector2.Zero))
+            (_yaw, _pitch) = (MathF.PI, 0.1f);
+        Im.Line.Same();
+        if (NeuroStyle.Button("Re-center view", "center", NeuroStyle.View, Vector2.Zero))
+            _frame = true;
+
+        var available = Im.ContentRegion.Available;
+        var lines = 2 * Im.Font.CalculateSize("X"u8).Y + 3 * Im.Style.ItemSpacing.Y;
+        var size = new Vector2(MathF.Max(160f * scale, available.X), MathF.Max(200f * scale, available.Y - lines));
+        Im.InvisibleButton("##sculptView"u8, size);
+        var hovered = Im.Item.Hovered();
+        var pressed = Im.Item.Activated;
+        var bounds = Im.Item.Bounds;
+        var (min, max) = (bounds.Minimum, bounds.Maximum);
+        var mouse = Im.Mouse.Position;
+        var delta = mouse - _lastMouse;
+        _lastMouse = mouse;
+
+        var dl = Im.Window.DrawList;
+        using (dl.PushClipRect(new global::ImSharp.Rectangle(min, max), true))
+        {
+            dl.Shape.RectangleFilled(min, max, new Rgba32(22, 18, 28, 255), 4f * scale);
+            if (_mesh != null && !_drawFailed)
+            {
+                try
+                {
+                    DrawScene(_mesh, min, max, mouse, delta, hovered, pressed);
+                }
+                catch (Exception ex)
+                {
+                    // Stop instead of failing again on every frame.
+                    _drawFailed = true;
+                    _message = $"Could not draw your body: {ex.Message}";
+                    _logger.Error($"Drawing the sculpt view failed: {ex}");
+                }
+            }
+        }
+
+        if (_message.Length > 0)
+            Im.Text(_message);
+        else
+            Im.Text(Tools.First(t => t.Tool == _tool).Help);
+        NeuroStyle.Note("Experimental, keep backups. Drag next to the body, or hold Alt, to turn it. Right-drag moves it, scroll zooms. Every stroke is saved.");
+    }
+
+    private void DrawScene(SculptMesh mesh, Vector2 min, Vector2 max, Vector2 mouse, Vector2 delta, bool hovered, bool pressed)
+    {
+        var size = max - min;
+        var (width, height) = (Math.Clamp((int)MathF.Ceiling(size.X), 1, 4096), Math.Clamp((int)MathF.Ceiling(size.Y), 1, 4096));
+        if (_frame)
+            Frame(mesh, size);
+
+        var down = Im.Mouse.IsDown(MouseButton.Left);
+        if (!down)
+        {
+            FinishStroke();
+            _turning = false;
+        }
+
+        if (_turning)
+        {
+            _yaw -= delta.X * 0.01f;
+            _pitch = Math.Clamp(_pitch + delta.Y * 0.01f, -1.5f, 1.5f);
+        }
+
+        // The view stands still during a stroke, so the brush stays on its spot.
+        if (hovered && !_painting)
+        {
+            if (Im.Mouse.IsDown(MouseButton.Right))
+                _pan += delta;
+            var wheel = Im.Io.MouseWheel;
+            if (wheel != 0)
+                _scale = Math.Clamp(_scale * MathF.Pow(1.12f, wheel), 30f, 30000f);
+        }
+
+        // Where the mouse touches the skin, taken from the last picture.
+        var place = mouse - min;
+        var toViewer = ToViewer();
+        Vector3? hit = null;
+        if ((hovered || _painting) && _image != null && Matrix4x4.Invert(_imageView, out var back))
+        {
+            if (_rasterizer.DepthAt((int)place.X, (int)place.Y) is { } depth)
+                hit = Vector3.Transform(new Vector3(place, depth), back);
+
+            if (pressed)
+            {
+                if (hit is { } start && !Im.Io.KeyAlt && !_loading)
+                    StartStroke(mesh, start);
+                else
+                    _turning = true;
+            }
+            else if (_painting && down)
+            {
+                Paint(mesh, hit, delta, back, toViewer);
+            }
+        }
+
+        var brush = _painting && _tool == SculptTool.Grab ? _lastHit + _grabMove : hit;
+        Render(mesh, width, height, size, _turning ? null : brush, toViewer);
+        if (_image != null)
+            Im.Window.DrawList.Image(_image.Id, min, min + new Vector2(width, height));
+
+        if (hit != null && !_turning)
+            Im.Window.DrawList.Shape.Circle(mouse, MathF.Max(3f, Settings.BrushSize * 0.001f * _scale), new Rgba32(255, 153, 204, 200), 1.5f * ImGuiHelpers.GlobalScale);
+    }
+
+    private void StartStroke(SculptMesh mesh, Vector3 hit)
+    {
+        _painting = true;
+        _lastHit = hit;
+        _grabMove = Vector3.Zero;
+        mesh.BeginStroke();
+        if (_tool == SculptTool.Grab)
+            mesh.BeginGrab(hit, Settings.BrushSize * 0.001f, Settings.Mirror, _shown);
+    }
+
+    private void Paint(SculptMesh mesh, Vector3? hit, Vector2 delta, in Matrix4x4 back, Vector3 toViewer)
+    {
+        var limit = Settings.Limit * 0.001f;
+        if (_tool == SculptTool.Grab)
+        {
+            if (delta == Vector2.Zero)
+                return;
+
+            _grabMove += Vector3.TransformNormal(new Vector3(delta, 0f), back);
+            mesh.Grab(_grabMove, limit);
+            return;
+        }
+
+        if (hit is not { } goal)
+            return;
+
+        // A slow frame should not make one big jump.
+        var time = Math.Clamp(Im.Io.DeltaTime, 0f, 0.1f);
+        var radius = Settings.BrushSize * 0.001f;
+        var amount = _tool is SculptTool.PullOut or SculptTool.PushIn ? Settings.PullSpeed * 0.001f * time : Settings.SmoothStrength * 0.01f * time * 15f;
+
+        // Fill the way since the last frame, so a fast stroke is a line and not a row of dots.
+        var steps = Math.Clamp((int)MathF.Ceiling(Vector3.Distance(_lastHit, goal) / (radius * 0.3f)), 1, 6);
+        for (var i = 1; i <= steps; i++)
+        {
+            var spot = Vector3.Lerp(_lastHit, goal, i / (float)steps);
+            mesh.Dab(_tool, spot, mesh.FacingAt(spot, toViewer), radius, amount / steps, limit, Settings.Mirror, _shown);
+        }
+
+        _lastHit = goal;
+    }
+
+    private Vector3 ToViewer()
+    {
+        var (sinY, cosY) = MathF.SinCos(_yaw);
+        var (sinP, cosP) = MathF.SinCos(_pitch);
+        return new Vector3(-sinY * cosP, sinP, cosY * cosP);
+    }
+
+    private void Frame(SculptMesh mesh, Vector2 size)
+    {
+        _frame = false;
+        var low = new Vector3(float.MaxValue);
+        var high = new Vector3(float.MinValue);
+        for (var v = 0; v < mesh.Base.Length; v++)
+        {
+            if ((mesh.Groups[v] & _shown) == 0)
+                continue;
+
+            low = Vector3.Min(low, mesh.Base[v]);
+            high = Vector3.Max(high, mesh.Base[v]);
+        }
+
+        if (low.X > high.X)
+            return;
+
+        _center = (low + high) * 0.5f;
+        _pan = Vector2.Zero;
+        var extent = high - low;
+        _scale = 0.92f * MathF.Min(size.X / MathF.Max(0.05f, MathF.Max(extent.X, extent.Z)), size.Y / MathF.Max(0.05f, extent.Y));
+    }
+
+    private void Render(SculptMesh mesh, int width, int height, Vector2 size, Vector3? brush, Vector3 toViewer)
+    {
+        var hash = new HashCode();
+        hash.Add(mesh);
+        hash.Add(mesh.Version);
+        hash.Add(_yaw);
+        hash.Add(_pitch);
+        hash.Add(_scale);
+        hash.Add(_pan);
+        hash.Add(_center);
+        hash.Add(width);
+        hash.Add(height);
+        hash.Add(_shown);
+        hash.Add(_showChanges);
+        hash.Add(brush);
+        hash.Add(Settings.BrushSize);
+        hash.Add(Settings.Mirror);
+        hash.Add(_tool);
+        var key = hash.ToHashCode();
+        if (_image != null && key == _imageKey)
+            return;
+
+        var view = BoneEditorPanel.MeshViewMatrix(_center, _yaw, _pitch)
+            * Matrix4x4.CreateScale(_scale, -_scale, _scale)
+            * Matrix4x4.CreateTranslation(size.X * 0.5f + _pan.X, size.Y * 0.5f + _pan.Y, 0f);
+
+        var count = mesh.Base.Length;
+        if (_corners.Length != count)
+            (_corners, _colors, _glow, _glowMirror) = (new Vector3[count], new Vector3[count], new float[count], new float[count]);
+
+        Array.Clear(_glow);
+        Array.Clear(_glowMirror);
+        if (brush is { } spot)
+        {
+            var radius = Settings.BrushSize * 0.001f;
+            Vector3? facing = _tool == SculptTool.Grab ? null : mesh.FacingAt(spot, toViewer);
+            mesh.Weigh(_glow, spot, radius, facing, _shown);
+            if (Settings.Mirror)
+                mesh.Weigh(_glowMirror, spot with { X = -spot.X }, radius, facing is { } f ? f with { X = -f.X } : null, _shown);
+        }
+
+        var (current, normals, offsets) = (mesh.Current, mesh.Normals, mesh.Offsets);
+        Parallel.For(0, (count + 4095) / 4096, block =>
+        {
+            for (var v = block * 4096; v < Math.Min(count, (block + 1) * 4096); v++)
+            {
+                _corners[v] = Vector3.Transform(current[v], view);
+                var color = new Vector3(0.95f, 0.95f, 1f);
+                if (_showChanges)
+                    color = Vector3.Lerp(color, new Vector3(0.45f, 0.75f, 1f), MathF.Min(0.75f, offsets[v].Length() * 60f));
+                color = Vector3.Lerp(color, new Vector3(1f, 0.45f, 0.75f), MathF.Max(_glow[v], _glowMirror[v]) * 0.8f);
+                _colors[v] = color * (60f + 165f * MathF.Abs(Vector3.Dot(normals[v], toViewer)));
+            }
+        });
+
+        _drawn.Clear();
+        foreach (var (group, indices) in mesh.Parts)
+        {
+            if ((group & _shown) != 0)
+                _drawn.Add((_corners, indices));
+        }
+
+        _rasterizer.Render(width, height, _drawn, _colors);
+        var image = _textures.CreateFromRaw(RawImageSpecification.Rgba32(width, height), _rasterizer.Pixels, "SculptViewer");
+        _image?.Dispose();
+        (_image, _imageKey, _imageView) = (image, key, view);
+    }
+}

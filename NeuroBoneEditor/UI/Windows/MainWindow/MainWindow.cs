@@ -173,4 +173,5 @@ public enum MainTabType
     IPCTest = 3,
     StateMonitoring = 4,
     NeuroLink = 5,
+    Sculpt = 6,
 }

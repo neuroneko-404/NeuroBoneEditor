@@ -9,9 +9,9 @@ public sealed class MainTabBar : TabBar<MainTabType>
 {
     public readonly SettingsTab Settings;
 
-    public MainTabBar(LunaLogger log, SettingsTab settings, TemplatesTab templates, ProfilesTab profiles, NeuroLinkTab neuroLink,
+    public MainTabBar(LunaLogger log, SettingsTab settings, TemplatesTab templates, ProfilesTab profiles, NeuroLinkTab neuroLink, SculptTab sculpt,
         IPCTestTab ipcTest, StateMonitoringTab stateMonitoring)
-        : base("MainTabBar", log, templates, profiles, neuroLink, ipcTest, stateMonitoring, settings)
+        : base("MainTabBar", log, templates, profiles, sculpt, neuroLink, ipcTest, stateMonitoring, settings)
     {
         Settings = settings;
     }

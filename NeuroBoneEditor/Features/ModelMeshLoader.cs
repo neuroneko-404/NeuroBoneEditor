@@ -600,12 +600,12 @@ public static partial class ModelMeshLoader
     }
 
     // Weights and bone slots are stored as matching bytes: 4 per vertex in older models, 8 in newer ones.
-    private static void ReadInfluences(MdlFile mdl, int meshIndex, List<int> starts, List<ushort> bones, List<float> weights)
+    private static void ReadInfluences(MdlFile mdl, int meshIndex, List<int> starts, List<ushort> bones, List<float> weights, int lod = 0)
     {
         var data = mdl.RemainingData;
         var mesh = mdl.Meshes[meshIndex];
-        var weightElement = FindElement(mdl, meshIndex, MdlFile.VertexUsage.BlendWeights);
-        var boneElement = FindElement(mdl, meshIndex, MdlFile.VertexUsage.BlendIndices);
+        var weightElement = FindElement(mdl, meshIndex, MdlFile.VertexUsage.BlendWeights, lod);
+        var boneElement = FindElement(mdl, meshIndex, MdlFile.VertexUsage.BlendIndices, lod);
         var skinned = weightElement is { } w && boneElement is { } b
             && w.Fits(data, mesh.VertexCount) && b.Fits(data, mesh.VertexCount)
             && mesh.BoneTableIndex < mdl.BoneTables.Length;
@@ -652,7 +652,7 @@ public static partial class ModelMeshLoader
             => Size > 0 && Stride >= Offset + Size && Base >= 0 && Base + (long)Stride * vertexCount <= data.Length;
     }
 
-    private static Element? FindElement(MdlFile mdl, int meshIndex, MdlFile.VertexUsage usage)
+    private static Element? FindElement(MdlFile mdl, int meshIndex, MdlFile.VertexUsage usage, int lod = 0)
     {
         var mesh = mdl.Meshes[meshIndex];
         foreach (var element in mdl.VertexDeclarations[meshIndex].VertexElements)
@@ -660,7 +660,7 @@ public static partial class ModelMeshLoader
             if (element.Usage != (byte)usage || element.UsageIndex != 0 || element.Stream > 2)
                 continue;
 
-            return new Element(mdl.VertexOffset[0] + (long)mesh.VertexBufferOffset(element.Stream),
+            return new Element(mdl.VertexOffset[lod] + (long)mesh.VertexBufferOffset(element.Stream),
                 mesh.VertexBufferStride(element.Stream), element.Offset, (MdlFile.VertexType)element.Type);
         }
 

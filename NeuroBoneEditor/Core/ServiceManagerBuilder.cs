@@ -6,6 +6,7 @@ using NeuroBoneEditor.Configuration.Data;
 using NeuroBoneEditor.Configuration.Services;
 using NeuroBoneEditor.Core.Events;
 using NeuroBoneEditor.Core.Services;
+using NeuroBoneEditor.Features.Sculpt;
 using NeuroBoneEditor.Game.Events;
 using NeuroBoneEditor.Game.Services;
 using NeuroBoneEditor.Game.Services.GPose;
@@ -97,6 +98,9 @@ public static class ServiceManagerBuilder
             .AddSingleton<NeuroPresetStore>()
             .AddSingleton<NeuroLinkPlugins>()
             .AddSingleton<NeuroLinkTab>()
+            .AddSingleton<SculptPresetStore>()
+            .AddSingleton<SculptLive>()
+            .AddSingleton<SculptTab>()
             //.AddSingleton<ProfileFileSystemSelector>()
             .AddSingleton<ProfilePanel>()
             // /profile

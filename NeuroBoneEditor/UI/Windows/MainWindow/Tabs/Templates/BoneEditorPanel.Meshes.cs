@@ -307,7 +307,7 @@ public partial class BoneEditorPanel
     }
 
     /// <summary>The same turn and tilt as <see cref="ViewProject"/>, as a matrix. Z is the distance towards the viewer.</summary>
-    private static Matrix4x4 MeshViewMatrix(Vector3 center, float yaw, float pitch)
+    internal static Matrix4x4 MeshViewMatrix(Vector3 center, float yaw, float pitch)
     {
         var (sinY, cosY) = MathF.SinCos(yaw);
         var (sinP, cosP) = MathF.SinCos(pitch);

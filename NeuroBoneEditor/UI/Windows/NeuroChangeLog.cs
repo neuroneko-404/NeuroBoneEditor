@@ -12,7 +12,8 @@ public class NeuroChangeLog
     {
         Add0_1_1_1,
         Add0_1_1_2,
-        Add0_1_1_3
+        Add0_1_1_3,
+        Add0_1_1_4
     };
 
     private readonly PluginConfiguration _configuration;
@@ -76,4 +77,16 @@ public class NeuroChangeLog
             .RegisterEntry("Bones always go back to where they came from. Copied face bones stay face bones, whichever category you paste in."u8, 1)
             .RegisterEntry("The two kinds do not mix: use Paste for a category, and the import button for a whole template."u8, 1)
             .RegisterEntry("Pasted something wrong? One undo takes the whole paste back."u8, 1);
+
+    private static void Add0_1_1_4(Changelog log)
+        => log.NextVersion("Version 0.1.1.4 - Experimental sculpting"u8)
+            .RegisterImportant("BE EXTREMELY CAREFUL with the new Sculpt tab, and MAKE A BACKUP FIRST."u8)
+            .RegisterEntry("It is experimental and has barely been tested in the game. It can look wrong, and it could crash your game."u8, 1)
+            .RegisterEntry("Close the game, then copy your Penumbra mod folder and the XIVLauncher pluginConfigs folder to a safe place."u8, 1)
+            .RegisterEntry("Something looks wrong? Press Take off in the Sculpt tab, or turn this plugin off."u8, 1)
+            .RegisterHighlight("New: Sculpt tab"u8)
+            .RegisterEntry("Shape the skin of your body, face, ears and tail with brushes: Pull out, Push in, Grab, Smooth, Relax and Restore."u8, 1)
+            .RegisterEntry("Sculpts have their own presets. They are separate from your bone templates and profiles."u8, 1)
+            .RegisterEntry("Your mods are not edited. The plugin makes its own copies, and Penumbra loads those for as long as the sculpt is on."u8, 1)
+            .RegisterEntry("Other characters that use the same Penumbra collection as you can get the sculpt too."u8, 1);
 }

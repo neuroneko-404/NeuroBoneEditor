@@ -22,7 +22,8 @@ public sealed class MeshRasterizer
     public ReadOnlySpan<byte> Pixels => MemoryMarshal.AsBytes(_pixels.AsSpan(0, Width * Height));
 
     /// <param name="meshes">Corners in pixels (Z is also in pixels, larger is nearer) and three indices per triangle.</param>
-    public void Render(int width, int height, IReadOnlyList<(Vector3[] Corners, int[] Indices)> meshes)
+    /// <param name="colors">A color (0 to 255) for every corner, blended across the triangles. Without it, everything is flat grey.</param>
+    public void Render(int width, int height, IReadOnlyList<(Vector3[] Corners, int[] Indices)> meshes, Vector3[]? colors = null)
     {
         Width = width;
         Height = height;
@@ -43,12 +44,28 @@ public sealed class MeshRasterizer
             foreach (var (corners, indices) in meshes)
             {
                 for (var t = 0; t + 2 < indices.Length; t += 3)
-                    DrawTriangle(corners[indices[t]], corners[indices[t + 1]], corners[indices[t + 2]], top, bottom);
+                {
+                    var (a, b, c) = (indices[t], indices[t + 1], indices[t + 2]);
+                    if (colors == null)
+                        DrawTriangle(corners[a], corners[b], corners[c], top, bottom);
+                    else
+                        DrawTriangle(corners[a], corners[b], corners[c], top, bottom, true, colors[a], colors[b], colors[c]);
+                }
             }
         });
     }
 
-    private void DrawTriangle(Vector3 a, Vector3 b, Vector3 c, int top, int bottom)
+    /// <summary>The depth of the nearest surface at a pixel, or null if there is nothing there.</summary>
+    public float? DepthAt(int x, int y)
+        => x >= 0 && y >= 0 && x < Width && y < Height && _depths[y * Width + x] is var depth && float.IsFinite(depth) ? depth : null;
+
+    private static uint Pack(Vector3 color)
+    {
+        color = Vector3.Clamp(color, Vector3.Zero, new Vector3(255f));
+        return 0xFF000000u | ((uint)color.Z << 16) | ((uint)color.Y << 8) | (uint)color.X;
+    }
+
+    private void DrawTriangle(Vector3 a, Vector3 b, Vector3 c, int top, int bottom, bool colored = false, Vector3 colorA = default, Vector3 colorB = default, Vector3 colorC = default)
     {
         var low = Vector3.Min(a, Vector3.Min(b, c));
         var high = Vector3.Max(a, Vector3.Max(b, c));
@@ -88,7 +105,7 @@ public sealed class MeshRasterizer
                 if (weightB >= edge && weightC >= edge && weightB + weightC <= 1f - edge && depth > _depths[at])
                 {
                     _depths[at] = depth;
-                    _pixels[at] = color;
+                    _pixels[at] = colored ? Pack(colorA + (colorB - colorA) * weightB + (colorC - colorA) * weightC) : color;
                 }
 
                 weightB += stepB;
