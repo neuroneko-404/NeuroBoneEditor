@@ -13,7 +13,8 @@ public class NeuroChangeLog
         Add0_1_1_1,
         Add0_1_1_2,
         Add0_1_1_3,
-        Add0_1_1_4
+        Add0_1_1_4,
+        Add0_1_1_5
     };
 
     private readonly PluginConfiguration _configuration;
@@ -89,4 +90,17 @@ public class NeuroChangeLog
             .RegisterEntry("Sculpts have their own presets. They are separate from your bone templates and profiles."u8, 1)
             .RegisterEntry("Your mods are not edited. The plugin makes its own copies, and Penumbra loads those for as long as the sculpt is on."u8, 1)
             .RegisterEntry("Other characters that use the same Penumbra collection as you can get the sculpt too."u8, 1);
+
+    private static void Add0_1_1_5(Changelog log)
+        => log.NextVersion("Version 0.1.1.5 - Pose Editor"u8)
+            .RegisterImportant("The Pose Editor is new and has barely been tested in the game. Keep copies of templates you care about."u8)
+            .RegisterHighlight("New: Pose Editor tab"u8)
+            .RegisterEntry("Take the expression or pose your character has right now, also in group pose, or open a .pose file."u8, 1)
+            .RegisterEntry("Positions and rotations come along too, not only sizes."u8, 1)
+            .RegisterEntry("Edit it in a 3D view with a move, rotate and scale gizmo, mirroring, undo and redo."u8, 1)
+            .RegisterEntry("Save it as a template to wear, or as a .pose file for other tools."u8, 1)
+            .RegisterEntry("Expression templates are added on top of the game's own expressions. Body poses only look right while standing still."u8, 1)
+            .RegisterEntry("For a pose made on another race or face, turn off \"Take positions of the face\"."u8, 1)
+            .RegisterHighlight("NeuroLink: sculpts"u8)
+            .RegisterEntry("Presets can now also put on a sculpt, or take it off. Sculpting is still experimental, so make a backup first."u8, 1);
 }

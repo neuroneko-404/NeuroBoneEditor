@@ -22,7 +22,7 @@ public partial class BoneEditorPanel
     private HashSet<string> HiddenBoneDots
         => _configuration.EditorConfiguration.HiddenBoneDots ??= new HashSet<string>(HiddenByDefault);
 
-    private static string BoneCategory(string bone)
+    internal static string BoneCategory(string bone)
     {
         // "Breast B" belongs with the normal breast bones, so it also shows while the other IVCS bones are hidden.
         if (bone.StartsWith("iv_c_mune", StringComparison.Ordinal))

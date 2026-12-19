@@ -174,4 +174,5 @@ public enum MainTabType
     StateMonitoring = 4,
     NeuroLink = 5,
     Sculpt = 6,
+    Pose = 7,
 }

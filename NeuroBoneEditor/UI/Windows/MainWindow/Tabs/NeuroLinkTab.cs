@@ -1,4 +1,5 @@
 using NeuroBoneEditor.Core.Helpers;
+using NeuroBoneEditor.Features.Sculpt;
 using NeuroBoneEditor.Profiles;
 using NeuroBoneEditor.UI.Windows.Controls;
 using Dalamud.Interface.Utility;
@@ -13,6 +14,8 @@ public class NeuroLinkTab : ITab<MainTabType>
     private readonly ProfileManager _profileManager;
     private readonly NeuroPresetStore _store;
     private readonly NeuroLinkPlugins _plugins;
+    private readonly SculptPresetStore _sculpts;
+    private readonly SculptLive _sculptLive;
     private readonly IObjectTable _objectTable;
     private readonly IDalamudPluginInterface _pi;
     private readonly Logger _logger;
@@ -24,11 +27,13 @@ public class NeuroLinkTab : ITab<MainTabType>
     private NeuroPreset? _lastApplied;
     private long _lastDrawn = long.MinValue / 2;
 
-    public NeuroLinkTab(ProfileManager profileManager, NeuroPresetStore store, NeuroLinkPlugins plugins, IObjectTable objectTable, IDalamudPluginInterface pi, Logger logger)
+    public NeuroLinkTab(ProfileManager profileManager, NeuroPresetStore store, NeuroLinkPlugins plugins, SculptPresetStore sculpts, SculptLive sculptLive, IObjectTable objectTable, IDalamudPluginInterface pi, Logger logger)
     {
         _profileManager = profileManager;
         _store = store;
         _plugins = plugins;
+        _sculpts = sculpts;
+        _sculptLive = sculptLive;
         _objectTable = objectTable;
         _pi = pi;
         _logger = logger;
@@ -121,6 +126,14 @@ public class NeuroLinkTab : ITab<MainTabType>
         if (DrawLink("Body shape", "Profile", NeuroStyle.Selected, profiles, preset.ProfileId, out var profileId))
         {
             preset.ProfileId = profileId;
+            _store.Save();
+        }
+
+        var sculpts = _sculpts.Presets.Select(s => (s.Id, s.Name)).OrderBy(s => s.Name).Prepend((Id: NeuroPreset.NoSculpt, Name: "(take the sculpt off)")).ToList();
+        if (DrawLink("Skin shape", _sculpts.Settings.WarningAccepted ? "Sculpt preset (experimental)" : "Sculpt preset (open the Sculpt tab first)", NeuroStyle.View,
+                sculpts, preset.SculptId, out var sculptId))
+        {
+            preset.SculptId = sculptId;
             _store.Save();
         }
 
@@ -348,6 +361,29 @@ public class NeuroLinkTab : ITab<MainTabType>
             {
                 results.Add("Body shape: failed");
                 _logger.Error($"NeuroLink body shape step failed: {ex}");
+            }
+        }
+
+        if (preset.SculptId != Guid.Empty)
+        {
+            // After the collection and the outfit, as the sculpt is made for the models those bring.
+            if (preset.SculptId == NeuroPreset.NoSculpt)
+            {
+                _sculptLive.Hide();
+                results.Add("Sculpt: taken off");
+            }
+            else if (!_sculpts.Settings.WarningAccepted)
+            {
+                results.Add("Sculpt: skipped, read the warning in the Sculpt tab first");
+            }
+            else if (_sculpts.Find(preset.SculptId) is { } sculpt)
+            {
+                _sculptLive.Show(sculpt);
+                results.Add("Sculpt: put on");
+            }
+            else
+            {
+                results.Add("Sculpt: this sculpt no longer exists");
             }
         }
 

@@ -25,7 +25,7 @@ public sealed class AnamnesisImportButton(
         => true;
 
     public override void DrawTooltip()
-        => Im.Text("Import a template from anamnesis pose file (scaling only)"u8);
+        => Im.Text("Import a template from a pose file (sizes only). For positions and rotations, use the Pose Editor tab."u8);
 
     public override void OnClick()
     {

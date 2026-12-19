@@ -20,9 +20,14 @@ public sealed class NeuroPreset
     /// <summary>A Loci preset or a single status.</summary>
     public Guid LociId { get; set; }
 
+    /// <summary>A preset of the Sculpt tab, or <see cref="NoSculpt"/> to take the sculpt off.</summary>
+    public Guid SculptId { get; set; }
+
+    public static readonly Guid NoSculpt = new("5c0197a0-0000-4000-8000-000000000001");
+
     [JsonIgnore]
     public int LinkCount
-        => new[] { ProfileId, DesignId, CollectionId, MoodleId, LociId }.Count(id => id != Guid.Empty) + (string.IsNullOrEmpty(TitleData) ? 0 : 1);
+        => new[] { ProfileId, DesignId, CollectionId, MoodleId, LociId, SculptId }.Count(id => id != Guid.Empty) + (string.IsNullOrEmpty(TitleData) ? 0 : 1);
 
     public NeuroPreset Copy()
     {

@@ -101,6 +101,7 @@ public static class ServiceManagerBuilder
             .AddSingleton<SculptPresetStore>()
             .AddSingleton<SculptLive>()
             .AddSingleton<SculptTab>()
+            .AddSingleton<PoseTab>()
             //.AddSingleton<ProfileFileSystemSelector>()
             .AddSingleton<ProfilePanel>()
             // /profile

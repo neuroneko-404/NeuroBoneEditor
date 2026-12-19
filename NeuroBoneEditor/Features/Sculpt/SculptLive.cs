@@ -81,10 +81,12 @@ public sealed class SculptLive : IDisposable
         ushort Race, Dictionary<string, string> BoneParents, Guid Collection);
 
     /// <summary>Has to run on the main thread of the game.</summary>
-    public Sources? FindSources(out string problem)
+    /// <param name="who">Whose models to find. The player's own if not given.</param>
+    /// <param name="sculpted">Take the models with the sculpt on them, if there is one.</param>
+    public Sources? FindSources(out string problem, Dalamud.Game.ClientState.Objects.Types.IGameObject? who = null, bool sculpted = false)
     {
         problem = string.Empty;
-        if (_objects.LocalPlayer is not { } player)
+        if ((who ?? _objects.LocalPlayer) is not { } player)
         {
             problem = "Your character is not loaded yet.";
             return null;
@@ -106,7 +108,8 @@ public sealed class SculptLive : IDisposable
         }
 
         // While the sculpt is on, Penumbra answers with the changed copies. Lift it for a moment to see the real files.
-        if (_active)
+        var lift = _active && !sculpted;
+        if (lift)
             new RemoveTemporaryMod(_pi).Invoke(Tag, _collection, Priority);
         try
         {
@@ -132,7 +135,7 @@ public sealed class SculptLive : IDisposable
         }
         finally
         {
-            if (_active)
+            if (lift)
                 new AddTemporaryMod(_pi).Invoke(Tag, _collection, _paths, string.Empty, Priority);
         }
     }
