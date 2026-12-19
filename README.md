@@ -16,6 +16,9 @@ Questions are answered in the [FAQ](docs/FAQ.md).
 ## Based on Customize+
 Neuro Bone Editor is a modified version (fork) of [Customize+](https://github.com/Aether-Tools/CustomizePlus) 2.2.1.3 by [Risa](https://github.com/RisaDev/) and contributors. It is not made or supported by the Customize+ team, so please do not ask them for help with it.
 
+if you wanna get me a coffee 
+https://ko-fi.com/neuroneko
+
 The text below comes from Customize+ and credits the work it is built on.
 
 ## Acknowledgements
