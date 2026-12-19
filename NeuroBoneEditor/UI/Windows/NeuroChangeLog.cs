@@ -141,9 +141,16 @@ public class NeuroChangeLog
             .RegisterImportant("Sculpting and fitting are still experimental. Keep a backup of your mods."u8)
             .RegisterHighlight("Fixed"u8)
             .RegisterEntry("Save into the mod looked broken: the button was hidden under More and stayed grey without Ctrl. It is now right below Fit to my body, and one click is enough."u8, 1)
+            .RegisterEntry("Black marks on fitted clothes, mostly on thin fabric with a front and a back."u8, 1)
+            .RegisterEntry("Stickers, buttons and jewelry no longer get warped by a fit. Stickers lie snug on the skin, so it does not poke through."u8, 1)
+            .RegisterEntry("Small things on the skin no longer leave dents and pinches in the skin around them."u8, 1)
+            .RegisterEntry("Did you fit clothes in 0.1.1.7? Press Fit to my body again, and then Save into the mod again if you used that."u8, 1)
             .RegisterEntry("Saving a new shape over an old one in a mod could keep showing the old shape."u8, 1)
             .RegisterEntry("Rename and Delete of saved clothes were hard to find. They are now at the top of every save. Delete asks once more instead of needing Ctrl, also for sculpts."u8, 1)
             .RegisterHighlight("New"u8)
             .RegisterEntry("Turn the fits you saved into a mod on and off, or delete them from it, without leaving the Sculpt tab."u8, 1)
-            .RegisterEntry("Click a title on the left in Sculpt or the Pose Editor to fold that part away, also every clothes save. It stays that way after a restart."u8, 1);
+            .RegisterEntry("Click a title on the left in Sculpt or the Pose Editor to fold that part away, also every clothes save. It stays that way after a restart."u8, 1)
+            .RegisterHighlight("Known problems"u8)
+            .RegisterEntry("RUEXB+ users are shit out of luck this patch: tops do not fit well on it yet."u8, 1)
+            .RegisterEntry("Some garters and tops still clip or stretch in spots. Hats, hair and rings are not fitted."u8, 1);
 }

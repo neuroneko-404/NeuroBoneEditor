@@ -15,7 +15,10 @@ public enum SculptGroup : byte
     Face = 2,
     Ear = 4,
     Tail = 8,
-    All = Body | Face | Ear | Tail
+    All = Body | Face | Ear | Tail,
+
+    /// <summary>Saved along with the part: this spot is skin. Something that lies on the skin can have a spot in the very same place.</summary>
+    Skin = 16
 }
 
 /// <summary>One spot of skin and how the sculpt changes it.</summary>
@@ -53,7 +56,8 @@ public sealed class SculptField
         => _points.Length == 0;
 
     /// <param name="normal">If given, skin that faces the other way is ignored, such as the other leg.</param>
-    public bool Find(Vector3 position, Vector3? normal, out Vector3 offset, out Vector3 turn)
+    /// <param name="skin">If given, whether skin or clothes are looked up, for where both have a spot in the very same place.</param>
+    public bool Find(Vector3 position, Vector3? normal, out Vector3 offset, out Vector3 turn, bool? skin = null)
     {
         offset = turn = Vector3.Zero;
         Span<int> near = stackalloc int[Neighbors * 3];
@@ -64,7 +68,20 @@ public sealed class SculptField
 
         if (distances[0] <= Same * Same)
         {
-            (offset, turn) = (_points[near[0]].Offset, _points[near[0]].Turn);
+            var same = 0;
+            if (skin is { } wanted)
+            {
+                for (var i = 0; i < found && MathF.Sqrt(distances[i]) <= MathF.Sqrt(distances[0]) + 0.0001f; i++)
+                {
+                    if ((_points[near[i]].Group & SculptGroup.Skin) != 0 != wanted)
+                        continue;
+
+                    same = i;
+                    break;
+                }
+            }
+
+            (offset, turn) = (_points[near[same]].Offset, _points[near[same]].Turn);
             return offset != Vector3.Zero || turn != Vector3.Zero;
         }
 

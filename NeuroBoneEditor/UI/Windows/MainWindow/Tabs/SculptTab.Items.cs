@@ -674,6 +674,28 @@ public sealed partial class SculptTab
         var open = OpenClothes.Select(c => c.Item).ToHashSet();
         _moves.RemoveAll(m => !open.Contains(m.Item));
         _undoneMoves.RemoveAll(m => !open.Contains(m.Item));
+        RepairShapes();
+    }
+
+    /// <summary>Version 0.1.1.7 saved wrong directions for thin fabric, which gave black marks. Storing a shape again makes them right.</summary>
+    private void RepairShapes()
+    {
+        foreach (var preset in OpenClothes)
+        {
+            var repaired = false;
+            foreach (var piece in _pieces.Where(p => p.Item == preset.Item && p.Shape.IsChanged))
+            {
+                var old = piece.Item.Shapes.GetValueOrDefault(piece.ShapeKey);
+                if (old == null)
+                    continue;
+
+                StoreShape(piece);
+                repaired |= old != piece.Item.Shapes.GetValueOrDefault(piece.ShapeKey);
+            }
+
+            if (repaired)
+                _clothes.Save(preset);
+        }
     }
 
     /// <summary>Takes over what was loaded, and lays clothes on the sculpted skin.</summary>

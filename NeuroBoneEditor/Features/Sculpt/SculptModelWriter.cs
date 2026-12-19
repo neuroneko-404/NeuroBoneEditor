@@ -194,6 +194,7 @@ public static partial class ModelMeshLoader
         if (deformers != null)
             start0 = fitted = Fit(Vector3.Zero);
 
+        var ownSkin = mesh.MaterialIndex < mdl.Materials.Length && SkinRegex().IsMatch(mdl.Materials[mesh.MaterialIndex]);
         var rerigged = new bool[count];
         if (rig != null && mesh.BoneTableIndex < mdl.BoneTables.Length
             && FindElement(mdl, meshIndex, MdlFile.VertexUsage.BlendWeights, lod) is { } weightElement && weightElement.Fits(data, count)
@@ -203,7 +204,7 @@ public static partial class ModelMeshLoader
             Parallel.For(0, count, v =>
             {
                 var own = Enumerable.Range(starts[v], starts[v + 1] - starts[v]).Select(i => (rigged[bones[i]], weights[i])).ToArray();
-                wanted[v] = rig.Body.MatchBones(shape?.Find(fitted[v], null, out var move, out _) == true ? fitted[v] + move : fitted[v], own);
+                wanted[v] = rig.Body.MatchBones(shape?.Find(fitted[v], null, out var move, out _, ownSkin) == true ? fitted[v] + move : fitted[v], own);
             });
 
             // The game fits the model to the race by its bones, so from here on the new ones count.
@@ -254,7 +255,7 @@ public static partial class ModelMeshLoader
 
             // The shape of the model itself comes first, as that puts it onto the body the sculpt was made for.
             var (offset, turn) = (Vector3.Zero, Vector3.Zero);
-            var changed = shape?.Find(fitted[v], null, out offset, out turn) == true;
+            var changed = shape?.Find(fitted[v], null, out offset, out turn, ownSkin) == true;
             if (field != null && field.Find(fitted[v] + offset, facing, out var skinOffset, out var skinTurn))
             {
                 changed = true;

@@ -35,6 +35,7 @@ public sealed class SculptMesh
     private readonly int[] _neighbors;
     private readonly bool[] _border;
     private readonly Vector3[] _baseNormals;
+    private readonly bool[] _onSkin;
     private readonly Vector3[] _normals;
     private readonly Vector3[] _current;
     private readonly Vector3[] _offsets;
@@ -59,18 +60,21 @@ public sealed class SculptMesh
     /// <summary>Which limb every spot hangs on.</summary>
     public readonly LimbShare[] Limbs;
 
-    public SculptMesh(IEnumerable<ViewerModelPart> models)
+    public SculptMesh(IEnumerable<ViewerModelPart> source)
     {
+        var models = source.ToList();
+        var loose = LooseSpots(models);
+        var looseCells = new Dictionary<(int, int, int), List<int>>();
         var positions = new List<Vector3>();
         var groups = new List<SculptGroup>();
-        var cells = new Dictionary<(int, int, int), List<int>>();
+        var skinCells = new Dictionary<(int, int, int), List<int>>();
         var parts = new List<(SculptGroup, int[])>();
         var maps = new List<int[]>();
         var used = new List<ViewerModelPart>();
         var limbs = new List<LimbShare>();
 
         // Models repeat a spot where the texture is cut, and where one body part meets the next. Join those, or the skin would tear open.
-        int Join(Vector3 place, SculptGroup group)
+        int Join(Vector3 place, SculptGroup group, Dictionary<(int, int, int), List<int>> cells)
         {
             var cell = ((int)MathF.Floor(place.X / JoinDistance), (int)MathF.Floor(place.Y / JoinDistance), (int)MathF.Floor(place.Z / JoinDistance));
             for (var x = -1; x <= 1; x++)
@@ -108,7 +112,7 @@ public sealed class SculptMesh
             var bones = model.BoneNames.Select(LimbShare.Of).ToArray();
             for (var v = 0; v < joined.Length; v++)
             {
-                joined[v] = Join(model.Positions[v], group);
+                joined[v] = Join(model.Positions[v], group, loose.Contains((model, v)) ? looseCells : skinCells);
                 if (joined[v] == limbs.Count)
                     limbs.Add(LimbShare.At(model, v, bones));
             }
@@ -134,6 +138,12 @@ public sealed class SculptMesh
         Joined = maps;
         Limbs = limbs.ToArray();
         _triangles = parts.SelectMany(p => p.Item2).ToArray();
+        _onSkin = new bool[Base.Length];
+        foreach (var (model, joined) in used.Zip(maps))
+        {
+            for (var v = 0; v < joined.Length && model.IsSkin.Length == joined.Length; v++)
+                _onSkin[joined[v]] |= model.IsSkin[v];
+        }
 
         var count = Base.Length;
         _offsets = new Vector3[count];
@@ -152,6 +162,10 @@ public sealed class SculptMesh
     public IReadOnlyList<Vector3> Current
         => _current;
 
+    /// <summary>The way every spot faced before anything was moved.</summary>
+    public IReadOnlyList<Vector3> BaseNormals
+        => _baseNormals;
+
     public IReadOnlyList<Vector3> Normals
         => _normals;
 
@@ -169,6 +183,83 @@ public sealed class SculptMesh
 
     /// <summary>Goes up with every change, so the picture is only drawn again when needed.</summary>
     public int Version { get; private set; }
+
+    /// <summary>
+    /// Small things lying on the skin, such as stickers and jewelry, that happen to share a few spots with it. Joined together, moving the thing
+    /// would pull a spike out of the skin. Clothes that meet the skin along an edge do stay joined, or a gap would open there.
+    /// </summary>
+    private static HashSet<(ViewerModelPart Model, int Vertex)> LooseSpots(List<ViewerModelPart> models)
+    {
+        const float largest = 0.045f;
+        var loose = new HashSet<(ViewerModelPart, int)>();
+        static (int, int, int) Key(Vector3 p)
+            => ((int)MathF.Round(p.X / JoinDistance), (int)MathF.Round(p.Y / JoinDistance), (int)MathF.Round(p.Z / JoinDistance));
+
+        var skin = new HashSet<(int, int, int)>();
+        var cloth = new Dictionary<(int, int, int), int>();
+        var spots = new List<((int, int, int) Key, Vector3 Place, List<(ViewerModelPart, int)> Vertices)>();
+        var parent = new List<int>();
+        int Root(int i)
+        {
+            while (parent[i] != i)
+                i = parent[i] = parent[parent[i]];
+            return i;
+        }
+
+        foreach (var model in models)
+        {
+            if (model.IsSkin.Length != model.Positions.Length || GroupOf(model.Group) == SculptGroup.None)
+                continue;
+
+            var own = new int[model.Positions.Length];
+            for (var v = 0; v < own.Length; v++)
+            {
+                var key = Key(model.Positions[v]);
+                own[v] = -1;
+                if (model.IsSkin[v])
+                {
+                    skin.Add(key);
+                    continue;
+                }
+
+                if (!cloth.TryGetValue(key, out own[v]))
+                {
+                    cloth[key] = own[v] = spots.Count;
+                    parent.Add(spots.Count);
+                    spots.Add((key, model.Positions[v], []));
+                }
+
+                spots[own[v]].Vertices.Add((model, v));
+            }
+
+            for (var i = 0; i + 2 < model.Indices.Length; i += 3)
+            {
+                var (a, b, c) = (own[model.Indices[i]], own[model.Indices[i + 1]], own[model.Indices[i + 2]]);
+                if (a < 0 || b < 0 || c < 0)
+                    continue;
+
+                parent[Root(a)] = Root(b);
+                parent[Root(b)] = Root(c);
+            }
+        }
+
+        if (skin.Count == 0)
+            return loose;
+
+        foreach (var piece in Enumerable.Range(0, spots.Count).GroupBy(Root))
+        {
+            var shared = piece.Count(i => skin.Contains(spots[i].Key));
+            if (shared == 0 || shared > Math.Max(2, piece.Count() / 10))
+                continue;
+
+            var low = piece.Aggregate(new Vector3(float.MaxValue), (least, i) => Vector3.Min(least, spots[i].Place));
+            var high = piece.Aggregate(new Vector3(float.MinValue), (most, i) => Vector3.Max(most, spots[i].Place));
+            if (Vector3.Distance(low, high) < largest)
+                loose.UnionWith(piece.SelectMany(i => spots[i].Vertices));
+        }
+
+        return loose;
+    }
 
     public static SculptGroup GroupOf(string modelGroup)
         => modelGroup switch
@@ -599,7 +690,7 @@ public sealed class SculptMesh
 
             Parallel.For(0, Base.Length, v =>
             {
-                if ((Groups[v] & group) != 0 && field.Find(Base[v], _baseNormals[v], out var offset, out _))
+                if ((Groups[v] & group) != 0 && field.Find(Base[v], _baseNormals[v], out var offset, out _, _onSkin[v]))
                     _offsets[v] = offset;
             });
         }
@@ -626,13 +717,78 @@ public sealed class SculptMesh
             keep[v] = tree.Nearest(Base[v], SculptField.Reach * 1.5f, near, distance) > 0;
         });
 
+        var turns = Turns();
         for (var v = 0; v < Base.Length; v++)
         {
             if (keep[v])
-                points.Add(new SculptPoint(Base[v], _baseNormals[v], _offsets[v], Turn(_baseNormals[v], _normals[v]), Groups[v]));
+                points.Add(new SculptPoint(Base[v], _baseNormals[v], _offsets[v], turns[v], Groups[v] | (_onSkin[v] ? SculptGroup.Skin : 0)));
         }
 
         return points;
+    }
+
+    /// <summary>
+    /// How far the surface turned at every spot. Thin fabric often has a front and a back in the very same place. Those face opposite ways and
+    /// would cancel each other out, which leaves a random direction and black marks in the game. Both sides turn alike, so the back counts as front here.
+    /// </summary>
+    private Vector3[] Turns()
+    {
+        var count = _triangles.Length / 3;
+
+        // Where something lies against the skin in the same spot, the skin decides. A wrong direction shows the most there.
+        var skinFaces = new HashSet<(int, int, int)>();
+        foreach (var (model, joined) in Models.Zip(Joined))
+        {
+            for (var i = 0; i + 2 < model.Indices.Length; i += 3)
+            {
+                var (a, b, c) = (model.Indices[i], model.Indices[i + 1], model.Indices[i + 2]);
+                if (model.IsSkin.Length != joined.Length || !model.IsSkin[a] || !model.IsSkin[b] || !model.IsSkin[c])
+                    continue;
+
+                skinFaces.Add((joined[a], joined[b], joined[c]));
+            }
+        }
+
+        var isSkin = new bool[count];
+        var before = new Vector3[count];
+        var main = new Vector3[Base.Length];
+        for (var t = 0; t < count; t++)
+        {
+            var (a, b, c) = (_triangles[t * 3], _triangles[t * 3 + 1], _triangles[t * 3 + 2]);
+            before[t] = Vector3.Cross(Base[b] - Base[a], Base[c] - Base[a]);
+            isSkin[t] = skinFaces.Contains((a, b, c));
+            foreach (var v in (ReadOnlySpan<int>)[a, b, c])
+            {
+                if ((isSkin[t] || !_onSkin[v]) && before[t].LengthSquared() > main[v].LengthSquared())
+                    main[v] = before[t];
+            }
+        }
+
+        var (from, to) = (new Vector3[Base.Length], new Vector3[Base.Length]);
+        for (var t = 0; t < count; t++)
+        {
+            var (a, b, c) = (_triangles[t * 3], _triangles[t * 3 + 1], _triangles[t * 3 + 2]);
+            var now = Vector3.Cross(_current[b] - _current[a], _current[c] - _current[a]);
+            foreach (var v in (ReadOnlySpan<int>)[a, b, c])
+            {
+                if (!isSkin[t] && _onSkin[v])
+                    continue;
+
+                var side = Vector3.Dot(before[t], main[v]) < 0f ? -1f : 1f;
+                from[v] += before[t] * side;
+                to[v] += now * side;
+            }
+        }
+
+        var turns = new Vector3[Base.Length];
+        for (var v = 0; v < turns.Length; v++)
+        {
+            var (old, now) = (from[v].Length(), to[v].Length());
+            if (_offsets[v] != Vector3.Zero || from[v] != to[v])
+                turns[v] = old > 1e-12f && now > 1e-12f ? Turn(from[v] / old, to[v] / now) : Vector3.Zero;
+        }
+
+        return turns;
     }
 
     private static Vector3 Turn(Vector3 from, Vector3 to)

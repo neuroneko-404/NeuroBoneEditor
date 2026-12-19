@@ -423,7 +423,6 @@ public sealed class SculptFit
                 places[v] += steps[v] * Keep(v);
         }
 
-        var small = SmallPieces(clothes, skin);
         for (var round = 0; round < Rounds; round++)
         {
             Look();
@@ -455,14 +454,6 @@ public sealed class SculptFit
                 steps = next;
             }
 
-            // Buttons and buckles move as a whole instead of being bent.
-            foreach (var piece in small)
-            {
-                var step = piece.Aggregate(Vector3.Zero, (sum, v) => sum + steps[v]) / piece.Length;
-                foreach (var v in piece)
-                    steps[v] = step;
-            }
-
             for (var v = 0; v < count; v++)
                 places[v] += steps[v] * Keep(v);
         }
@@ -485,7 +476,6 @@ public sealed class SculptFit
             if (round > 2 && sunk == 0 && Inside() == 0)
                 break;
 
-
             var (amount, _) = Amounts(touches, skin, gap * 0.6f, 0f, false);
             var steps = new Vector3[count];
             Parallel.For(0, count, v =>
@@ -505,6 +495,22 @@ public sealed class SculptFit
                 places[v] += steps[v] * Keep(v);
             Settle(clothes, links, places);
         }
+
+        var small = SmallPieces(clothes, skin, links);
+        KeepShape(clothes, skin, small, places);
+
+        // Small things on the skin pulled at it while evening out, which leaves dents and pinches. Lay it back there.
+        Look();
+        var around = new PointTree(small.SelectMany(p => p).Select(v => clothes.Base[v]).ToArray());
+        Parallel.For(0, count, v =>
+        {
+            Span<int> near = stackalloc int[1];
+            Span<float> square = stackalloc float[1];
+            if (!skin[v] || !touches[v].Found || around.Nearest(clothes.Base[v], 0.02f, near, square) == 0)
+                return;
+
+            places[v] += (touches[v].Place - places[v]) * (Fade(MathF.Abs(touches[v].Height), 0.003f, 0.008f) * Fade(MathF.Sqrt(square[0]), 0.01f, 0.02f) * Keep(v));
+        });
 
         Look();
 
@@ -884,19 +890,26 @@ public sealed class SculptFit
         }
     }
 
-    /// <summary>Separate pieces that are too small to be fabric.</summary>
-    private static List<int[]> SmallPieces(SculptMesh clothes, bool[] skin)
+    /// <summary>
+    /// Separate pieces that are too small to be fabric, such as buttons, rings and stickers. They may touch the skin in a few spots.
+    /// Parts of the same thing that lie against each other are taken together.
+    /// </summary>
+    private static List<int[]> SmallPieces(SculptMesh clothes, bool[] skin, int[][] links)
     {
+        const float largest = 0.045f;
         var count = clothes.Base.Length;
+        var owner = new int[count];
+        Array.Fill(owner, -1);
         var seen = new bool[count];
-        var pieces = new List<int[]>();
+        var pieces = new List<(List<int> Spots, Vector3 Low, Vector3 High)>();
         var open = new Stack<int>();
         for (var first = 0; first < count; first++)
         {
-            if (seen[first])
+            if (seen[first] || skin[first])
                 continue;
 
             var piece = new List<int>();
+            var attached = new HashSet<int>();
             seen[first] = true;
             open.Push(first);
             while (open.TryPop(out var v))
@@ -904,20 +917,221 @@ public sealed class SculptFit
                 piece.Add(v);
                 foreach (var n in clothes.NeighborsOf(v))
                 {
-                    if (seen[n])
-                        continue;
-
-                    seen[n] = true;
-                    open.Push(n);
+                    if (skin[n])
+                        attached.Add(n);
+                    else if (!seen[n])
+                    {
+                        seen[n] = true;
+                        open.Push(n);
+                    }
                 }
             }
 
             var low = piece.Aggregate(new Vector3(float.MaxValue), (least, v) => Vector3.Min(least, clothes.Base[v]));
             var high = piece.Aggregate(new Vector3(float.MinValue), (most, v) => Vector3.Max(most, clothes.Base[v]));
-            if (piece.Count > 1 && Vector3.Distance(low, high) < 0.045f && !piece.Any(v => skin[v]))
-                pieces.Add(piece.ToArray());
+            if (piece.Count < 2 || Vector3.Distance(low, high) >= largest || attached.Count > Math.Max(2, piece.Count / 10))
+                continue;
+
+            foreach (var v in piece)
+                owner[v] = pieces.Count;
+            pieces.Add((piece, low, high));
         }
 
-        return pieces;
+        for (var p = 0; p < pieces.Count; p++)
+        {
+            foreach (var v in pieces[p].Spots.ToArray())
+            {
+                foreach (var n in links[v])
+                {
+                    var (mine, other) = (owner[v], owner[n]);
+                    if (other < 0 || other == mine)
+                        continue;
+
+                    var (a, b) = (pieces[mine], pieces[other]);
+                    var (low, high) = (Vector3.Min(a.Low, b.Low), Vector3.Max(a.High, b.High));
+                    if (Vector3.Distance(low, high) >= largest)
+                        continue;
+
+                    foreach (var moved in b.Spots)
+                        owner[moved] = mine;
+                    a.Spots.AddRange(b.Spots);
+                    pieces[mine] = (a.Spots, low, high);
+                    pieces[other] = ([], Vector3.Zero, Vector3.Zero);
+                }
+            }
+        }
+
+        return pieces.Where(p => p.Spots.Count > 1).Select(p => p.Spots.ToArray()).ToList();
+    }
+
+    /// <summary>Gives small pieces their own shape back: they are only moved, turned and sized as a whole, as close as possible to where fitting put them.</summary>
+    private void KeepShape(SculptMesh clothes, bool[] skin, List<int[]> pieces, Vector3[] places)
+    {
+        // How deep a piece was in its own skin, as a ring through the skin has to stay in it.
+        var own = Enumerable.Range(0, skin.Length).Where(v => skin[v]).ToArray();
+        var ownSkin = new PointTree(own.Select(v => clothes.Base[v]).ToArray());
+        Parallel.ForEach(pieces, piece =>
+        {
+            var (from, to) = (Vector3.Zero, Vector3.Zero);
+            foreach (var v in piece)
+                (from, to) = (from + clothes.Base[v], to + places[v]);
+            (from, to) = (from / piece.Length, to / piece.Length);
+
+            var turn = BestTurn(piece.Select(v => (clothes.Base[v] - from, places[v] - to)));
+            var (along, size) = (0f, 0f);
+            foreach (var v in piece)
+            {
+                var arm = Vector3.Transform(clothes.Base[v] - from, turn);
+                along += Vector3.Dot(arm, places[v] - to);
+                size += arm.LengthSquared();
+            }
+
+            var scale = size > 1e-12f ? Math.Clamp(along / size, 0.8f, 1.5f) : 1f;
+            var now = piece.Select(v => to + Vector3.Transform(clothes.Base[v] - from, turn) * scale).ToArray();
+
+            if (Drape(clothes, piece, now, own, ownSkin) is { } draped)
+            {
+                for (var i = 0; i < piece.Length; i++)
+                    places[piece[i]] = draped[i];
+                return;
+            }
+
+            var (way, need) = (Vector3.Zero, 0f);
+            Span<int> near = stackalloc int[1];
+            Span<float> square = stackalloc float[1];
+            for (var i = 0; i < piece.Length; i++)
+            {
+                if (Find(now[i], clothes.Limbs[piece[i]]) is not { Found: true, Height: > -0.02f and < 0.02f } touch)
+                    continue;
+
+                var wanted = 0.0003f;
+                if (ownSkin.Nearest(clothes.Base[piece[i]], 0.02f, near, square) > 0)
+                    wanted = MathF.Min(wanted, Vector3.Dot(clothes.Base[piece[i]] - clothes.Base[own[near[0]]], clothes.BaseNormals[own[near[0]]]));
+                way += touch.Mix(_ways);
+                need = MathF.Max(need, wanted - touch.Height);
+            }
+
+            var rise = way.LengthSquared() > 1e-6f ? Vector3.Normalize(way) * MathF.Min(need, 0.008f) : Vector3.Zero;
+            for (var i = 0; i < piece.Length; i++)
+                places[piece[i]] = now[i] + rise;
+        });
+    }
+
+    /// <summary>
+    /// Lays something flat, such as a sticker, along the skin as close as it was before: nothing pokes through and no edge stands off.
+    /// Every spot only moves straight out of or into the skin, so seen from the front it keeps its shape.
+    /// </summary>
+    /// <returns>Null if it is not something flat on the skin.</returns>
+    private Vector3[]? Drape(SculptMesh clothes, int[] piece, Vector3[] now, int[] own, PointTree ownSkin)
+    {
+        const float lowest = 0.0004f;
+        if (own.Length == 0)
+            return null;
+
+        var heights = new float[piece.Length];
+        var flat = 0;
+        Span<int> near = stackalloc int[1];
+        Span<float> square = stackalloc float[1];
+        for (var i = 0; i < piece.Length; i++)
+        {
+            if (ownSkin.Nearest(clothes.Base[piece[i]], 0.015f, near, square) == 0)
+                return null;
+
+            heights[i] = Vector3.Dot(clothes.Base[piece[i]] - clothes.Base[own[near[0]]], clothes.BaseNormals[own[near[0]]]);
+            flat += heights[i] is > -0.0015f and < 0.004f ? 1 : 0;
+        }
+
+        if (flat < piece.Length * 0.95f)
+            return null;
+
+        var way = Vector3.Zero;
+        for (var i = 0; i < piece.Length; i++)
+        {
+            if (Find(now[i], clothes.Limbs[piece[i]]) is not { Found: true } touch || MathF.Abs(touch.Height) > 0.02f)
+                return null;
+
+            way += touch.Mix(_ways);
+        }
+
+        if (way.Length() < piece.Length * 0.7f)
+            return null;
+
+        way = Vector3.Normalize(way);
+        var places = (Vector3[])now.Clone();
+        var extra = new float[piece.Length];
+        var index = new Dictionary<int, int>();
+        for (var i = 0; i < piece.Length; i++)
+            index[piece[i]] = i;
+        var faces = clothes.Parts.SelectMany(p => p.Indices.Chunk(3)).Where(f => index.ContainsKey(f[0]) && index.ContainsKey(f[1]) && index.ContainsKey(f[2]))
+            .Select(f => (A: index[f[0]], B: index[f[1]], C: index[f[2]])).ToArray();
+
+        for (var round = 0; round < 6; round++)
+        {
+            for (var i = 0; i < places.Length; i++)
+            {
+                var wanted = Math.Clamp(heights[i], lowest, 0.004f) + extra[i];
+                for (var step = 0; step < 4; step++)
+                {
+                    if (Find(places[i], clothes.Limbs[piece[i]]) is not { Found: true } touch)
+                        return null;
+
+                    places[i] += way * ((wanted - touch.Height) / MathF.Max(0.5f, Vector3.Dot(way, touch.Mix(_ways))));
+                }
+            }
+
+            // Bumps of the skin can also come through between the spots.
+            var more = new float[places.Length];
+            foreach (var (a, b, c) in faces)
+            {
+                foreach (var (x, y, z) in (ReadOnlySpan<(float, float, float)>)[(0.34f, 0.33f, 0.33f), (0.5f, 0.5f, 0f), (0f, 0.5f, 0.5f), (0.5f, 0f, 0.5f), (0.6f, 0.2f, 0.2f), (0.2f, 0.6f, 0.2f), (0.2f, 0.2f, 0.6f)])
+                {
+                    if (Find(places[a] * x + places[b] * y + places[c] * z, clothes.Limbs[piece[a]]) is not { Found: true } touch || touch.Height >= lowest * 0.5f)
+                        continue;
+
+                    var need = lowest * 0.75f - touch.Height;
+                    (more[a], more[b], more[c]) = (MathF.Max(more[a], need), MathF.Max(more[b], need), MathF.Max(more[c], need));
+                }
+            }
+
+            if (more.All(m => m == 0f))
+                break;
+            for (var i = 0; i < extra.Length; i++)
+                extra[i] = MathF.Min(extra[i] + more[i], 0.003f);
+        }
+
+        return places;
+    }
+
+    /// <summary>The turn that brings one set of arms closest to another (Horn's method).</summary>
+    private static Quaternion BestTurn(IEnumerable<(Vector3 From, Vector3 To)> arms)
+    {
+        double xx = 0, xy = 0, xz = 0, yx = 0, yy = 0, yz = 0, zx = 0, zy = 0, zz = 0, size = 0;
+        foreach (var (a, b) in arms)
+        {
+            (xx, xy, xz) = (xx + a.X * b.X, xy + a.X * b.Y, xz + a.X * b.Z);
+            (yx, yy, yz) = (yx + a.Y * b.X, yy + a.Y * b.Y, yz + a.Y * b.Z);
+            (zx, zy, zz) = (zx + a.Z * b.X, zy + a.Z * b.Y, zz + a.Z * b.Z);
+            size += a.Length() * b.Length();
+        }
+
+        if (!(size > 1e-14))
+            return Quaternion.Identity;
+
+        // The answer is the largest eigenvector. Adding the size makes it the one that is left after repeating.
+        double w = 1, x = 0, y = 0, z = 0;
+        for (var round = 0; round < 300; round++)
+        {
+            var nw = (xx + yy + zz + size) * w + (yz - zy) * x + (zx - xz) * y + (xy - yx) * z;
+            var nx = (yz - zy) * w + (xx - yy - zz + size) * x + (xy + yx) * y + (zx + xz) * z;
+            var ny = (zx - xz) * w + (xy + yx) * x + (yy - xx - zz + size) * y + (yz + zy) * z;
+            var nz = (xy - yx) * w + (zx + xz) * x + (yz + zy) * y + (zz - xx - yy + size) * z;
+            var length = Math.Sqrt(nw * nw + nx * nx + ny * ny + nz * nz);
+            if (!(length > 1e-20))
+                return Quaternion.Identity;
+
+            (w, x, y, z) = (nw / length, nx / length, ny / length, nz / length);
+        }
+
+        return new Quaternion((float)x, (float)y, (float)z, (float)w);
     }
 }
