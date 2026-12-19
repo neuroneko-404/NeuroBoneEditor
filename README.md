@@ -19,6 +19,11 @@ Neuro Bone Editor is a modified version (fork) of [Customize+](https://github.co
 if you wanna get me a coffee 
 https://ko-fi.com/neuroneko
 
+
+
+
+
+
 The text below comes from Customize+ and credits the work it is built on.
 
 ## Acknowledgements
