@@ -5,7 +5,7 @@
   "Description": "A character creator style bone editor: a 3D view of your character, a move, rotate and scale gizmo, and presets that link with your other plugins. Early build. Based on Customize+ by Risa and Contributors.",
   "InternalName": "NeuroBoneEditor",
   "ApplicableVersion": "any",
-  "AssemblyVersion": "0.1.1.2",
+  "AssemblyVersion": "0.1.1.3",
   "RepoUrl": "https://github.com/neuroneko-404/NeuroBoneEditor",
   "Tags": [
     "Anamnesis",

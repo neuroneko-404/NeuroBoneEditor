@@ -11,7 +11,8 @@ public class NeuroChangeLog
     private static readonly Action<Changelog>[] Versions =
     {
         Add0_1_1_1,
-        Add0_1_1_2
+        Add0_1_1_2,
+        Add0_1_1_3
     };
 
     private readonly PluginConfiguration _configuration;
@@ -62,4 +63,17 @@ public class NeuroChangeLog
         => log.NextVersion("Version 0.1.1.2 - Early build"u8)
             .RegisterEntry("Bone editing now always starts on the character you are playing."u8)
             .RegisterEntry("Turn this off under Change preview character, or in Settings, to keep the last character you picked."u8, 1);
+
+    private static void Add0_1_1_3(Changelog log)
+        => log.NextVersion("Version 0.1.1.3 - Early build"u8)
+            .RegisterImportant("Neuro Bone Editor is a standalone plugin. It does not need Customize+ and is not linked to it."u8)
+            .RegisterEntry("It only copies your Customize+ profiles and templates into a folder called Customize+. Copied profiles start switched off."u8, 1)
+            .RegisterEntry("Your originals stay as they are. Changes you make here do not show up in Customize+, or the other way around."u8, 1)
+            .RegisterImportant("Copy per category is not the same as copying a whole template."u8)
+            .RegisterEntry("Whole template: copies everything. Importing it makes a new template."u8, 1)
+            .RegisterEntry("Per category, like Copy Face: copies only the bones you edited in that category."u8, 1)
+            .RegisterEntry("Paste puts them into the template you are editing now. It replaces those bones and leaves all others alone."u8, 1)
+            .RegisterEntry("Bones always go back to where they came from. Copied face bones stay face bones, whichever category you paste in."u8, 1)
+            .RegisterEntry("The two kinds do not mix: use Paste for a category, and the import button for a whole template."u8, 1)
+            .RegisterEntry("Pasted something wrong? One undo takes the whole paste back."u8, 1);
 }
