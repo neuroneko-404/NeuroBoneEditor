@@ -42,3 +42,8 @@ All files in this repository are licensed under the license listed in LICENSE.md
 *Customize+ includes code previously licensed to it by its contributors under MIT license. The text of the MIT license can be found [here](https://opensource.org/license/mit/). This code has been relicensed under license listed in LICENSE.md file.*
 
 ##### Final Fantasy XIV © SQUARE ENIX CO., LTD. All Rights Reserved. Customize+ and its developers are not affiliated with SQUARE ENIX CO., LTD. in any way.
+
+
+
+<img width="1491" height="1383" alt="image" src="https://github.com/user-attachments/assets/db384cbe-871b-49ae-b63e-0a9a7751985d" />
+
