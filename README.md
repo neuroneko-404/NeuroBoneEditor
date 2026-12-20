@@ -1,3 +1,5 @@
+<img width="239" height="311" alt="31608129101" src="https://github.com/user-attachments/assets/a34a042b-747a-4b81-8281-893cffe2a37c" />
+
 # Neuro Bone Editor
 A Dalamud plugin for shaping your Final Fantasy XIV character in a 3D view, in the style of a character creator. This is an early build.
 
