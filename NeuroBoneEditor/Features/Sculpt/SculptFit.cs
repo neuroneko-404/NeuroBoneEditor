@@ -142,6 +142,29 @@ public sealed class SculptFit
                 bare[body.Joined[m][v]] |= body.Models[m].IsSkin[v];
         }
 
+        // Other clothes are worn instead of that underwear, not over it. Only where the skin goes on below it: many bodies have a hole there.
+        var skinTree = new PointTree(all.Where(i => bare[i]).Distinct().Select(i => body.Base[i]).ToArray());
+        var worn = new bool[body.Base.Length];
+        for (var m = 0; m < body.Models.Count; m++)
+        {
+            var spots = body.Joined[m].Where(i => !bare[i]).Distinct().ToArray();
+            var covered = 0;
+            Parallel.ForEach(spots, i =>
+            {
+                Span<int> near = stackalloc int[1];
+                Span<float> squares = stackalloc float[1];
+                if (skinTree.Nearest(body.Base[i], 0.015f, near, squares) > 0)
+                    System.Threading.Interlocked.Increment(ref covered);
+            });
+            if (covered < spots.Length * 0.99f)
+                continue;
+
+            foreach (var spot in spots)
+                worn[spot] = true;
+        }
+
+        all = all.Chunk(3).Where(t => t.Count(i => worn[i]) < 2).SelectMany(t => t).ToArray();
+
         var fabric = all.Where(i => !bare[i]).Distinct().ToArray();
         if (fabric.Length > 0 && all.Any(i => bare[i]))
         {
@@ -768,6 +791,17 @@ public sealed class SculptFit
             places[v] += (touches[v].Place - places[v]) * (Fade(MathF.Abs(touches[v].Height), 0.003f, 0.008f) * Fade(MathF.Sqrt(square[0]), 0.01f, 0.02f) * Keep(v));
         });
 
+        // Tights and stockings lie like a second skin. Evening out leaves air below them, so pull them back to how close the maker had them.
+        if (onBody == null && !bulky)
+        {
+            var inSmall = small.SelectMany(p => p).ToHashSet();
+            for (var round = 0; round < 3; round++)
+            {
+                Look();
+                Hug(clothes, skin, drawn, links, places, touches, made, inSmall, Keep);
+            }
+        }
+
         Pin();
         Look();
         var rise = new float[count];
@@ -1037,6 +1071,137 @@ public sealed class SculptFit
             if (worst < 0.0002f)
                 break;
         }
+    }
+
+    /// <summary>Pulls fabric that is skintight down to the skin. Only the fabric moves, and only towards the body.</summary>
+    private void Hug(SculptMesh clothes, bool[] skin, bool[] drawn, int[][] links, Vector3[] places, Touch[] touches, float[] made, HashSet<int> small, Func<int, float> keep)
+    {
+        const float tight = 0.005f;
+        const float second = 0.0015f;
+        const float most = 0.025f;
+        var count = places.Length;
+        var normals = new Vector3[count];
+        foreach (var (_, indices) in clothes.Parts)
+        {
+            for (var i = 0; i + 2 < indices.Length; i += 3)
+            {
+                var (a, b, c) = (indices[i], indices[i + 1], indices[i + 2]);
+                var normal = Vector3.Cross(places[b] - places[a], places[c] - places[a]);
+                (normals[a], normals[b], normals[c]) = (normals[a] + normal, normals[b] + normal, normals[c] + normal);
+            }
+        }
+
+        // How much the fabric runs along the skin, from 0 to 1. Folds and loose cloth do not.
+        var along = new float[count];
+        Parallel.For(0, count, v =>
+        {
+            if (drawn[v] && !skin[v] && touches[v].Found && normals[v].LengthSquared() > 0f)
+                along[v] = MathF.Abs(Vector3.Dot(Vector3.Normalize(normals[v]), Vector3.Normalize(touches[v].Mix(_normals))));
+        });
+
+        // Only parts that are skintight as a whole. A skirt that touches the hip somewhere keeps its folds.
+        // Makers often cut the skin below tights away. Then a part that follows the body everywhere is taken for skintight.
+        var like = new bool[count];
+        var seen = new bool[count];
+        for (var v = 0; v < count; v++)
+        {
+            if (seen[v] || !drawn[v] || skin[v])
+                continue;
+
+            var part = new List<int> { v };
+            seen[v] = true;
+            for (var i = 0; i < part.Count; i++)
+            {
+                foreach (var n in clothes.NeighborsOf(part[i]))
+                {
+                    if (!seen[n] && drawn[n] && !skin[n])
+                    {
+                        seen[n] = true;
+                        part.Add(n);
+                    }
+                }
+            }
+
+            var on = part.Where(i => touches[i].Found).ToList();
+            if (on.Count < 300 || on.Count < part.Count * 0.9f)
+                continue;
+
+            var ways = on.Select(i => along[i]).Order().ToArray();
+            var measured = on.Where(i => !float.IsNaN(made[i])).ToList();
+            if (measured.Count > on.Count * 0.5f)
+            {
+                if (ways[ways.Length / 2] > 0.97f && measured.Count(i => made[i] <= tight) > measured.Count * 0.75f)
+                {
+                    foreach (var i in part)
+                        like[i] = true;
+                }
+
+                continue;
+            }
+
+            var heights = on.Select(i => touches[i].Height).Order().ToArray();
+            if (ways[ways.Length / 2] < 0.985f || ways[ways.Length / 10] < 0.9f || heights[heights.Length / 2] > 0.008f)
+                continue;
+
+            foreach (var i in part)
+                like[i] = true;
+        }
+
+        var pull = new float[count];
+        var sure = new bool[count];
+        Parallel.For(0, count, v =>
+        {
+            if (!drawn[v] || skin[v] || small.Contains(v) || touches[v] is not { Found: true } touch || along[v] < 0.6f)
+                return;
+
+            var known = !float.IsNaN(made[v]);
+            if (!like[v] || known && made[v] > tight)
+                return;
+
+            // Over a fold of the body the fabric goes straight across.
+            if (along[v] < 0.9f || Vector3.Dot(Vector3.Normalize(touch.Mix(_normals)), Vector3.Normalize(touch.Mix(_ways))) < 0.9f)
+                return;
+
+            sure[v] = true;
+            pull[v] = Math.Clamp(touch.Height - (known ? MathF.Max(made[v], 0.0005f) : second), 0f, most);
+        });
+
+        // A single spot that would go much deeper than the fabric around it is a pit, such as a fold or a hole in the body.
+        for (var even = 0; even < 4; even++)
+        {
+            var last = pull;
+            pull = new float[count];
+            Parallel.For(0, count, v =>
+            {
+                var sum = 0f;
+                foreach (var n in links[v])
+                    sum += last[n];
+                pull[v] = links[v].Length == 0 ? 0f : MathF.Min(last[v], sum / links[v].Length * 1.1f + 0.0002f);
+            });
+        }
+
+        for (var soft = 0; soft < 10; soft++)
+        {
+            var last = pull;
+            pull = new float[count];
+            Parallel.For(0, count, v =>
+            {
+                if (skin[v] || links[v].Length == 0)
+                    return;
+
+                var sum = 0f;
+                foreach (var n in links[v])
+                    sum += last[n];
+                var mean = sum / links[v].Length;
+                pull[v] = sure[v] ? (last[v] + mean) * 0.5f : mean * 0.8f;
+            });
+        }
+
+        Parallel.For(0, count, v =>
+        {
+            if (pull[v] > 0f && touches[v].Found)
+                places[v] -= touches[v].Mix(_ways) * (MathF.Min(pull[v], MathF.Max(0f, touches[v].Height)) * keep(v));
+        });
     }
 
     /// <summary>
@@ -1449,8 +1614,9 @@ public sealed class SculptFit
                     continue;
 
                 var start = _points.Count;
+                var texture = FirstTile(model);
                 for (var v = 0; v < joined.Length; v++)
-                    _points.Add((model.Texture[v], sculpted ? body.Current[joined[v]] : body.Base[joined[v]], body.Limbs[joined[v]]));
+                    _points.Add((texture[v], sculpted ? body.Current[joined[v]] : body.Base[joined[v]], body.Limbs[joined[v]]));
 
                 for (var i = 0; i + 2 < model.Indices.Length; i += 3)
                 {
@@ -1458,7 +1624,7 @@ public sealed class SculptFit
                     if (!model.IsSkin[a] || hidden[joined[a]] || hidden[joined[b]] || hidden[joined[c]])
                         continue;
 
-                    var (ta, tb, tc) = (model.Texture[a], model.Texture[b], model.Texture[c]);
+                    var (ta, tb, tc) = (texture[a], texture[b], texture[c]);
                     var (low, high) = (Vector2.Min(Vector2.Min(ta, tb), tc), Vector2.Max(Vector2.Max(ta, tb), tc));
                     if (!((high - low).Length() < 0.25f))
                         continue;
@@ -1472,6 +1638,26 @@ public sealed class SculptFit
                     }
                 }
             }
+        }
+
+        /// <summary>The texture repeats, and some mods use the copy next to the first one. It shows the same skin.</summary>
+        private static Vector2[] FirstTile(ViewerModelPart model)
+        {
+            var texture = (Vector2[])model.Texture.Clone();
+            var moved = new bool[texture.Length];
+            for (var i = 0; i + 2 < model.Indices.Length; i += 3)
+            {
+                var (a, b, c) = (model.Indices[i], model.Indices[i + 1], model.Indices[i + 2]);
+                var middle = (model.Texture[a] + model.Texture[b] + model.Texture[c]) / 3f;
+                var tile = new Vector2(MathF.Floor(middle.X), MathF.Floor(middle.Y));
+                foreach (var v in (ReadOnlySpan<int>)[a, b, c])
+                {
+                    if (!moved[v])
+                        (texture[v], moved[v]) = (texture[v] - tile, true);
+                }
+            }
+
+            return texture;
         }
 
         private static int Cell(float value)
@@ -1488,6 +1674,7 @@ public sealed class SculptFit
                 if (model.Texture.Length != joined.Length)
                     continue;
 
+                var texture = FirstTile(model);
                 for (var v = 0; v < joined.Length; v++)
                 {
                     var spot = joined[v];
@@ -1495,7 +1682,7 @@ public sealed class SculptFit
                         continue;
 
                     skin.Add(spot);
-                    if (Find(model.Texture[v], places[spot], clothes.Limbs[spot]) is { } place
+                    if (Find(texture[v], places[spot], clothes.Limbs[spot]) is { } place
                         && (!steps.TryGetValue(spot, out var known) || (place - places[spot]).LengthSquared() < known.LengthSquared()))
                         steps[spot] = place - places[spot];
                 }

@@ -25,7 +25,8 @@ public class NeuroChangeLog
         Add0_1_2_3,
         Add0_1_2_4,
         Add0_1_2_5,
-        Add0_1_2_6
+        Add0_1_2_6,
+        Add0_1_2_7
     };
 
     private readonly PluginConfiguration _configuration;
@@ -280,4 +281,14 @@ public class NeuroChangeLog
             .RegisterEntry("The dots follow by themselves when you get another body or sculpt."u8)
             .RegisterEntry("Tested with one click on 633 clothing mods: 95% show almost no extra skin. RUEXB+ is the hardest, so start from Rue L or URS there if the mod has it."u8)
             .RegisterEntry("Whipped: 5 neuros, about 75 min. 43 min on clothes fitting, 7 min on sculpting and mods, 4 min on eyes, lashes and the 3D look, 1 min on poses, 21 min on the rest."u8);
+
+    private static void Add0_1_2_7(Changelog log)
+        => log.NextVersion("Version 0.1.2.7 - Finds your size, tighter tights"u8)
+            .RegisterImportant("Clothes you fitted before keep their old fit. Press Refit this to use the better one."u8)
+            .RegisterHighlight("The closest size is picked for you when you load a mod for the first time. Find my size under Mod options does it again."u8)
+            .RegisterEntry("Tights, stirrups and thigh highs sit much tighter, about as close as their maker had them."u8)
+            .RegisterEntry("Clothes no longer wrap around underwear that is part of the body, such as the Lingerie chests of Eve+."u8)
+            .RegisterEntry("Some mods got lumpy cups because their skin was not recognized. Fixed."u8)
+            .RegisterEntry("The FAQ on GitHub lists which sizes suit which body best."u8)
+            .RegisterEntry("Whipped: 2 neuros, about 49 min. 22 min on clothes fitting, 2 min on sculpting and mods, 25 min on the rest."u8);
 }

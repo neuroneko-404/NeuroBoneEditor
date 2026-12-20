@@ -14,6 +14,21 @@ Yes. The first time it starts, Neuro Bone Editor copies them into a folder calle
 ### How do I get the best fit?
 Pick the size closest to your body under Mod options first, then fit. It is not magic: the bigger the difference, the more the clothes stretch.
 
+When you load a mod for the first time, the plugin finds the closest size by itself. **Find my size** under Mod options does it again.
+
+Sizes that were often closest in our tests:
+
+| Your body | Look for |
+|---|---|
+| Rue+ | Rue SC, Rue M, Rue L |
+| RUEXB+ | Rue L, LaRue Omoi, Rue Uranus (URS), Tre L |
+| Eve+ | Rue L |
+| Uranus RS+ | Rue L, Rue Uranus (URS), YAB L |
+| LavaBod+ | LavaBod Teardrop, Rue Sayonara, Rue L |
+| Neolithe+ | Rue S, Rue M, Neolithe M or L |
+| Neolithe+ YAS | Rue S, Tre S, Neolithe M |
+| Bibo+ | Neolithe M, Rue M, Rue L |
+
 ### Where are the backups?
 Close the game and look in the XIVLauncher folder under `backups/NeuroBoneEditor`. On Windows that is `%appdata%\XIVLauncher\backups\NeuroBoneEditor`.
 

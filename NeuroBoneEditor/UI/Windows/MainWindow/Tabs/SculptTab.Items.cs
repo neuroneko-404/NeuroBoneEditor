@@ -14,7 +14,7 @@ public sealed partial class SculptTab
 {
     private const int MaxFound = 60;
 
-    private sealed record LoadedItems(int Run, List<SculptPiece> Pieces, Dictionary<string, ModModels> Mods, string Message);
+    private sealed record LoadedItems(int Run, List<SculptPiece> Pieces, Dictionary<string, ModModels> Mods, string Message, (Guid Preset, SizePick? Pick)? Size = null);
 
     private SculptLive.Sources? _sources;
     private List<SculptPiece> _pieces = new();
@@ -64,6 +64,10 @@ public sealed partial class SculptTab
     // Something new is fitted as soon as it is loaded.
     private ClothesPreset? _fitAfterLoad;
 
+    // For these clothes the size closest to the body is looked up while loading. The names of found sizes are kept to show them.
+    private Guid _findSize;
+    private readonly Dictionary<Guid, string> _foundSizes = new();
+
     private bool MovesWhole
         => _piece != null && !_shaping;
 
@@ -84,7 +88,7 @@ public sealed partial class SculptTab
         {
             if (NeuroStyle.Button(_choosing ? "Close list" : "Load a mod", "loadmod", NeuroStyle.Clipboard, half))
                 ToggleList();
-            CtrlHelper.AddHoverText("Start here to make clothes from a mod fit your body.\n\n1. Pick a mod from the list. You do not have to wear it.\n2. It is fitted to your body right away, so you can see how it looks.\n3. Happy with it? Press Fit all + save in mod.\n\nAlways pick the size closest to your body under Mod options first.\nIt is not magic: the bigger the difference, the more the clothes stretch.\n\nNothing in the mod changes before step 3.");
+            CtrlHelper.AddHoverText("Start here to make clothes from a mod fit your body.\n\n1. Pick a mod from the list. You do not have to wear it.\n2. It is fitted to your body right away, so you can see how it looks.\n3. Happy with it? Press Fit all + save in mod.\n\nThe size closest to your body is picked for you. You can change it under Mod options.\nIt is not magic: the bigger the difference, the more the clothes stretch.\n\nNothing in the mod changes before step 3.");
             Im.Line.Same();
             if (NeuroStyle.Button("What I wear", "loadworn", NeuroStyle.Clipboard, half))
                 AddItem(string.Empty, "What I wear");
@@ -275,6 +279,7 @@ public sealed partial class SculptTab
             item.Options = PenumbraOptions(item) ?? new();
         var added = _clothes.Add(name, item);
         _fitAfterLoad = folder.Length > 0 ? added : null;
+        _findSize = folder.Length > 0 ? added.Id : Guid.Empty;
         Open(added, true);
     }
 
@@ -307,7 +312,12 @@ public sealed partial class SculptTab
         if (fittable.Count > 0)
             DrawOriginalLook();
         if (inMod && fittable.Count > 0)
-            NeuroStyle.Note("Pick the size closest to your body first.");
+        {
+            if (_foundSizes.TryGetValue(preset.Id, out var found))
+                Im.TextWrapped($"{found}");
+            else
+                NeuroStyle.Note("Pick the size closest to your body first.");
+        }
         using (Im.Disabled(fittable.Count == 0 || !ready))
         {
             if (NeuroStyle.Button(inMod ? "Fit all + save in mod" : "Fit to my body", "fitmain", NeuroStyle.Selected, tall))
@@ -1092,8 +1102,17 @@ public sealed partial class SculptTab
 
     private void DrawOptions(ClothesPreset preset, SculptItem item, ModModels mod)
     {
+        if (NeuroStyle.Button("Find my size", "size", NeuroStyle.Selected, WideButton(1)))
+        {
+            _findSize = preset.Id;
+            _fitAfterLoad = preset;
+            LoadItems();
+        }
+        CtrlHelper.AddHoverText("Compares all sizes of this mod with your body and takes the closest one.\nThis also happens by itself when you load a mod for the first time.\n\nOnly sizes change. Nothing changes in Penumbra.");
+
         if (Im.Button("Same as in Penumbra##sync"u8, WideButton(1)))
         {
+            _foundSizes.Remove(preset.Id);
             item.Options = PenumbraOptions(item) ?? new();
             Save(preset);
             _fitAfterLoad = preset;
@@ -1137,6 +1156,7 @@ public sealed partial class SculptTab
             if (changed == null)
                 continue;
 
+            _foundSizes.Remove(preset.Id);
             item.Options[group.Name] = changed;
             Save(preset);
             _fitAfterLoad = preset;
@@ -1150,6 +1170,7 @@ public sealed partial class SculptTab
         var run = ++_itemRun;
         var message = keepMessage ? _itemMessage : string.Empty;
         var items = OpenClothes.Select(c => (c.Item, Copy: c.Item.Copy())).ToList();
+        var (wanted, mesh, sculpted) = (OpenClothes.FirstOrDefault(c => c.Id == _findSize && c.Item.Mod.Length > 0), _mesh, !Settings.ClothesFollow);
         if (items.Count == 0 || _sources is not { } sources)
         {
             _loadingItems = false;
@@ -1164,6 +1185,7 @@ public sealed partial class SculptTab
             var pieces = new List<SculptPiece>();
             var mods = new Dictionary<string, ModModels>();
             var problems = new List<string>();
+            (Guid, SizePick?)? size = null;
             try
             {
                 PbdFile? pbd = null;
@@ -1188,6 +1210,12 @@ public sealed partial class SculptTab
                             var options = mod.Defaults();
                             foreach (var (group, chosen) in copy.Options)
                                 options[group] = chosen;
+                            if (mesh != null && wanted?.Item == item)
+                            {
+                                var pick = FindSize(mod, options, mesh, sculpted, found => ModelMeshLoader.LoadItem(new SculptItem { Mod = item.Mod }, new Dictionary<string, string>(), found, pbd, sources.Race, sources.BoneParents, m => _live.ReadFile(m.File, m.GamePath), []));
+                                size = (wanted.Id, pick);
+                                options = pick?.Options ?? options;
+                            }
                             models = mod.Find(options);
                         }
 
@@ -1208,12 +1236,37 @@ public sealed partial class SculptTab
                 _logger.Error($"Loading clothes in the sculpt view failed: {ex}");
             }
 
-            _loadedItems = new LoadedItems(run, pieces, mods, problems.Count == 0 ? message : $"Note: {string.Join(", ", problems.Take(3))}.");
+            _loadedItems = new LoadedItems(run, pieces, mods, problems.Count == 0 ? message : $"Note: {string.Join(", ", problems.Take(3))}.", size);
         });
+    }
+
+    /// <summary>Not finding a size is no reason to not load the clothes.</summary>
+    private SizePick? FindSize(ModModels mod, Dictionary<string, List<string>> options, SculptMesh mesh, bool sculpted, Func<List<ModModels.Model>, List<SculptPiece>> load)
+    {
+        try
+        {
+            return SculptSize.Closest(mod, options, mesh, sculpted, load);
+        }
+        catch (Exception ex)
+        {
+            _logger.Error($"Finding the closest size failed: {ex}");
+            return null;
+        }
     }
 
     private void TakeItems(LoadedItems loaded)
     {
+        if (loaded.Size is var (sizeOf, size))
+        {
+            _findSize = Guid.Empty;
+            if (size != null && _clothes.Find(sizeOf) is { } sized)
+            {
+                sized.Item.Options = size.Options;
+                _foundSizes[sizeOf] = $"Size closest to your body: {string.Join(" + ", size.Names)}";
+                Save(sized);
+            }
+        }
+
         // The same piece stays picked when only an option changed.
         var (item, key) = (_piece?.Item, _piece?.Key);
         (_pieces, _mods, _itemMessage) = (loaded.Pieces, loaded.Mods, loaded.Message);
