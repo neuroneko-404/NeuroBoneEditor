@@ -114,16 +114,12 @@ public partial class BoneEditorPanel
             using (ImGuiColor.Text.Push(Constants.Colors.Warning))
                 UiHelpers.DrawIcon(FontAwesomeIcon.Wrench);
 
-            CtrlHelper.AddHoverText("This is a bone from modded skeleton." +
-                "\r\nIMPORTANT: There is no support for issues related to these bones." +
-                "\r\nThese bones need special clothing and body mods designed specifically for them." +
-                "\r\nEven if they are intended for these bones, not all clothing mods will support every bone." +
-                "\r\nIf you experience issues, try performing the same actions using posing tools.");
+            CtrlHelper.AddHoverText("This bone is not part of the normal game. It comes from a mod, or has no known name.\n\nIt only does something with body and clothing mods made for it, and not every such mod uses every bone.\nIf nothing happens when you change it, your mods do not use it. There is no support for these bones.");
             Im.Line.Same();
         }
 
         CtrlHelper.StaticLabel(!isFavorite ? displayName : $"{displayName} ({boneFamily})", CtrlHelper.TextAlignment.Left,
-            BoneData.IsIVCSCompatibleBone(codename) ? $"(IVCS Compatible) {codename}" : codename);
+            BoneData.IsIVCSCompatibleBone(codename) ? $"The game calls this bone {codename}.\nIt is an extra bone for body and clothing mods made for IVCS, a mod that adds more bones." : $"The game calls this bone {codename}.");
 
         if (valueChanged)
         {
@@ -193,7 +189,7 @@ public partial class BoneEditorPanel
 
             using (ImGuiColor.Text.Push(Constants.Colors.Active, wasLinked))
             {
-                if (DrawIconButton($"ChildLink{codename}", FontAwesomeIcon.Link, "Toggle independent child scaling."))
+                if (DrawIconButton($"ChildLink{codename}", FontAwesomeIcon.Link, "Size of the attached bones\nLit up: they get the same size change as this bone.\nNot lit up: they get their own size, which you set in this row.\nLeave it lit up if unsure."))
                 {
                     atomicEdit = true;
                     isChildScaleIndependent = !isChildScaleIndependent;
@@ -209,9 +205,6 @@ public partial class BoneEditorPanel
                     childScaleChanged = true;
                 }
             }
-
-            CtrlHelper.AddHoverText(
-                $"Link '{BoneData.GetBoneDisplayName(codename)}' child bone scaling to parent scaling");
         }
 
         // Draws a bracket between the two rows.
@@ -296,7 +289,7 @@ public partial class BoneEditorPanel
         }
 
         Im.Table.NextColumn();
-        CtrlHelper.StaticLabel($"{displayName} - Child Bones", CtrlHelper.TextAlignment.Left, "Scale applied to child bones");
+        CtrlHelper.StaticLabel($"{displayName} - Child Bones", CtrlHelper.TextAlignment.Left, "The size of the bones that hang on this one.\nTo set it on its own, first click the link button in this row.");
 
         if (childScaleChanged)
         {

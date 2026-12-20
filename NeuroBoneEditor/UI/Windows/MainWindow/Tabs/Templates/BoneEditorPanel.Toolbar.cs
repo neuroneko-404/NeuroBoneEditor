@@ -23,13 +23,14 @@ public partial class BoneEditorPanel
         => NeuroStyle.Button(label, id, color, new Vector2(width, BarHeight));
 
     /// <summary>A button next to the last item, or on a new line if the window is too narrow.</summary>
-    private static bool FlowButton(string label, string id, float right, Vector4 color, float minWidth = 0)
+    /// <param name="color">None for a plain button.</param>
+    private static bool FlowButton(string label, string id, float right, Vector4? color, float minWidth = 0)
     {
         var width = MathF.Max(minWidth, Im.Font.CalculateSize($"{label}").X + 2 * Im.Style.FramePadding.X);
         if (Im.Item.Bounds.Maximum.X + Im.Style.ItemSpacing.X + width <= right)
             Im.Line.Same();
 
-        return PastelButton(label, id, color, width);
+        return color is { } paint ? PastelButton(label, id, paint, width) : Im.Button($"{label}###{id}", new Vector2(width, BarHeight));
     }
 
     private static float MirrorWidth
@@ -54,17 +55,17 @@ public partial class BoneEditorPanel
                 _configuration.Save();
             }
         }
-        CtrlHelper.AddHoverText("Edit both sides at once: what you change on the left also happens on the right, and the other way around.");
+        CtrlHelper.AddHoverText("Edit both sides at once: what you change on the left also happens on the right, and the other way around.\nTurn this off to change only one arm, leg or eye.");
 
         Im.Line.Same();
         position.X += MirrorWidth;
         Im.Cursor.ScreenPosition = position;
-        if (DrawIconButton("UndoBone", FontAwesomeIcon.Undo, "Undo", !_editorManager.CanUndo))
+        if (DrawIconButton("UndoBone", FontAwesomeIcon.Undo, "Undo\nTakes back your last change. Press it again to go further back.", !_editorManager.CanUndo))
             _editorManager.Undo();
 
         Im.Line.Same();
         Im.Cursor.ScreenPosition = position with { X = position.X + Im.Style.FrameHeight + Im.Style.ItemSpacing.X };
-        if (DrawIconButton("RedoBone", FontAwesomeIcon.Redo, "Redo", !_editorManager.CanRedo))
+        if (DrawIconButton("RedoBone", FontAwesomeIcon.Redo, "Redo\nBrings back the change you just undid.", !_editorManager.CanRedo))
             _editorManager.Redo();
     }
 
@@ -84,11 +85,11 @@ public partial class BoneEditorPanel
         {
             if (PastelButton("Neuro Bone Creator", "viewcreator", _creatorView ? NeuroStyle.Selected : NeuroStyle.Choice, width))
                 _creatorView = true;
-            CtrlHelper.AddHoverText("Shape your character in the 3D view.");
+            CtrlHelper.AddHoverText("Shape your character in a 3D view.\nClick a dot on the body, then drag to change that part.\nStart here if you are new.");
 
             if (PastelButton("Classic Table", "viewtable", _creatorView ? NeuroStyle.Choice : NeuroStyle.Selected, width))
                 _creatorView = false;
-            CtrlHelper.AddHoverText("The original Customize+ list with all bones and a search box.");
+            CtrlHelper.AddHoverText("The original Customize+ list, with a row of numbers for every bone and a search box.\nUse this if you know which bone you need or want to type exact numbers.\nBoth views edit the same template, so you can switch at any time.");
         }
 
         var views = Im.Item.Bounds;
@@ -111,43 +112,49 @@ public partial class BoneEditorPanel
         var edge = Im.Cursor.ScreenPosition.X + Im.ContentRegion.Available.X;
         var right = edge - UndoRedoWidth - Im.Style.ItemSpacing.X;
 
+        // What you edit comes first, and the tools for it are in the row below. Only what is on has a color.
+        for (var i = 0; i < CreatorPartNames.Length; i++)
+        {
+            if (FlowButton(CreatorPartNames[i], $"part_{i}", i == 0 ? float.MinValue : right, i == _creatorPart ? NeuroStyle.Selected : NeuroStyle.Choice, 64f * ImGuiHelpers.GlobalScale))
+                _creatorPart = i;
+            CtrlHelper.AddHoverText($"Shows the {CreatorPartNames[i]} bones. In the 3D view, their dots are bigger and brighter.");
+        }
+
+        Im.Line.Same();
+        DrawUndoRedo(edge, normalRounding);
+
         var part = CreatorPartNames[_creatorPart];
         using (Im.Disabled(!_isUnlocked))
         {
-            if (FlowButton($"Copy {part}", "creatorcopy", float.MinValue, NeuroStyle.Clipboard))
+            if (FlowButton($"Copy {part}", "creatorcopy", float.MinValue, null))
                 CopyCreatorPart();
-            CtrlHelper.AddHoverText($"Copy all edited bones of the {part} tab.");
+            CtrlHelper.AddHoverText($"Copies your changes to the bones of the {part} tab.\nThen open another template and press Paste to use them there too.");
 
-            if (FlowButton("Paste", "creatorpaste", right, NeuroStyle.Clipboard))
+            if (FlowButton("Paste", "creatorpaste", edge, null))
             {
                 _pendingImportText = Im.Clipboard.GetUtf16();
                 if (string.IsNullOrEmpty(_pendingImportText))
                     ShowNotice("Nothing to paste: the clipboard is empty.");
             }
-            CtrlHelper.AddHoverText("Paste copied bones. They go back to the bones they came from, whichever tab is open.");
+            CtrlHelper.AddHoverText("Puts copied changes onto the same bones they were copied from. It does not matter which tab is open.\nWhat you changed on those bones before is replaced. Press Undo if you did not want that.");
         }
 
-        if (FlowButton(_viewTPose ? "Back to live pose" : "T-pose", "tpose", right, _viewTPose ? NeuroStyle.Selected : NeuroStyle.View))
+        if (FlowButton(_viewTPose ? "Back to live pose" : "T-pose", "tpose", edge, _viewTPose ? NeuroStyle.Selected : null))
         {
             _viewTPose = !_viewTPose;
             ResetView();
         }
+        CtrlHelper.AddHoverText(_viewTPose
+            ? "Shows your character as it stands in the game right now."
+            : "Shows your character standing still with the arms out, so every part is easy to reach.\nOnly this view changes. In the game your character keeps moving.");
 
-        if (FlowButton("Re-center view", "recenter", right, NeuroStyle.View))
+        if (FlowButton("Re-center view", "recenter", edge, null))
             ResetView();
+        CtrlHelper.AddHoverText("Lost the character or zoomed too far? This shows the part of the open tab from the front again.");
 
-        if (FlowButton("Turn around", "turnaround", right, NeuroStyle.View))
+        if (FlowButton("Turn around", "turnaround", edge, null))
             _viewYaw += MathF.PI;
-
-        Im.Line.Same();
-        DrawUndoRedo(edge, normalRounding);
-
-        for (var i = 0; i < CreatorPartNames.Length; i++)
-        {
-            // The first tab starts a new row.
-            if (FlowButton(CreatorPartNames[i], $"part_{i}", i == 0 ? float.MinValue : edge, i == _creatorPart ? NeuroStyle.Selected : NeuroStyle.Choice, 64f * ImGuiHelpers.GlobalScale))
-                _creatorPart = i;
-        }
+        CtrlHelper.AddHoverText("Turns the view to look from the other side.\nYour character in the game does not turn.");
 
         // Only the 3D view has these to show.
         if (_creatorShowViewer)
@@ -173,6 +180,7 @@ public partial class BoneEditorPanel
         // Each one gets its place by hand, as "same line" would go back to the height of the taller tabs.
         Im.Cursor.ScreenPosition = position;
         CtrlHelper.Checkbox("Show meshes", ref _showMeshes);
+        CtrlHelper.AddHoverText("Shows the body in this view, and not only the dots and lines.\nLeave this on if unsure.");
         Im.Line.Same();
         Im.Cursor.ScreenPosition = position with { X = position.X + meshes };
         using (Im.Disabled(!_showMeshes))
@@ -186,16 +194,18 @@ public partial class BoneEditorPanel
                 else
                     _meshGroupsShown.Remove("Hair");
             }
+            CtrlHelper.AddHoverText("Hide the hair if it covers the spot you want to edit.\nOnly this view changes. It stays on in the game.");
         }
 
         Im.Line.Same();
         Im.Cursor.ScreenPosition = position with { X = position.X + meshes + hair };
         CtrlHelper.Checkbox("Show skeleton", ref _showSkeleton);
+        CtrlHelper.AddHoverText("Shows the dots and lines of the bones. You click a dot to pick a bone.\nTurn it off for a moment to see the body without them.");
         Im.Line.Same();
         Im.Cursor.ScreenPosition = position with { X = position.X + meshes + hair + skeleton };
         if (Im.Button("Reload models##reloadmodels"))
             _modelsFor = 0;
-        CtrlHelper.AddHoverText("Load the body again, for example after changing mods or gear.");
+        CtrlHelper.AddHoverText("Loads the body in this view again.\nPress this if you changed clothes or mods and still see the old ones here. Your edits stay.");
     }
 
     private void CopyCreatorPart()
@@ -234,7 +244,7 @@ public partial class BoneEditorPanel
         DrawEditorHeader();
         Im.Separator();
         CtrlHelper.Checkbox("Show 3D view", ref _creatorShowViewer);
-        CtrlHelper.AddHoverText("Turn this off to get the list with the sliders of every bone in the tab instead.");
+        CtrlHelper.AddHoverText("On: you click on your character to pick a bone.\nOff: you get a list with the sliders of every bone in the tab instead.\nLeave this on if unsure.");
         if (!_creatorShowViewer)
             return;
 

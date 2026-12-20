@@ -20,7 +20,8 @@ public class NeuroChangeLog
         Add0_1_1_8,
         Add0_1_1_9,
         Add0_1_2_0,
-        Add0_1_2_1
+        Add0_1_2_1,
+        Add0_1_2_2
     };
 
     private readonly PluginConfiguration _configuration;
@@ -210,4 +211,22 @@ public class NeuroChangeLog
             .RegisterHighlight("Sculpt"u8)
             .RegisterEntry("Hold the mouse still on clothes in the 3D view to see how sure the plugin is that they fit, and how close they still are to the original mod."u8, 1)
             .RegisterEntry("The same is shown when you point at a fitted piece in the lists."u8, 1);
+
+    private static void Add0_1_2_2(Changelog log)
+        => log.NextVersion("Version 0.1.2.2 - Better refits and a calmer look"u8)
+            .RegisterImportant("Clothes stretch more when your body differs a lot from the one the mod was made for. Patterns and details can look wider then. Pick the size closest to your body under Mod options."u8)
+            .RegisterHighlight("Better refits"u8)
+            .RegisterEntry("After a refit, the plugin checks for skin that pokes through. If it finds too much, it tries again and keeps the best one. Difficult clothes can take a few seconds longer."u8, 1)
+            .RegisterEntry("Nails and rings on gloves stay on the fingers."u8, 1)
+            .RegisterEntry("The view shows the hands that gloves bring along, as in the game."u8, 1)
+            .RegisterEntry("Point at a fitted piece to see how much it is stretched. It tells you when that is a lot."u8, 1)
+            .RegisterHighlight("One look for all lists"u8)
+            .RegisterEntry("Templates, Profiles, NeuroLink and NeuroFit have the same kind of list now, and NeuroLink has real folders."u8, 1)
+            .RegisterEntry("Fewer colors: pink is selected or on, blue is in use or something to pick."u8, 1)
+            .RegisterEntry("Simpler explanations in the Pose Editor and the bone editor."u8, 1)
+            .RegisterHighlight("Fixed"u8)
+            .RegisterEntry("Hide toggles could end up on another part, or disappear when you saved a second fit of the same mod. Made toggles before? Press Save toggles in mod once for each of those mods."u8, 1)
+            .RegisterEntry("Two fits with the same name could overwrite each other in the mod."u8, 1)
+            .RegisterHighlight("Known problems"u8)
+            .RegisterEntry("Skin can still poke through some clothes. Raise Gap under Fit settings (turn on Advanced) and fit again."u8, 1);
 }

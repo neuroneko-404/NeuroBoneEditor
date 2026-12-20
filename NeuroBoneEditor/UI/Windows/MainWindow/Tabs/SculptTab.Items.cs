@@ -84,7 +84,7 @@ public sealed partial class SculptTab
         {
             if (NeuroStyle.Button(_choosing ? "Close list" : "Load a mod", "loadmod", NeuroStyle.Clipboard, half))
                 ToggleList();
-            CtrlHelper.AddHoverText("Start here to make clothes from a mod fit your body.\n\n1. Pick a mod from the list. You do not have to wear it.\n2. It is fitted to your body right away, so you can see how it looks.\n3. Happy with it? Press Fit all + save in mod.\n\nNothing in the mod changes before step 3.");
+            CtrlHelper.AddHoverText("Start here to make clothes from a mod fit your body.\n\n1. Pick a mod from the list. You do not have to wear it.\n2. It is fitted to your body right away, so you can see how it looks.\n3. Happy with it? Press Fit all + save in mod.\n\nThe more your body differs from the one the mod was made for, the more the clothes stretch.\nSo pick the size closest to yours under Mod options.\n\nNothing in the mod changes before step 3.");
             Im.Line.Same();
             if (NeuroStyle.Button("What I wear", "loadworn", NeuroStyle.Clipboard, half))
                 AddItem(string.Empty, "What I wear");
@@ -93,7 +93,7 @@ public sealed partial class SculptTab
 
         if (_choosing)
         {
-            using (Im.Disabled(_fitting || _painting))
+            using (Im.Disabled(_fitting || _painting || _sources == null))
                 DrawList();
         }
 
@@ -151,7 +151,8 @@ public sealed partial class SculptTab
             if (fitted.Count > 0)
             {
                 var scores = fitted.Select(p => (Name: ModModels.SlotName(p.Key), Score: SureScore(p))).Where(s => s.Score != null).OrderBy(s => s.Score).ToList();
-                lines.Add((scores.Count == 0 ? "How sure it fits: checking..." : Short($"How sure it fits: {string.Join(", ", scores.Select(s => $"{s.Name} {s.Score:F0}%"))}"), text));
+                if (scores.Count > 0 || fitted.Any(p => SureText(p).Length > 0))
+                    lines.Add((scores.Count == 0 ? "How sure it fits: checking..." : Short($"How sure it fits: {string.Join(", ", scores.Select(s => $"{s.Name} {s.Score:F0}%"))}"), text));
             }
 
             if (used.Count == 0)
@@ -563,7 +564,8 @@ public sealed partial class SculptTab
                 return string.Empty;
 
             var words = check.Score >= 95f ? "very sure" : check.Score >= 88f ? "quite sure" : "not so sure, have a look at it";
-            return $"\n\nHow sure am I this fits well? {MathF.Min(99f, check.Score):F0}%, {words}.\nHow close to the original mod? {MathF.Min(99f, check.LikeOriginal):F0}%\n\nSkin that pokes through: {check.ExtraSkin:F1}%\nStretched to fit you: {check.Stretch:F1}%";
+            return $"\n\nHow sure am I this fits well? {MathF.Min(99f, check.Score):F0}%, {words}.\nHow close to the original mod? {MathF.Min(99f, check.LikeOriginal):F0}%\n\nSkin that pokes through: {check.ExtraSkin:F1}%\nStretched to fit you: {check.Stretch:F1}%"
+                + (check.Stretch > 10f ? "\n\nThat is a lot of stretch. The mod was made for a body that differs a lot from yours,\nso patterns and details can look wider. A size closer to your body looks better, if the mod has one." : string.Empty);
         }
 
         if (!_checking && !_fitting && !_painting)
@@ -719,6 +721,13 @@ public sealed partial class SculptTab
             _logger.Error($"Looking for the parts of {piece.Key} failed: {ex}");
         }
 
+        // Picks from before parts had a code of their own.
+        for (var n = 1; n < found.Count; n++)
+        {
+            if (piece.Item.SwitchParts.Remove(ModelMeshLoader.SwitchAttribute(piece.Key, $"{n}"), out var name))
+                piece.Item.SwitchParts.TryAdd(found[n].Attribute, name);
+        }
+
         _toggles.AddOrUpdate(piece, found);
         return found;
     }
@@ -765,7 +774,7 @@ public sealed partial class SculptTab
             if (item.SwitchParts.Count > 0)
                 AddToMod(preset, pieces);
             else
-                ChangeMod(item, () => _live.RemoveSwitches(_sources!, item));
+                ChangeMod(item, () => _live.RemoveSwitches(_sources!, item, OthersToggles(preset)));
         }
         CtrlHelper.AddHoverText($"Puts the ticked toggles in the options of the mod in Penumbra, under \"{ModOptionWriter.SwitchGroup}\".\nOn: that part is hidden. Off: it shows again.\n\nThey work while your Neuro fit is on. No ticks here? Then this takes the toggles out again.");
     }
@@ -908,7 +917,7 @@ public sealed partial class SculptTab
                 {
                     var fit = new SculptFit(body, group.Key);
                     if (!fit.IsEmpty)
-                        results.AddRange(group.Select(p => (p, fit.Fit(p, gap, snug, original, fresh.Contains(p)), fresh.Contains(p))));
+                        results.AddRange(group.Select(p => (p, SculptBestFit.Fit(fit, p, body, group.Key, gap, snug, original, fresh.Contains(p)), fresh.Contains(p))));
                 }
             }
             catch (Exception ex)
@@ -971,6 +980,10 @@ public sealed partial class SculptTab
         piece.Item.Shapes.Remove(piece.ShapeKey);
     }
 
+    /// <summary>The toggles picked in other saves of the same mod. All saves share one group of them in Penumbra.</summary>
+    private HashSet<string> OthersToggles(ClothesPreset preset)
+        => _clothes.Presets.Where(c => c != preset && c.Item.Mod == preset.Item.Mod).SelectMany(c => c.Item.SwitchParts.Keys).ToHashSet();
+
     private void AddToMod(ClothesPreset preset, List<SculptPiece> pieces, string before = "")
     {
         try
@@ -985,6 +998,13 @@ public sealed partial class SculptTab
             var models = new Dictionary<string, byte[]>();
             var switches = new List<PartSwitch>();
             var dropped = new HashSet<string>();
+            foreach (var piece in pieces)
+            {
+                // Toggles had numbers instead of the code of their part before, and those can mean another part now.
+                dropped.UnionWith(TogglesOf(piece).Select(t => t.Attribute).Concat(Enumerable.Range(1, 32).Select(n => ModelMeshLoader.SwitchAttribute(piece.Key, $"{n}")))
+                    .Where(a => !item.SwitchParts.ContainsKey(a)));
+            }
+
             foreach (var piece in pieces.Where(p => item.Changes(p.Key) || TogglesOf(p).Any(t => item.SwitchParts.ContainsKey(t.Attribute))))
             {
                 if (ModOptionWriter.IsOurs(piece.Source.File) || _live.ReadFile(piece.Source.File, piece.Source.GamePath) is not { Length: > 0 } bytes)
@@ -995,7 +1015,7 @@ public sealed partial class SculptTab
                 var steps = race == sources.Race || race == 0 || sources.Race == 0 || pbd == null ? null : ModelMeshLoader.GetDeformers(pbd, sources.Race, race);
                 var shape = item.Shapes.GetValueOrDefault(piece.ShapeKey) is { } saved ? new SculptField(SculptField.Unpack(saved), SculptGroup.Body) : null;
                 if ((ModelMeshLoader.Reshape(hidden ?? bytes, null, steps, sources.BoneParents, true, item.Places.GetValueOrDefault(piece.Key), shape,
-                        shape != null && item.Fitted.Contains(piece.Key) ? bones : null) ?? hidden ?? (item.SwitchParts.Count > 0 ? bytes : null)) is not { } changed)
+                        shape != null && item.Fitted.Contains(piece.Key) ? bones : null) ?? hidden ?? (TogglesOf(piece).Any(t => item.SwitchParts.ContainsKey(t.Attribute)) ? bytes : null)) is not { } changed)
                     continue;
 
                 var (listening, parts) = ModelMeshLoader.AddSwitches(changed, piece.Source.GamePath);
@@ -1015,6 +1035,8 @@ public sealed partial class SculptTab
                 return;
             }
 
+            // Another save of the same mod can still use them.
+            dropped.ExceptWith(OthersToggles(preset));
             _itemMessage = before + _live.AddToMod(sources, preset, models, switches, dropped);
             _modFits.Remove(item.Mod);
             _mods.Remove(item.Mod);
@@ -1323,8 +1345,8 @@ public sealed partial class SculptTab
             _drawn.Add((_corners, _pieceIndices[i]));
         }
 
-        // Shoes bring feet of their own, such as bent ones for high heels.
-        foreach (var piece in _pieces.Where(ReplacesFeet))
+        // Shoes bring feet of their own, such as bent ones for high heels, and gloves bring hands.
+        foreach (var piece in _pieces.Where(ReplacesSkin))
         {
             if (piece.Shape.Parts.Count < 2)
                 continue;
@@ -1343,9 +1365,9 @@ public sealed partial class SculptTab
         }
     }
 
-    /// <summary>The game takes the bare feet away when shoes are worn.</summary>
-    private static bool ReplacesFeet(SculptPiece piece)
-        => piece.Key.EndsWith("_sho", StringComparison.Ordinal) && !piece.Item.Hidden.Contains(piece.Key);
+    /// <summary>The game takes the bare feet away when shoes are worn, and the bare hands with gloves.</summary>
+    private static bool ReplacesSkin(SculptPiece piece)
+        => SculptCheck.Replaces(piece.Key) != null && !piece.Item.Hidden.Contains(piece.Key);
 
     private void StartMove(SculptPiece piece)
     {

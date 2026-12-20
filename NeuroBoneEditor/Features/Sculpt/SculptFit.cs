@@ -732,7 +732,8 @@ public sealed class SculptFit
             Pin();
         }
 
-        var small = SmallPieces(clothes, skin, links);
+        // Nails and rings on gloves belong to the hand in the gloves, which is not moved either. The same goes for straps on shoes.
+        var small = SmallPieces(clothes, skin, links).Where(p => p.Any(v => Keep(v) > 0.01f)).ToList();
         var settled = onBody == null ? null : (Vector3[])places.Clone();
         KeepShape(clothes, skin, small, places);
         if (onBody != null)

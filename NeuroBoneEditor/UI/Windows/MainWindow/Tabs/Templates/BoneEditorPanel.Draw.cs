@@ -87,6 +87,7 @@ public partial class BoneEditorPanel
             exitedEditor = true;
             Im.Popup.CloseCurrent();
         }
+        CtrlHelper.AddHoverText("Saves your changes into this template and stops editing.");
 
         Im.Line.Same();
         if (Im.Button("Save as a copy"u8, buttonSize))
@@ -95,6 +96,7 @@ public partial class BoneEditorPanel
             exitedEditor = true;
             Im.Popup.CloseCurrent();
         }
+        CtrlHelper.AddHoverText("Saves your changes into a new template and stops editing.\nThe old template stays as it was.");
 
         Im.Line.Same();
         if (Im.Button("Do not save"u8, buttonSize))
@@ -103,12 +105,14 @@ public partial class BoneEditorPanel
             exitedEditor = true;
             Im.Popup.CloseCurrent();
         }
+        CtrlHelper.AddHoverText("Throws away everything you changed since you started editing and stops editing.\nYou can not undo this.");
 
         Im.Line.Same();
         if (Im.Button("Keep editing"u8, buttonSize))
         {
             Im.Popup.CloseCurrent();
         }
+        CtrlHelper.AddHoverText("Closes this question and goes back to editing. Nothing is saved or lost.");
 
         if (exitedEditor)
             _openSavePopup = false;

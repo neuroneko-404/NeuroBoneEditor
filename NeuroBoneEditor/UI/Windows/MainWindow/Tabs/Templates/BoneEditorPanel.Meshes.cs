@@ -80,6 +80,12 @@ public partial class BoneEditorPanel
                 else
                     _meshGroupsShown.Remove(group);
             }
+            CtrlHelper.AddHoverText(group switch
+            {
+                "Gear" => "Shows the clothes your character wears. Leave this off to see the bare body.\nOnly this view changes, not the game.",
+                "Other" => "Everything that fits none of the other boxes.\nOnly this view changes, not the game.",
+                _ => "Shows or hides this part here. Only this view changes, not the game."
+            });
         }
 
         if (!Im.Tree.Header("Model parts##modelparts"u8))
@@ -90,6 +96,7 @@ public partial class BoneEditorPanel
             var visible = parts[i].Visible;
             if (CtrlHelper.Checkbox($"{parts[i].Group}: {parts[i].Label} ({parts[i].TriangleCount} triangles)##part{i}", ref visible))
                 parts[i].Visible = visible;
+            CtrlHelper.AddHoverText("Shows or hides this one piece here. Only this view changes, not the game.\nTriangles are the tiny flat pieces a model is made of. The number only tells you how detailed it is.");
         }
     }
 

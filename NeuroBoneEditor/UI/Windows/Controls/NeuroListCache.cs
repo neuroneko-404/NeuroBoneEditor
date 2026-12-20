@@ -18,8 +18,8 @@ public interface IQuickFilter
 public abstract class NeuroListCache<TData>(FileSystemDrawer<TData> parent) : FileSystemCache<TData>(parent)
     where TData : class, IFileSystemNodeCache
 {
-    protected static readonly Vector4 BrightText = new(0.96f, 0.95f, 0.99f, 1f);
-    protected static readonly Vector4 SoftText = new(0.74f, 0.72f, 0.81f, 1f);
+    protected static readonly Vector4 BrightText = NeuroList.BrightText;
+    protected static readonly Vector4 SoftText = NeuroList.SoftText;
 
     private readonly List<(IFileSystemNode Node, int Depth)> _rows = [];
     private int _total;
@@ -65,9 +65,7 @@ public abstract class NeuroListCache<TData>(FileSystemDrawer<TData> parent) : Fi
             return;
         }
 
-        var scale = ImGuiHelpers.GlobalScale;
-        var height = MathF.Round(Im.Style.TextHeight + 10f * scale);
-        var gap = MathF.Round(2f * scale);
+        var (height, gap) = (NeuroList.RowHeight, NeuroList.Gap);
         using var style = Im.Style.Push(ImStyleDouble.ItemSpacing, new Vector2(Im.Style.ItemSpacing.X, gap));
 
         JumpIfAsked(height + gap);
@@ -105,24 +103,9 @@ public abstract class NeuroListCache<TData>(FileSystemDrawer<TData> parent) : Fi
     private void DrawQuickFilters()
     {
         var (all, yes, no) = QuickLabels;
-        ReadOnlySpan<(string Label, int Count)> choices = [(all, _total), (yes, _matching), (no, _total - _matching)];
-
-        var spacing = 4f * ImGuiHelpers.GlobalScale;
-        Im.Cursor.Y += spacing;
-        using var style = Im.Style.Push(ImStyleDouble.ItemSpacing, new Vector2(spacing, Im.Style.ItemSpacing.Y))
-            .Push(ImStyleSingle.FrameRounding, 6f * ImGuiHelpers.GlobalScale);
-        var width = MathF.Floor((Im.ContentRegion.Available.X - 2 * spacing) / 3);
-        for (var i = 0; i < choices.Length; i++)
-        {
-            if (i > 0)
-                Im.Line.Same();
-
-            var label = $"{choices[i].Label} {choices[i].Count}";
-            if (Im.Font.CalculateSize(label).X + 2 * Im.Style.FramePadding.X > width)
-                label = choices[i].Label;
-            if (NeuroStyle.Button(label, $"quick{i}", Quick.Quick == i ? NeuroStyle.Selected : NeuroStyle.Choice, new Vector2(width, 0)))
-                Quick.SetQuick(i);
-        }
+        var picked = NeuroList.QuickFilters([(all, _total), (yes, _matching), (no, _total - _matching)], Quick.Quick);
+        if (picked != Quick.Quick)
+            Quick.SetQuick(picked);
     }
 
     /// <summary>Scrolls to something that was just made or selected somewhere else.</summary>
@@ -153,13 +136,7 @@ public abstract class NeuroListCache<TData>(FileSystemDrawer<TData> parent) : Fi
         var width = Im.ContentRegion.Available.X;
         var dl = Im.Window.DrawList;
 
-        // A thin line for every folder this is in.
-        for (var i = 0; i < depth; i++)
-        {
-            var x = MathF.Round(start.X + (i + 0.5f) * step);
-            dl.Shape.RectangleFilled(new Vector2(x, start.Y), new Vector2(x + MathF.Max(1f, scale), start.Y + height + gap), Paint(NeuroStyle.Choice, 0.35f));
-        }
-
+        NeuroList.FolderLines(start, depth, height + gap);
         var left = depth * step;
         if (node is IFileSystemSeparator || node is IFileSystemFolder { DrawAsSeparator: true })
         {
@@ -224,8 +201,7 @@ public abstract class NeuroListCache<TData>(FileSystemDrawer<TData> parent) : Fi
         var height = bounds.Maximum.Y - bounds.Minimum.Y;
         var open = Filter.IsEmpty ? folder.Expanded : folder.FilterExpanded;
         var color = folder.Selected ? NeuroStyle.DarkText : open ? data.ExpandedColor : data.CollapsedColor;
-        DrawIcon(open ? FontAwesomeIcon.CaretDown : FontAwesomeIcon.CaretRight, bounds.Minimum + new Vector2(10f * scale, height * 0.5f), color);
-        DrawIcon(open ? FontAwesomeIcon.FolderOpen : FontAwesomeIcon.Folder, bounds.Minimum + new Vector2(28f * scale, height * 0.5f), color);
+        NeuroList.FolderIcons(bounds, open, color);
         if (folder.Locked)
             DrawIcon(FontAwesomeIcon.Lock, new Vector2(bounds.Maximum.X - 12f * scale, bounds.Minimum.Y + height * 0.5f), color);
 
@@ -235,38 +211,13 @@ public abstract class NeuroListCache<TData>(FileSystemDrawer<TData> parent) : Fi
     }
 
     private static void DrawTexts(Rectangle bounds, float lead, string name, Vector4 nameColor, string info, Vector4 infoColor, bool selected)
-    {
-        var scale = ImGuiHelpers.GlobalScale;
-        var dl = Im.Window.DrawList;
-        var y = MathF.Round((bounds.Minimum.Y + bounds.Maximum.Y - Im.Style.TextHeight) * 0.5f);
-        var start = bounds.Minimum.X + lead + 4f * scale;
-        var end = bounds.Maximum.X - 8f * scale;
-
-        using var clip = dl.PushClipRect(bounds, true);
-        if (info.Length > 0)
-        {
-            var infoWidth = Im.Font.CalculateSize(info).X;
-            if (start + Im.Font.CalculateSize(name).X + 12f * scale + infoWidth <= end)
-                dl.Text(new Vector2(end - infoWidth, y), Paint(selected ? NeuroStyle.DarkText : infoColor, selected ? 0.75f : 1f), info);
-        }
-
-        dl.Text(new Vector2(start, y), Paint(selected ? NeuroStyle.DarkText : nameColor), name);
-    }
+        => NeuroList.Texts(bounds, lead, name, nameColor, info, infoColor, selected);
 
     protected static void DrawIcon(FontAwesomeIcon icon, Vector2 center, Vector4 color)
-    {
-        var symbol = new AwesomeIcon(icon);
-        Vector2 size;
-        using (AwesomeIcon.Font.Push())
-            size = Im.Font.CalculateSize(symbol.Span).Round();
+        => NeuroList.Icon(icon, center, color);
 
-        using (AwesomeIcon.Font.Push())
-            Im.Window.DrawList.Text((center - size * 0.5f).Round(), Paint(color), symbol.Span);
-    }
-
-    /// <summary>A color for drawing by hand, which also gets paler while the list is disabled.</summary>
     protected static Rgba32 Paint(Vector4 color, float alpha = 1f)
-        => new((byte)(color.X * 255), (byte)(color.Y * 255), (byte)(color.Z * 255), (byte)(Math.Clamp(color.W * alpha * Im.Style.Alpha, 0f, 1f) * 255));
+        => NeuroList.Paint(color, alpha);
 
     private void DrawSeparator(IFileSystemNode node, Vector2 cursor, float left, float width, float height)
     {

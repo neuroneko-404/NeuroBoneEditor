@@ -90,6 +90,7 @@ public partial class BoneEditorPanel
             hidden.UnionWith(HiddenByDefault);
             changed = true;
         }
+        CtrlHelper.AddHoverText("Shows all groups except Clothes and Other, as those have many bones you rarely need.\nPress this if unsure.");
 
         Im.Line.Same();
         if (Im.Button("All##bonefilterall"))
@@ -97,6 +98,7 @@ public partial class BoneEditorPanel
             hidden.Clear();
             changed = true;
         }
+        CtrlHelper.AddHoverText("Shows the dots of every bone. This can be a lot of dots.");
 
         Im.Line.Same();
         if (Im.Button("None##bonefilternone"))
@@ -104,6 +106,7 @@ public partial class BoneEditorPanel
             hidden.UnionWith(BoneCategories);
             changed = true;
         }
+        CtrlHelper.AddHoverText("Hides all dots. Then tick just the groups you want to see.");
 
         Im.Line.Same();
         if (Im.Button($"Only {CreatorPartNames[_creatorPart]}###bonefiltertab"))
@@ -118,6 +121,7 @@ public partial class BoneEditorPanel
 
             changed = true;
         }
+        CtrlHelper.AddHoverText($"Shows only the dots that belong to the open {CreatorPartNames[_creatorPart]} tab.\nPress it again after opening another tab.");
 
         var counts = _viewNodes.Where(n => n.Name.Length > 0).Select(n => n.Name).Distinct()
             .GroupBy(BoneCategory).ToDictionary(g => g.Key, g => g.Count());
@@ -133,7 +137,15 @@ public partial class BoneEditorPanel
 
                     Im.Table.NextColumn();
                     var shown = !hidden.Contains(category);
-                    if (!CtrlHelper.Checkbox($"{category} ({count})###bonefilter{category}", ref shown))
+                    var clicked = CtrlHelper.Checkbox($"{category} ({count})###bonefilter{category}", ref shown);
+                    CtrlHelper.AddHoverText(category switch
+                    {
+                        "YAS" or "IVCS" => "Extra bones that come from mods. They only do something with body or clothing mods made for them.",
+                        "Other" => "Bones without a known name. Leave this off if unsure.",
+                        "Clothes" => "Bones that move clothes, like skirts and capes. Leave this off if unsure.",
+                        _ => "Shows or hides these dots in the 3D view. Hiding dots does not change your edits.\nThe number is how many bones are in this group."
+                    });
+                    if (!clicked)
                         continue;
 
                     if (shown)

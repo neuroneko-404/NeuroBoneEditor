@@ -2,6 +2,7 @@ using NeuroBoneEditor.Core.Helpers;
 using NeuroBoneEditor.Features.Sculpt;
 using NeuroBoneEditor.Profiles;
 using NeuroBoneEditor.UI.Windows.Controls;
+using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
@@ -26,6 +27,7 @@ public class NeuroLinkTab : ITab<MainTabType>
     private string _status = string.Empty;
     private string _search = string.Empty;
     private string _listSearch = string.Empty;
+    private int _quick;
     private string _copied = string.Empty;
     private bool _bridgeRuns;
     private long _lastDrawn = long.MinValue / 2;
@@ -87,81 +89,95 @@ public class NeuroLinkTab : ITab<MainTabType>
 
     private void DrawList()
     {
-        var wide = new Vector2(Im.ContentRegion.Available.X, ButtonHeight);
-        if (NeuroStyle.Button("+ New preset", "newPreset", NeuroStyle.View, wide))
-            _store.Add(new NeuroPreset());
-        CtrlHelper.AddHoverText("A preset is one complete look: body shape, outfit, mods, title and more.\nMake one for every look you want to switch to.");
-
-        if (_store.HasDynamicBridge)
-        {
-            if (NeuroStyle.Button("Copy from Dynamic Bridge", "copyBridge", NeuroStyle.Clipboard, wide))
-                _copied = _store.CopyDynamicBridge();
-            CtrlHelper.AddHoverText("Looks for presets you made in Dynamic Bridge since the last time, and copies them here.\n"
-              + "This also happens by itself when the game starts.\n\nThey are your own copies: nothing changes in Dynamic Bridge,\nand a copy you delete here does not come back.");
-            if (_copied.Length > 0)
-                Im.TextWrapped($"{_copied}");
-        }
-
         Im.Item.SetNextWidthFull();
         Im.Input.Text("##searchPresets"u8, ref _listSearch, "Search presets..."u8, maxLength: 64);
-        Im.Separator();
 
-        var atLogin = _store.AtLogin(Character);
-        var shown = _store.Presets.Select((p, i) => (Preset: p, Index: i))
-            .Where(p => _listSearch.Length == 0 || p.Preset.Name.Contains(_listSearch, StringComparison.OrdinalIgnoreCase)
-                || p.Preset.Group.Contains(_listSearch, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (shown.Count == 0 && _listSearch.Length > 0)
-            Im.TextWrapped("No preset has that in its name."u8);
+        // Copies from Dynamic Bridge are the ones in folders.
+        var mine = _store.Presets.Count(p => p.Group.Length == 0);
+        if (mine < _store.Presets.Count)
+            _quick = NeuroList.QuickFilters([("All", _store.Presets.Count), ("Mine", mine), ("Copied", _store.Presets.Count - mine)], _quick);
+        else
+            _quick = 0;
 
-        foreach (var (preset, index) in shown.Where(p => p.Preset.Group.Length == 0))
-            DrawCard(preset, index, preset == atLogin);
-
-        foreach (var group in shown.Where(p => p.Preset.Group.Length > 0).GroupBy(p => p.Preset.Group))
+        var below = (_store.HasDynamicBridge ? 2 : 1) * (Im.Style.FrameHeight + Im.Style.ItemSpacing.Y) + (_copied.Length > 0 ? 3 * Im.Style.TextHeight : 0f);
+        using (var rows = Im.Child.Begin("neuroPresetRows"u8, new Vector2(0, MathF.Max(60f * ImGuiHelpers.GlobalScale, Im.ContentRegion.Available.Y - below))))
         {
-            if (!DrawGroup(group.Key, group.Count()))
-                continue;
-
-            foreach (var (preset, index) in group)
-                DrawCard(preset, index, preset == atLogin);
+            if (rows)
+                DrawRows();
         }
+
+        var wide = new Vector2(Im.ContentRegion.Available.X, 0);
+        if (Im.Button("+ New preset##newPreset"u8, wide))
+        {
+            _store.Add(new NeuroPreset());
+            (_quick, _listSearch) = (0, string.Empty);
+        }
+        CtrlHelper.AddHoverText("A preset is one complete look: body shape, outfit, mods, title and more.\nMake one for every look you want to switch to.");
+
+        if (!_store.HasDynamicBridge)
+            return;
+
+        if (Im.Button("Copy from Dynamic Bridge##copyBridge"u8, wide))
+            _copied = _store.CopyDynamicBridge();
+        CtrlHelper.AddHoverText("Looks for presets you made in Dynamic Bridge since the last time, and copies them here.\n"
+          + "This also happens by itself when the game starts.\n\nThey are your own copies: nothing changes in Dynamic Bridge,\nand a copy you delete here does not come back.");
+        if (_copied.Length > 0)
+            Im.TextWrapped($"{_copied}");
     }
 
-    /// <returns>Whether the group is unfolded. A search unfolds all of them.</returns>
-    private bool DrawGroup(string group, int count)
+    private void DrawRows()
     {
-        var open = _store.Settings.OpenGroups.Contains(group);
-        using (Im.Color.Push(ImGuiColor.Text, NeuroStyle.Clipboard))
+        var shown = _store.Presets.Select((p, i) => (Preset: p, Index: i))
+            .Where(p => (_quick == 0 || _quick == 1 == (p.Preset.Group.Length == 0)) && (_listSearch.Length == 0
+                || p.Preset.Name.Contains(_listSearch, StringComparison.OrdinalIgnoreCase) || p.Preset.Group.Contains(_listSearch, StringComparison.OrdinalIgnoreCase))).ToList();
+        if (shown.Count == 0)
         {
-            var text = $"{(open || _listSearch.Length > 0 ? "-" : "+")} {group.Replace("/", " / ")} ({count})###group{group}";
-            if (Im.Selectable(text, false) && _listSearch.Length == 0)
+            using var color = Im.Color.Push(ImGuiColor.Text, NeuroList.SoftText);
+            Im.TextWrapped(_store.Presets.Count == 0 ? "No presets yet. Press + New preset below to make one." : "No presets here. Press All or clear the search.");
+            return;
+        }
+
+        using var style = Im.Style.Push(ImStyleDouble.ItemSpacing, new Vector2(Im.Style.ItemSpacing.X, NeuroList.Gap));
+        DrawFolder(string.Empty, shown, _store.AtLogin(Character), 0);
+    }
+
+    /// <summary>The presets of a folder, and the folders in it.</summary>
+    private void DrawFolder(string folder, List<(NeuroPreset Preset, int Index)> shown, NeuroPreset? atLogin, int depth)
+    {
+        foreach (var (preset, index) in shown.Where(p => p.Preset.Group == folder))
+            DrawRow(preset, index, preset == atLogin, depth);
+
+        var start = folder.Length == 0 ? 0 : folder.Length + 1;
+        var inside = shown.Where(p => p.Preset.Group.Length > start && (start == 0 || p.Preset.Group.StartsWith(folder + "/", StringComparison.Ordinal)))
+            .GroupBy(p => p.Preset.Group.IndexOf('/', start) is var slash and > 0 ? p.Preset.Group[..slash] : p.Preset.Group);
+        foreach (var group in inside)
+        {
+            // A search unfolds everything.
+            var presets = group.ToList();
+            var searching = _listSearch.Length > 0;
+            var open = searching || _store.Settings.OpenGroups.Contains(group.Key);
+            if (NeuroList.Folder($"folder{group.Key}", depth, group.Key[start..], presets.Count, open) && !searching)
             {
-                if (!_store.Settings.OpenGroups.Remove(group))
-                    _store.Settings.OpenGroups.Add(group);
+                if (!_store.Settings.OpenGroups.Remove(group.Key))
+                    _store.Settings.OpenGroups.Add(group.Key);
                 _store.SaveSettings();
             }
-        }
 
-        CtrlHelper.AddHoverText($"{group.Replace("/", " / ")}\nClick to show or hide the presets in here.");
-        return open || _listSearch.Length > 0;
+            if (open)
+                DrawFolder(group.Key, presets, atLogin, depth + 1);
+        }
     }
 
-    private void DrawCard(NeuroPreset preset, int index, bool atLogin)
+    private void DrawRow(NeuroPreset preset, int index, bool atLogin, int depth)
     {
-        var scale = ImGuiHelpers.GlobalScale;
-        var line = Im.Font.CalculateSize("X"u8).Y;
-        var padding = new Vector2(10f, 7f) * scale;
-        var size = new Vector2(Im.ContentRegion.Available.X, 2 * line + 2 * padding.Y + 3f * scale);
-        if (NeuroStyle.Button(string.Empty, $"card{index}", preset == _store.Selected ? NeuroStyle.Selected : NeuroStyle.Choice, size))
-            _store.Selected = preset;
-
-        var bounds = Im.Item.Bounds;
-        var dl = Im.Window.DrawList;
-        using var clip = dl.PushClipRect(bounds, true);
         var name = string.IsNullOrWhiteSpace(preset.Name) ? "(no name)" : preset.Name;
-        dl.Text(bounds.Minimum + padding, new Rgba32(26, 20, 38, 255), $"{name}");
-
-        var summary = $"{(atLogin ? "puts on at login, " : string.Empty)}{preset.LinkCount} linked{(preset == _applier.LastApplied ? ", last applied" : string.Empty)}";
-        dl.Text(bounds.Minimum + padding + new Vector2(0, line + 3f * scale), new Rgba32(26, 20, 38, 170), $"{summary}");
+        var last = preset == _applier.LastApplied;
+        if (NeuroList.Row($"preset{index}", depth, FontAwesomeIcon.Link, atLogin ? NeuroStyle.Selected : preset.LinkCount > 0 ? NeuroStyle.Choice : NeuroList.SoftText with { W = 0.5f },
+                name, preset.LinkCount > 0 ? NeuroList.BrightText : NeuroList.SoftText, atLogin ? "at login" : last ? "last used" : string.Empty,
+                atLogin ? NeuroStyle.Selected : NeuroStyle.Choice, preset == _store.Selected))
+            _store.Selected = preset;
+        CtrlHelper.AddHoverText($"{name}\n{preset.LinkCount} {(preset.LinkCount == 1 ? "thing" : "things")} linked."
+            + (atLogin ? "\nPut on when this character logs in." : string.Empty) + (last ? "\nThis is the last one you put on." : string.Empty));
     }
 
     /// <summary>The switch that puts a preset on by itself when this character logs in.</summary>

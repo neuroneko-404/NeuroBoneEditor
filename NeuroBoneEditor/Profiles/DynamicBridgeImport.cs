@@ -52,7 +52,7 @@ public static class DynamicBridgeImport
         foreach (var profile in Objects(data["ProfilesL"]).Append(data["GlobalProfile"] as JObject).OfType<JObject>())
         {
             var profileName = profile.Value<string>("Name")?.Trim() is { Length: > 0 } given ? given : "(no name)";
-            var group = $"{GroupRoot}/{profileName}";
+            var group = $"{GroupRoot}/{profileName.Replace('/', '-')}";
             foreach (var preset in Objects(profile["Presets"]))
                 Take(preset, group, string.Empty);
 
@@ -60,7 +60,7 @@ public static class DynamicBridgeImport
             {
                 var folderName = folder.Value<string>("Name")?.Trim() is { Length: > 0 } called ? called : "(no name)";
                 foreach (var preset in Objects(folder["Presets"]))
-                    Take(preset, $"{group}/{folderName}", string.Empty);
+                    Take(preset, $"{group}/{folderName.Replace('/', '-')}", string.Empty);
             }
 
             Take(profile["FallbackPreset"] as JObject, group, "Fallback look");

@@ -76,7 +76,7 @@ public partial class BoneEditorPanel
                 if (found is { } bone)
                     DrawBoneValues(bone);
                 else
-                    Im.TextWrapped("This bone cannot be edited."u8);
+                    Im.TextWrapped("This bone can not be edited. Click another dot."u8);
             }
         }
 
@@ -156,7 +156,7 @@ public partial class BoneEditorPanel
         Im.Line.Same();
         FavoriteButton(bone);
         Im.Line.Same();
-        if (DrawIconButton("closeValues", FontAwesomeIcon.Times, "Close and unselect this bone"))
+        if (DrawIconButton("closeValues", FontAwesomeIcon.Times, "Closes this panel. Your changes to the bone stay.\nClick a dot in the view to open it again."))
             _viewSelected = null;
     }
 
@@ -164,6 +164,7 @@ public partial class BoneEditorPanel
     {
         Im.Cursor.FrameAlign();
         Im.Text(label);
+        CtrlHelper.AddHoverText(ValueHelp(label));
         Im.Line.Same(Im.Style.WindowPadding.X + Im.Font.CalculateSize("Pitch "u8).X);
     }
 }

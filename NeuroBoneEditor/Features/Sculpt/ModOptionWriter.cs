@@ -180,8 +180,6 @@ public static class ModOptionWriter
 
         if (group["Options"] is not JArray options)
             group["Options"] = options = new JArray();
-        static string? AttributeOf(JObject option)
-            => (string?)(option["Manipulations"] as JArray)?.OfType<JObject>().FirstOrDefault()?["Manipulation"]?["Attribute"];
         foreach (var old in options.OfType<JObject>().Where(o => AttributeOf(o) is { } name && dropped.Contains(name)).ToList())
             old.Remove();
         if (options.Count == 0 && switches.Count == 0)
@@ -223,8 +221,26 @@ public static class ModOptionWriter
         Write(file, together ? meta : group);
     }
 
+    private static string? AttributeOf(JObject option)
+        => (string?)(option["Manipulations"] as JArray)?.OfType<JObject>().FirstOrDefault()?["Manipulation"]?["Attribute"];
+
+    /// <summary>The names of the ticks in the mod, by the attribute they belong to.</summary>
+    public static Dictionary<string, string> SwitchNames(string mod)
+    {
+        var names = new Dictionary<string, string>();
+        if (Open(mod).Groups.FirstOrDefault(g => (string?)g.Group["Name"] == SwitchGroup).Group?["Options"] is JArray options)
+        {
+            foreach (var option in options.OfType<JObject>())
+                if (AttributeOf(option) is { } attribute && (string?)option["Name"] is { } name)
+                    names[attribute] = name;
+        }
+
+        return names;
+    }
+
     /// <summary>Takes the ticks out of the mod again. The parts are then always shown.</summary>
-    public static bool RemoveSwitches(string mod, string backups)
+    /// <param name="keep">Attributes of which the tick stays.</param>
+    public static bool RemoveSwitches(string mod, string backups, IReadOnlySet<string>? keep = null)
     {
         var (meta, together, _, groups) = Open(mod);
         var (file, group) = groups.FirstOrDefault(g => (string?)g.Group["Name"] == SwitchGroup);
@@ -232,7 +248,13 @@ public static class ModOptionWriter
             return false;
 
         Backup(mod, file, backups);
-        if (together)
+        if (keep != null && group["Options"] is JArray options && options.OfType<JObject>().Any(o => AttributeOf(o) is { } name && keep.Contains(name)))
+        {
+            foreach (var old in options.OfType<JObject>().Where(o => AttributeOf(o) is not { } name || !keep.Contains(name)).ToList())
+                old.Remove();
+            Write(file, together ? meta : group);
+        }
+        else if (together)
         {
             group.Remove();
             Write(file, meta);

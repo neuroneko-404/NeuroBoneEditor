@@ -19,7 +19,7 @@ public partial class BoneEditorPanel
         var output = DrawIconButton(
             bone.BoneCodeName,
             FontAwesomeIcon.Recycle,
-            $"Reset '{BoneData.GetBoneDisplayName(bone.BoneCodeName)}' to default {_editingAttribute} values");
+            $"Reset {BoneData.GetBoneDisplayName(bone.BoneCodeName)}\nRemoves your {_editingAttribute} change from this bone, as if you never touched it.\nWith Mirror on, the other side is reset too.");
 
         if (output)
         {
@@ -39,7 +39,7 @@ public partial class BoneEditorPanel
         var output = DrawIconButton(
             bone.BoneCodeName,
             FontAwesomeIcon.ArrowCircleLeft,
-            $"Revert '{BoneData.GetBoneDisplayName(bone.BoneCodeName)}' to last saved {_editingAttribute} values");
+            $"Back to saved: {BoneData.GetBoneDisplayName(bone.BoneCodeName)}\nPuts {_editingAttribute} back to how it was when you last saved this template.\nUse this if you only want to drop the changes you made just now.\nWith Mirror on, the other side goes back too.");
 
         if (output)
         {
@@ -63,7 +63,7 @@ public partial class BoneEditorPanel
         var output = DrawIconButton(
             id,
             icon,
-            $"Apply '{BoneData.GetBoneDisplayName(bone.BoneCodeName)}' transformations to its child bones");
+            $"Also change everything attached to {BoneData.GetBoneDisplayName(bone.BoneCodeName)}\nOn: the bones that hang on this one follow its {_editingAttribute} change. For example, the hand follows the arm.\nOff: only this bone changes.\nTry it on if the body looks torn apart or stretched around this bone.");
 
         if (output)
             enabled = !enabled;
@@ -82,7 +82,7 @@ public partial class BoneEditorPanel
         var output = DrawIconButton(
             id,
             icon,
-            $"Toggle favorite on '{BoneData.GetBoneDisplayName(bone.BoneCodeName)}' bone");
+            $"Favorite: {BoneData.GetBoneDisplayName(bone.BoneCodeName)}\nFavorites are listed at the top of the Classic Table, so you find them quickly. Click again to remove the star.");
 
         if (output)
         {
@@ -126,6 +126,24 @@ public partial class BoneEditorPanel
             Im.Table.SetBackgroundColor(TableBackgroundTarget.Cell, color.Value);
 
         Im.Table.Header(label);
+        CtrlHelper.AddHoverText(label switch
+        {
+            "Bones" => "The buttons in front of each bone. Point at one to see what it does.",
+            "Name" => "What the bone is called. Point at a name to see the name the game uses for it.",
+            _ => ValueHelp(label)
+        });
+    }
+
+    /// <summary>What the number under this label does.</summary>
+    private static string ValueHelp(string label)
+    {
+        var what = label switch
+        {
+            "Roll" or "Pitch" or "Yaw" => "Turns the bone in one direction, in degrees. 360 is a full turn.\nLeave it at 0 if unsure.",
+            "All" => "Changes the size in all directions at once, so the shape stays even.\n1 is the normal size, 0.5 is half and 2 is double. Leave it at 1 if unsure.",
+            _ => "Changes the bone in one direction only.\nPosition: 0 is the normal place.\nScale: 1 is the normal size, 2 is double.\nLeave it at the normal value if unsure."
+        };
+        return $"{what}\n\nHold the left mouse button on the number and drag left or right to change it.\nCtrl + click the number to type it.";
     }
 
     private static void NextAxisCell(Vector4 color)

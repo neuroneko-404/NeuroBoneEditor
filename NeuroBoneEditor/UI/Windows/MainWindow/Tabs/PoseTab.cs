@@ -28,10 +28,10 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
 
     private static readonly (PoseGroup Group, string Name, string Help)[] Parts =
     [
-        (PoseGroup.Face, "Face", "Eyes, brows, mouth, cheeks and jaw."),
-        (PoseGroup.Body, "Body", "Everything from the hips to the fingers, and how the head is turned. As a template this is added on top of animations, so it only looks like the pose while standing still."),
-        (PoseGroup.Hair, "Hair", "Hair bones. They differ for every hairstyle, and most move by themselves."),
-        (PoseGroup.EarsAndTail, "Ears + tail", "Animal ears and the tail.")
+        (PoseGroup.Face, "Face", "Eyes, brows, mouth, cheeks and jaw.\nTick only this one if you just want an expression."),
+        (PoseGroup.Body, "Body", "Everything from the hips to the fingers, and how the head is turned.\nIn the game, a saved body pose is added on top of every animation. It only looks right while your character stands still.\nLeave this off if you only want an expression."),
+        (PoseGroup.Hair, "Hair", "How the hair hangs. Every hairstyle has its own bones, and most of them swing by themselves in the game.\nLeave this off if unsure."),
+        (PoseGroup.EarsAndTail, "Ears + tail", "Animal ears and the tail, for characters that have them.")
     ];
 
     private readonly PluginConfiguration _configuration;
@@ -218,11 +218,13 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
             CtrlHelper.AddHoverText("Copies the pose and expression your character has right now, so you can change it here.\nDo an emote or use group pose first, then press this at the right moment.\nPoses made with Brio or Simple Heels work too.");
             if (NeuroStyle.Button("Open pose file", "open", NeuroStyle.Clipboard, Wide(1)))
                 OpenFile();
-            CtrlHelper.AddHoverText("Loads a .pose file from Brio, Anamnesis or Ktisis, with positions, rotations and sizes.");
+            CtrlHelper.AddHoverText("Loads a pose that was saved as a .pose file, for example one you downloaded.\nFiles from the posing tools Brio, Anamnesis and Ktisis work.\nOnly the parts you ticked under Parts are loaded.");
         }
 
         if (!_live && NeuroStyle.Button("Back to live view", "live", NeuroStyle.Choice, Wide(1)))
             _live = true;
+        if (!_live)
+            CtrlHelper.AddHoverText("Shows your character as it moves in the game right now.\nYour edited pose is hidden, and you can not edit or save it in this view. Save it first if you want to keep it.");
 
     }
 
@@ -247,9 +249,9 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
         }
 
         CtrlHelper.Checkbox("Take positions of the face", ref _positions);
-        CtrlHelper.AddHoverText("Turn this off for poses made on another race or face, or your face takes on the shape of that one. Rotations are always taken.");
+        CtrlHelper.AddHoverText("On: the face parts also move to where they are in the pose. Best for poses of your own character.\nOff: they only turn. Use this for poses made on another race or face, or your face takes on the shape of that one.\n\nThis counts the next time you take or open a pose.");
         CtrlHelper.Checkbox("Take sizes", ref _scales);
-        CtrlHelper.AddHoverText("Also takes how big every bone is.");
+        CtrlHelper.AddHoverText("Also copies how big each part is in the pose.\nTurn this off if the pose comes from a character with other proportions and you want to keep your own.\n\nThis counts the next time you take or open a pose.");
     }
 
     private void DrawActorPicker(ICharacter? actor)
@@ -257,7 +259,10 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
         Im.Item.SetNextWidthFull();
         using var combo = Im.Combo.Begin("##actor"u8, $"{(actor == null ? "No character" : NameOf(actor))}");
         if (!combo)
+        {
+            CtrlHelper.AddHoverText("Whose pose you see and take.\nIn group pose you can pick any character that is in it.\nLeave it on Choose for me if unsure.");
             return;
+        }
 
         if (Im.Selectable("Choose for me"u8, _actor < 0))
             _actor = -1;
@@ -280,14 +285,14 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
 
         if (_live || _pose == null)
         {
-            Im.TextWrapped("You see your character live. Take the pose or open a file to edit it."u8);
+            Im.TextWrapped("You see your character live, so there is nothing to edit yet. Press Take this pose or Open pose file first."u8);
             return;
         }
 
         var bone = _pose.Find(_selected);
         Im.TextWrapped($"{(bone < 0 ? "Click a dot in the view to pick a bone." : BoneData.GetBoneDisplayName(_selected!))}");
         CtrlHelper.Checkbox("Mirror left and right", ref _mirror);
-        CtrlHelper.AddHoverText("The same bone on the other side moves along. Turn this off for a wink or a crooked smile.");
+        CtrlHelper.AddHoverText("What you do to one side also happens on the other side.\nTurn this off for a wink or a crooked smile.");
 
         var half = Wide(2);
         using (Im.Disabled(!_pose.CanUndo || _gizmo.IsDragging))
@@ -295,6 +300,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
             if (Im.Button("Undo##undo"u8, half))
                 _pose.Undo();
         }
+        CtrlHelper.AddHoverText("Takes back your last change. Press it again to go further back.");
 
         Im.Line.Same();
         using (Im.Disabled(!_pose.CanRedo || _gizmo.IsDragging))
@@ -302,6 +308,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
             if (Im.Button("Redo##redo"u8, half))
                 _pose.Redo();
         }
+        CtrlHelper.AddHoverText("Brings back the change you just undid.");
 
         using (Im.Disabled(bone < 0))
         {
@@ -313,7 +320,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
                     _pose.Reset(twin);
             }
         }
-        CtrlHelper.AddHoverText("This bone goes back to neutral.");
+        CtrlHelper.AddHoverText("Puts the picked bone back to how it is without any pose.\nWith Mirror left and right on, the same bone on the other side goes back too.");
 
         Im.Line.Same();
         if (Im.Button("Start over##clear"u8, half))
@@ -321,7 +328,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
             _pose.Remember();
             _pose.Clear();
         }
-        CtrlHelper.AddHoverText("Everything goes back to neutral. You can undo this.");
+        CtrlHelper.AddHoverText("Removes the whole pose, so you can build one from nothing.\nPressed it by mistake? Press Undo.");
     }
 
     private void DrawSaving()
@@ -331,6 +338,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
 
         Im.Item.SetNextWidthFull();
         Im.Input.Text("##name"u8, ref _name, "Name..."u8, maxLength: 64);
+        CtrlHelper.AddHoverText("The name of the new template. It is also the suggested name for a pose file.");
         using (Im.Disabled(_live || _pose == null || _gizmo.IsDragging))
         {
             using (Im.Disabled(_groups == PoseGroup.None || string.IsNullOrWhiteSpace(_name)))
@@ -342,7 +350,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
 
             if (NeuroStyle.Button("Save as pose file", "file", NeuroStyle.Clipboard, Wide(1)))
                 SaveFile();
-            CtrlHelper.AddHoverText("Writes the whole pose to a .pose file, with all positions, rotations and sizes. For Brio, Anamnesis or Ktisis, or to open it here again.");
+            CtrlHelper.AddHoverText("Saves the pose as a .pose file on your computer.\nUse this to share it, to open it in Brio, Anamnesis or Ktisis, or to open it here again later.\nThe whole pose is saved, also the parts you did not tick.");
         }
 
         using (Im.Disabled(_pose == null || _nodes.Count == 0))
@@ -516,14 +524,18 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
         var scale = ImGuiHelpers.GlobalScale;
         if (NeuroStyle.Button("Face", "viewface", NeuroStyle.View, Vector2.Zero))
             _frameFace = true;
+        CtrlHelper.AddHoverText("Zooms in on the face. Only the view changes, not the pose.");
         Im.Line.Same();
         if (NeuroStyle.Button("Whole body", "viewbody", NeuroStyle.View, Vector2.Zero))
             _frameAll = true;
+        CtrlHelper.AddHoverText("Zooms out so you see the whole character. Only the view changes, not the pose.");
         Im.Line.Same();
         if (NeuroStyle.Button("Turn around", "viewturn", NeuroStyle.View, Vector2.Zero))
             _yaw += MathF.PI;
+        CtrlHelper.AddHoverText("Turns the view to look from the other side. Only the view changes, not the pose.");
         Im.Line.Same();
         CtrlHelper.Checkbox("Show hair", ref _showHair);
+        CtrlHelper.AddHoverText("Hide the hair if it covers the spot you want to edit.\nIt stays on in the game, and nothing is removed from the pose.");
 
         var available = Im.ContentRegion.Available;
         var size = new Vector2(MathF.Max(160f * scale, available.X), MathF.Max(200f * scale, available.Y - Im.Font.CalculateSize("X"u8).Y - 2 * Im.Style.ItemSpacing.Y));

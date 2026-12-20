@@ -40,6 +40,7 @@ public partial class BoneEditorPanel
                 _configuration.EditorConfiguration.PreviewOnCurrentCharacter = previewOnCurrent;
                 _configuration.Save();
             }
+            CtrlHelper.AddHoverText("On: editing always starts on the character you are playing.\nOff: it starts on the character you picked here last time.\nLeave this on if unsure.");
 
             var width = new Vector2(Im.ContentRegion.Available.X - Im.Font.CalculateSize("Limit to my creatures"u8).X - 68, 0);
 
@@ -53,21 +54,21 @@ public partial class BoneEditorPanel
 
                     var buttonWidth = new Vector2(165 * ImGuiHelpers.GlobalScale - Im.Style.ItemSpacing.X / 2, 0);
 
-                    if (UiHelpers.DrawDisabledButton("Apply to player character", buttonWidth, string.Empty, !_actorAssignmentUi.CanSetPlayer))
+                    if (UiHelpers.DrawDisabledButton("Apply to player character", buttonWidth, "Shows your edits on the player you entered above.\nThis is only to look at while editing.", !_actorAssignmentUi.CanSetPlayer))
                         _editorManager.ChangeEditorCharacter(_actorAssignmentUi.PlayerIdentifier);
 
                     Im.Line.Same();
 
-                    if (UiHelpers.DrawDisabledButton("Apply to retainer", buttonWidth, string.Empty, !_actorAssignmentUi.CanSetRetainer))
+                    if (UiHelpers.DrawDisabledButton("Apply to retainer", buttonWidth, "Shows your edits on the retainer whose name you entered above.\nThis is only to look at while editing.", !_actorAssignmentUi.CanSetRetainer))
                         _editorManager.ChangeEditorCharacter(_actorAssignmentUi.RetainerIdentifier);
 
                     Im.Line.Same();
 
-                    if (UiHelpers.DrawDisabledButton("Apply to mannequin", buttonWidth, string.Empty, !_actorAssignmentUi.CanSetMannequin))
+                    if (UiHelpers.DrawDisabledButton("Apply to mannequin", buttonWidth, "Shows your edits on the mannequin whose name you entered above.\nThis is only to look at while editing.", !_actorAssignmentUi.CanSetMannequin))
                         _editorManager.ChangeEditorCharacter(_actorAssignmentUi.MannequinIdentifier);
 
                     var currentPlayer = _gameObjectService.GetCurrentPlayerActorIdentifier().CreatePermanent();
-                    if (UiHelpers.DrawDisabledButton("Apply to current character", buttonWidth, string.Empty, !currentPlayer.IsValid))
+                    if (UiHelpers.DrawDisabledButton("Apply to current character", buttonWidth, "Shows your edits on the character you are playing now.\nPress this to get back to yourself.", !currentPlayer.IsValid))
                         _editorManager.ChangeEditorCharacter(currentPlayer);
 
                     Im.Separator();
@@ -76,7 +77,7 @@ public partial class BoneEditorPanel
                     Im.Line.Same();
                     _actorAssignmentUi.DrawNpcInput(width.X / 2);
 
-                    if (UiHelpers.DrawDisabledButton("Apply to selected NPC", buttonWidth, string.Empty, !_actorAssignmentUi.CanSetNpc))
+                    if (UiHelpers.DrawDisabledButton("Apply to selected NPC", buttonWidth, "Shows your edits on the NPC you picked above. NPCs are characters that no player controls, like pets and mounts.\nThis is only to look at while editing.", !_actorAssignmentUi.CanSetNpc))
                         _editorManager.ChangeEditorCharacter(_actorAssignmentUi.NpcIdentifier);
                 }
                 else
@@ -103,7 +104,7 @@ public partial class BoneEditorPanel
                 _editingAttribute = BoneAttribute.Position;
                 modeChanged = true;
             }
-            CtrlHelper.AddHoverText($"May have unintended effects. Edit at your own risk!");
+            CtrlHelper.AddHoverText("Moves a bone to another place. 0 is the normal place.\nUse small steps, as too much can make the body look broken.\nIf you only want something bigger or smaller, use Scale.");
 
             Im.Line.Same();
             if (Im.RadioButton("Rotation"u8, _editingAttribute == BoneAttribute.Rotation))
@@ -111,7 +112,7 @@ public partial class BoneEditorPanel
                 _editingAttribute = BoneAttribute.Rotation;
                 modeChanged = true;
             }
-            CtrlHelper.AddHoverText($"May have unintended effects. Edit at your own risk!");
+            CtrlHelper.AddHoverText("Turns a bone. 0 is the normal direction.\nThis is added on top of every animation, so a big turn can look odd when your character moves.");
 
             Im.Line.Same();
             if (Im.RadioButton("Scale"u8, _editingAttribute == BoneAttribute.Scale))
@@ -119,6 +120,7 @@ public partial class BoneEditorPanel
                 _editingAttribute = BoneAttribute.Scale;
                 modeChanged = true;
             }
+            CtrlHelper.AddHoverText("Makes a bone bigger or smaller. 1 is the normal size.\nThe best one to start with if you want to change body shape.");
 
             // The creator has no list to search in.
             if (!_creatorView)
@@ -126,6 +128,7 @@ public partial class BoneEditorPanel
                 Im.Line.Same();
                 Im.Item.SetNextWidth(200 * ImGuiHelpers.GlobalScale);
                 Im.Input.Text("##BoneSearch"u8, ref _boneSearch, "Search bones..."u8, maxLength: 64);
+                CtrlHelper.AddHoverText("Type a part of a name, like arm, to see only the bones with that in their name.\nEmpty the box to see all of them again.");
             }
 
             if (modeChanged)
@@ -142,7 +145,7 @@ public partial class BoneEditorPanel
                     _configuration.EditorConfiguration.ShowLiveBones = _isShowLiveBones;
                     _configuration.Save();
                 }
-                CtrlHelper.AddHoverText($"If selected, present for editing all bones found in the game data,\nelse show only bones for which the profile already contains edits.");
+                CtrlHelper.AddHoverText("For the Classic Table.\nOn: lists every bone your character has.\nOff: lists only the bones you already changed.\nLeave this on if you want to change something new.");
 
                 Im.Line.Same();
                 using (var disabledMirrorMode = Im.Disabled(!_isShowLiveBones))
@@ -152,7 +155,7 @@ public partial class BoneEditorPanel
                         _configuration.EditorConfiguration.BoneMirroringEnabled = _isMirrorModeEnabled;
                         _configuration.Save();
                     }
-                    CtrlHelper.AddHoverText($"Bone changes will be reflected from left to right and vice versa");
+                    CtrlHelper.AddHoverText("The same as Mirror at the top: what you change on one side also happens on the other side.\nTurn this off to change only one arm, leg or eye.");
                 }
             }
 
@@ -163,7 +166,7 @@ public partial class BoneEditorPanel
                 _configuration.EditorConfiguration.EditorValuesPrecision = _precision;
                 _configuration.Save();
             }
-            CtrlHelper.AddHoverText("Level of precision to display while editing values");
+            CtrlHelper.AddHoverText("How many digits you see after the dot in the numbers, for example 1.250 with 3.\nLeave it at 3 if unsure.");
         }
 
         return true;

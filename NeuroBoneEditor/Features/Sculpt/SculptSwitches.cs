@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using NeuroBoneEditor.Features.Sculpt;
 using Penumbra.GameData.Files;
@@ -30,7 +32,7 @@ public static partial class ModelMeshLoader
         if (!mdl.Valid || ModModels.TargetOf(key) == null)
             return (original, []);
 
-        // In the order of their names, so a part has the same number in every size of the mod.
+        // By their names, so a part has the same toggle in every size of the mod.
         // The same part is in every level of detail, as the same mesh with the same attributes.
         var found = new List<(string Name, int Mesh, uint Mask, long Size)>();
         for (var lod = 0; lod < Math.Min((int)mdl.LodCount, mdl.Lods.Length); lod++)
@@ -62,7 +64,7 @@ public static partial class ModelMeshLoader
         {
             var ids = these.Select(t => PartId(t.Mesh, t.Mask)).Distinct().ToArray();
             var bit = 1u << names.Count;
-            names.Add($"atrx_neuro_{key}_{code}");
+            names.Add(SwitchAttribute(key, code));
             switches.Add(new PartSwitch(name, names[^1], key, ids));
             foreach (var (_, mesh, mask, _) in these.DistinctBy(t => (t.Mesh, t.Mask)))
                 bits[(mesh, mask)] = bits.GetValueOrDefault((mesh, mask)) | bit;
@@ -71,7 +73,7 @@ public static partial class ModelMeshLoader
         Add($"Hide {slot}", "all", found);
         var number = 0;
         foreach (var part in parts.Count > 1 ? parts.Take(room - 1) : [])
-            Add($"Hide {slot}: {ClearName(part.Key, ++number)}", $"{number}", part);
+            Add($"Hide {slot}: {ClearName(part.Key, ++number)}", CodeOf(part.Key), part);
 
         for (var lod = 0; lod < Math.Min((int)mdl.LodCount, mdl.Lods.Length); lod++)
         {
@@ -90,6 +92,14 @@ public static partial class ModelMeshLoader
         mdl.Attributes = names.ToArray();
         return (mdl.Write(), switches);
     }
+
+    /// <summary>The name in a model that a toggle listens to. Penumbra allows 30 characters.</summary>
+    public static string SwitchAttribute(string key, string code)
+        => $"atrx_neuro_{key}_{code}";
+
+    /// <summary>Short, and always the same for a part with this name. Starts with a letter, so it is never one of the old numbers.</summary>
+    private static string CodeOf(string name)
+        => "p" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(name)))[..6].ToLowerInvariant();
 
     /// <summary>Names of materials start with the number of the item, which says nothing.</summary>
     private static string ClearName(string name, int number)

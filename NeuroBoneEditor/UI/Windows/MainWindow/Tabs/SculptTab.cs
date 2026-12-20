@@ -976,7 +976,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             * Matrix4x4.CreateTranslation(size.X * 0.5f + _pan.X, size.Y * 0.5f + _pan.Y, 0f);
 
         var count = mesh.Base.Length;
-        var total = count + _pieces.Sum(p => p.Places.Length) + _pieces.Where(ReplacesFeet).Sum(p => p.Shape.Base.Length);
+        var total = count + _pieces.Sum(p => p.Places.Length) + _pieces.Where(ReplacesSkin).Sum(p => p.Shape.Base.Length);
         if (_corners.Length != total)
             (_corners, _colors) = (new Vector3[total], new Vector3[total]);
         if (_glow.Length != target.Base.Length)
@@ -1014,11 +1014,11 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         });
 
         _drawn.Clear();
-        var shoes = _pieces.Any(ReplacesFeet);
+        var replaced = _pieces.Where(ReplacesSkin).Select(p => SculptCheck.Replaces(p.Key)).ToHashSet();
         for (var i = 0; i < mesh.Parts.Count; i++)
         {
             var (group, indices) = mesh.Parts[i];
-            if (shoes && group == SculptGroup.Body && mesh.Models[i].Slot == "sho")
+            if (group == SculptGroup.Body && replaced.Contains(mesh.Models[i].Slot))
                 continue;
 
             if ((group & _shown) != 0 && (group == SculptGroup.Body || _hiddenBits.Count == 0))

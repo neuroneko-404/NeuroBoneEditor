@@ -31,9 +31,13 @@ public sealed record SculptCheck(float Skin, float? MadeSkin, float Stretch)
     public float Score
         => Math.Clamp(100f - ExtraSkin - MathF.Max(0f, Stretch - FreeStretch) * 0.5f, 0f, 100f);
 
-    /// <summary>The skin that is below a piece in the game. Shoes take the place of the bare feet.</summary>
+    /// <summary>The part of the bare body the game takes away for a piece, as that brings its own: feet or hands.</summary>
+    public static string? Replaces(string key)
+        => key.EndsWith("_sho", StringComparison.Ordinal) ? "sho" : key.EndsWith("_glv", StringComparison.Ordinal) ? "glv" : null;
+
+    /// <summary>The skin that is below a piece in the game. Shoes take the place of the bare feet, and gloves that of the bare hands.</summary>
     public static List<int[]> Below(SculptPiece piece, SculptMesh body)
-        => SculptRing.IsRing(piece) && !SculptFit.LiesOnBody(piece.Shape) ? SculptRing.Below(piece, body) : body.Parts.Where((p, i) => p.Group == SculptGroup.Body && !(piece.Key.EndsWith("_sho", StringComparison.Ordinal) && body.Models[i].Slot == "sho")).Select(p => p.Indices).ToList();
+        => SculptRing.IsRing(piece) && !SculptFit.LiesOnBody(piece.Shape) ? SculptRing.Below(piece, body) : body.Parts.Where((p, i) => p.Group == SculptGroup.Body && !(Replaces(piece.Key) is { } slot && body.Models[i].Slot == slot)).Select(p => p.Indices).ToList();
 
     /// <param name="places">Where the points of <see cref="SculptPiece.Part"/> are now.</param>
     /// <param name="body">The body it is worn on.</param>

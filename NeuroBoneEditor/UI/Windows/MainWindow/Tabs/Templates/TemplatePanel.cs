@@ -1,3 +1,4 @@
+using NeuroBoneEditor.UI.Windows.Controls;
 using NeuroBoneEditor.Configuration.Data;
 using NeuroBoneEditor.Templates;
 using NeuroBoneEditor.Templates.Data;
@@ -136,8 +137,19 @@ public class TemplatePanel : IPanel, IDisposable
     {
         (bool isEditorAllowed, bool isEditorActive) = CanToggleEditor();
 
-        if (UiHelpers.DrawDisabledButton($"{(_boneEditor.IsEditorActive ? "Finish" : "Start")} bone editing", new Vector2(EditorButtonWidth, 0),
-            "Toggle the bone editor for this template", !isEditorAllowed))
+        bool clicked;
+        using (Im.Disabled(!isEditorAllowed))
+        {
+            // Pink while editing, so it is clear that it is on.
+            var size = new Vector2(EditorButtonWidth, 0);
+            clicked = _boneEditor.IsEditorActive
+                ? NeuroStyle.Button("Finish bone editing", "editortoggle", NeuroStyle.Selected, size)
+                : Im.Button("Start bone editing###editortoggle"u8, size);
+        }
+
+        Im.Tooltip.OnHover(_boneEditor.IsEditorActive ? "Stops editing and shows your character as normal again."
+            : "Click this first to change the body in this template.\nYou see the changes on your character right away.", HoveredFlags.AllowWhenDisabled);
+        if (clicked)
         {
             if (!isEditorActive)
                 _boneEditor.EnableEditor(Selection);

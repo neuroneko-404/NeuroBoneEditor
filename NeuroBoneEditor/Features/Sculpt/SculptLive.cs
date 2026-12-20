@@ -197,11 +197,36 @@ public sealed class SculptLive : IDisposable
     {
         var (item, option) = (clothes.Item, OptionName(clothes));
         ModOptionWriter.Add(Path.Combine(sources.ModFolder, item.Mod), option, models, Backups);
+        var ticked = TickedSwitches(sources, item);
         ModOptionWriter.AddSwitches(Path.Combine(sources.ModFolder, item.Mod), switches, dropped, Backups);
         var answer = Reload(item);
+        if (answer == PenumbraApiEc.Success)
+            TickSwitches(sources, item, ticked);
         return answer == PenumbraApiEc.Success
             ? $"Saved in the mod. {TurnOn(sources, item, option)}"
             : $"It is saved in the mod, but Penumbra could not reload it ({answer}). Press Reload Mod there.";
+    }
+
+    /// <summary>What is hidden with the ticks now. Penumbra remembers them by their place, which shifts when one before it goes away.</summary>
+    private HashSet<string> TickedSwitches(Sources sources, SculptItem item)
+    {
+        var names = ModOptionWriter.SwitchNames(Path.Combine(sources.ModFolder, item.Mod));
+        if (names.Count == 0 || ChosenOptions(Collection(sources), item.Mod, item.Name)?.GetValueOrDefault(ModOptionWriter.SwitchGroup) is not { } on)
+            return [];
+
+        return names.Where(n => on.Contains(n.Value)).Select(n => n.Key).ToHashSet();
+    }
+
+    private void TickSwitches(Sources sources, SculptItem item, HashSet<string> ticked)
+    {
+        var names = ModOptionWriter.SwitchNames(Path.Combine(sources.ModFolder, item.Mod));
+        if (ticked.Count == 0 || names.Count == 0)
+            return;
+
+        var on = names.Where(n => ticked.Contains(n.Key)).Select(n => n.Value).ToList();
+        var answer = new TrySetModSettings(_pi).Invoke(Collection(sources), item.Mod, ModOptionWriter.SwitchGroup, on, item.Name);
+        if (answer is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged))
+            _logger.Warning($"Penumbra did not put the ticks of {item.Mod} back: {answer}");
     }
 
     /// <summary>Lets Penumbra read a mod again. It can stumble over one of its collections after it already did so, which is no reason to stop halfway.</summary>
@@ -250,12 +275,16 @@ public sealed class SculptLive : IDisposable
 
     /// <summary>Takes the ticks that hide parts out of a mod.</summary>
     /// <returns>What to tell the user.</returns>
-    public string RemoveSwitches(Sources sources, SculptItem item)
+    /// <param name="keep">The ones another save of the mod still uses.</param>
+    public string RemoveSwitches(Sources sources, SculptItem item, IReadOnlySet<string> keep)
     {
-        if (!ModOptionWriter.RemoveSwitches(Path.Combine(sources.ModFolder, item.Mod), Backups))
+        var ticked = TickedSwitches(sources, item);
+        if (!ModOptionWriter.RemoveSwitches(Path.Combine(sources.ModFolder, item.Mod), Backups, keep))
             return "There were no show and hide ticks in this mod.";
 
         var answer = Reload(item);
+        if (answer == PenumbraApiEc.Success)
+            TickSwitches(sources, item, ticked);
         Redraw();
         return answer == PenumbraApiEc.Success ? "The show and hide ticks are gone from the mod." : $"They are gone, but Penumbra could not reload the mod ({answer}). Press Reload Mod there.";
     }
