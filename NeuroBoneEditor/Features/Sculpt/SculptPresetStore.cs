@@ -36,6 +36,9 @@ public sealed class SculptSettings
     /// <summary>The saved clothes that are on the character. The first one wins if two change the same thing.</summary>
     public List<Guid> ShownClothes { get; set; } = new();
 
+    /// <summary>The box around the character in the view: 0 the plugin's dark, 1 black, 2 white.</summary>
+    public int Studio { get; set; }
+
     /// <summary>How far above the skin fitted clothes lie, in mm.</summary>
     public float FitGap { get; set; } = 2f;
 

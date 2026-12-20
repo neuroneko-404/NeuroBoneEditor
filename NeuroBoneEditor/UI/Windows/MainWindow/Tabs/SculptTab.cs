@@ -760,6 +760,14 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         if (NeuroStyle.Button("Re-center view", "center", NeuroStyle.View, Vector2.Zero))
             _frame = true;
         CtrlHelper.AddHoverText("Lost your character? This puts it back in the middle of the view.");
+        Im.Line.Same();
+        if (NeuroStyle.Button(StudioNames[Settings.Studio % 3], "studio", NeuroStyle.View, Vector2.Zero))
+        {
+                Settings.Studio = (Settings.Studio + 1) % 3;
+            _store.SaveSettings();
+        }
+
+        CtrlHelper.AddHoverText("The studio box around your character. Click for dark, black or white.\nWhite shows dark clothes best, black shows light clothes best.");
         DrawPartsMenu();
 
         var available = Im.ContentRegion.Available;
@@ -777,7 +785,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         var dl = Im.Window.DrawList;
         using (dl.PushClipRect(new global::ImSharp.Rectangle(min, max), true))
         {
-            dl.Shape.RectangleFilled(min, max, new Rgba32(22, 18, 28, 255), 4f * scale);
+            dl.Shape.RectangleFilled(min, max, (Settings.Studio % 3) switch { 1 => new Rgba32(0, 0, 0, 255), 2 => new Rgba32(245, 245, 245, 255), _ => new Rgba32(22, 18, 28, 255) }, 4f * scale);
             if (_mesh != null && !_drawFailed)
             {
                 try
@@ -992,6 +1000,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             (move, turn) = (_piece.Place.Back(move), Vector3.Transform(turn, Quaternion.Conjugate(_piece.Place.Turn)));
         mesh.Transform(move, turn, _grown, Settings.Limit * 0.001f);
     }
+
+    private static readonly string[] StudioNames = ["Studio: dark", "Studio: black", "Studio: white"];
 
     private (SculptMesh Body, int Version, PointTree Tree, Vector3[] Places, Vector3[] Normals)? _wrapBody;
 
