@@ -31,10 +31,10 @@ public static partial class SculptBodies
     private static partial Regex LegsRegex();
 
     // Only the well-known bodies, not character copies or other mods that also change the body.
-    [GeneratedRegex(@"^\s*(bibo\+|eve\+|lavabod\+|neolithe\+?( yas.*)?|rue\+|ruexb\+|uranus rs\+?)\s*(v?[\d.]+)?\s*$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*(bibo\+|eve\+|lavabod\+|neolithe\+?|rue\+|ruexb\+|uranus rs\+?|yab\+?|yet another body\+?)\s*(v?[\d.]+)?\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex KnownBodyRegex();
 
-    /// <summary>Whether this is one of the bodies offered: Bibo+, Eve+, LavaBod+, Neolithe+, Rue+, RUEXB+ and Uranus RS+.</summary>
+    /// <summary>Whether this is one of the bodies offered: the public bodies people download: Bibo+, Eve+, LavaBod+, Neolithe+, Rue+, RUEXB+, Uranus RS+ and YAB+. Test builds are left out.</summary>
     public static bool IsKnownBody(string name)
         => KnownBodyRegex().IsMatch(name);
 
@@ -78,10 +78,13 @@ public static partial class SculptBodies
     private static bool IsBody(string gamePath)
         => gamePath.Contains("e0000_", StringComparison.OrdinalIgnoreCase) && gamePath.StartsWith("chara/equipment/e0000/", StringComparison.OrdinalIgnoreCase);
 
-    private static string Files(ModModels mod, Dictionary<string, List<string>> options)
-        => string.Join("|", mod.Find(options).Where(m => IsBody(m.GamePath)).Select(m => $"{m.GamePath}>{m.File}").Order(StringComparer.OrdinalIgnoreCase));
+    private static bool IsChestOrLegs(string gamePath)
+        => IsBody(gamePath) && (gamePath.EndsWith("_top.mdl", StringComparison.OrdinalIgnoreCase) || gamePath.EndsWith("_dwn.mdl", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The option groups that change the shape of the body, such as chest and legs sizes.</summary>
+    private static string Files(ModModels mod, Dictionary<string, List<string>> options)
+        => string.Join("|", mod.Find(options).Where(m => IsChestOrLegs(m.GamePath)).Select(m => $"{m.GamePath}>{m.File}").Order(StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>The option groups that change the size of the chest or the legs. Nails, hands and feet are not sizes.</summary>
     public static List<ModOptionGroup> SizeGroups(ModModels mod)
     {
         var groups = new List<ModOptionGroup>();
