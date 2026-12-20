@@ -19,6 +19,7 @@ public partial class BoneEditorPanel
     private volatile List<ViewerModelPart> _modelParts = new();
     private readonly MeshRasterizer _meshRasterizer = new();
     private readonly List<(Vector3[] Corners, int[] Indices)> _meshDrawn = new();
+    private readonly List<Vector2[]?> _meshEyes = new();
     private IDalamudTextureWrap? _meshImage;
     private bool _meshImageFailed;
     private readonly Dictionary<string, Matrix4x4> _meshBones = new();
@@ -277,6 +278,7 @@ public partial class BoneEditorPanel
         }
 
         _meshDrawn.Clear();
+        _meshEyes.Clear();
         foreach (var part in parts)
         {
             if (!MeshShown(part, parts))
@@ -302,9 +304,10 @@ public partial class BoneEditorPanel
                     part.Screen[v] = part.Skin(v, palette, available, fallback);
             });
             _meshDrawn.Add((part.Screen, part.Indices));
+            _meshEyes.Add(part.Eyes);
         }
 
-        _meshRasterizer.Render(width, height, _meshDrawn);
+        _meshRasterizer.Render(width, height, _meshDrawn, null, _meshEyes);
 
         var textures = (ITextureProvider?)((IServiceProvider?)_modelPi)?.GetService(typeof(ITextureProvider))
             ?? throw new InvalidOperationException("no texture service");

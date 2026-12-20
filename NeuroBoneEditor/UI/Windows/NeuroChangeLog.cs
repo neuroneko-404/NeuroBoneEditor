@@ -21,7 +21,8 @@ public class NeuroChangeLog
         Add0_1_1_9,
         Add0_1_2_0,
         Add0_1_2_1,
-        Add0_1_2_2
+        Add0_1_2_2,
+        Add0_1_2_3
     };
 
     private readonly PluginConfiguration _configuration;
@@ -229,4 +230,12 @@ public class NeuroChangeLog
             .RegisterEntry("Two fits with the same name could overwrite each other in the mod."u8, 1)
             .RegisterHighlight("Known problems"u8)
             .RegisterEntry("Skin can still poke through some clothes. Raise Gap under Fit settings (turn on Advanced) and fit again."u8, 1);
+
+    private static void Add0_1_2_3(Changelog log)
+        => log.NextVersion("Version 0.1.2.3 - Eyes and better fits"u8)
+            .RegisterImportant("Open the plugin with /neuro now. /nbe is gone."u8)
+            .RegisterEntry("The 3D view shows the iris and pupil, with the iris dot right on it."u8)
+            .RegisterEntry("Face dots sit in better places, the same left and right."u8)
+            .RegisterEntry("Less skin pokes through fitted clothes."u8)
+            .RegisterEntry("Ears and horns are at the top of Show / hide in the Sculpt tab."u8);
 }

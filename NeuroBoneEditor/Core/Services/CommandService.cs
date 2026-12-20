@@ -24,7 +24,7 @@ public class CommandService : IDisposable
     private readonly MessageService _messageService;
     private readonly PluginConfiguration _pluginConfiguration;
 
-    private static readonly string[] Commands = new[] { "/neurobone", "/nbe" };
+    private static readonly string[] Commands = new[] { "/neuro", "/neurobone" };
 
     public CommandService(
         ProfileManager profileManager,
@@ -49,7 +49,7 @@ public class CommandService : IDisposable
 
         foreach (var command in Commands)
         {
-            _commandManager.AddHandler(command, new CommandInfo(OnMainCommand) { HelpMessage = "Opens or closes Neuro Bone Editor. Use \"/neurobone help\" for list of available commands." });
+            _commandManager.AddHandler(command, new CommandInfo(OnMainCommand) { HelpMessage = "Opens or closes Neuro Bone Editor. Use \"/neuro help\" for list of available commands." });
         }
     }
 
@@ -95,7 +95,7 @@ public class CommandService : IDisposable
             _chatService.PrintInChat(new SeStringBuilder().AddText("The given argument ").AddRed(argument, true)
                 .AddText(" is not valid. Valid arguments are:").BuiltString);
         else
-            _chatService.PrintInChat(new SeStringBuilder().AddText("Valid arguments for /neurobone are:").BuiltString);
+            _chatService.PrintInChat(new SeStringBuilder().AddText("Valid arguments for /neuro are:").BuiltString);
 
         _chatService.PrintInChat(new SeStringBuilder().AddCommand("profile", "Change the state of profiles. Use without arguments for help.")
             .BuiltString);
@@ -114,7 +114,7 @@ public class CommandService : IDisposable
 
         if (argumentList.Length != 2 || subArgumentList == null || (subArgumentList.Length != 2 && !isTurningOffAllProfiles))
         {
-            _chatService.PrintInChat(new SeStringBuilder().AddText($"Usage: /neurobone profile ")
+            _chatService.PrintInChat(new SeStringBuilder().AddText($"Usage: /neuro profile ")
                 .AddBlue("enable, disable or toggle", true)
                 .AddText(" ")
                 .AddRed("Character Name", true)

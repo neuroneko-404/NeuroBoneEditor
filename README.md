@@ -5,7 +5,7 @@ A Dalamud plugin for shaping your Final Fantasy XIV character in a 3D view, in t
 
 Made by OnlyCats. Parts of this plugin were written with the help of AI.
 
-Open it in the game with `/neurobone` or `/nbe`.
+Open it in the game with `/neuro`.
 
 ## Install
 1. In the game, type `/xlsettings` and open the **Experimental** tab.
@@ -14,6 +14,20 @@ Open it in the game with `/neurobone` or `/nbe`.
 3. Type `/xlplugins`, search for **Neuro Bone Editor** and install it.
 
 Questions are answered in the [FAQ](docs/FAQ.md).
+
+## What it can do
+- 3D Bone Editor: click a dot on your character and move, rotate or scale it
+- Sculpt: shape your body, face, ears and tail with brushes
+- NeuroFit: fits clothing mods to your own body
+- Save fitted clothes as a new option in the mod
+- Make your own Hide toggles for parts of a mod
+- Pose Editor: grab, edit and save poses and expressions
+- NeuroLink: one preset for your whole look
+- Pick a NeuroLink preset per character for when you log in
+- Copies your Customize+ profiles and Dynamic Bridge presets
+- Copy and paste edits per body part
+
+Sculpting and clothes fitting are experimental, so back up your mods first.
 
 ## Based on Customize+
 Neuro Bone Editor is a modified version (fork) of [Customize+](https://github.com/Aether-Tools/CustomizePlus) 2.2.1.3 by [Risa](https://github.com/RisaDev/) and contributors. It is not made or supported by the Customize+ team, so please do not ask them for help with it.

@@ -202,9 +202,9 @@ public partial class BoneEditorPanel
         {
             var center = _viewScreen[selectedIndex];
 
-            // A ring marks the point the bone really turns around, if the dot is somewhere else.
+            // A ring marks the point the bone really turns around, if the dot is somewhere else. It says nothing while moving a bone.
             var pivot = ViewProject(_viewNodes[selectedIndex].Position, origin);
-            if (Vector2.Distance(pivot, center) > 6f * scale)
+            if (_editingAttribute != BoneAttribute.Position && Vector2.Distance(pivot, center) > 6f * scale)
             {
                 dl.Shape.Line(center, pivot, new Rgba32(255, 140, 200, 120), 1.5f * scale);
                 dl.Shape.Circle(pivot, 5f * scale, new Rgba32(255, 140, 200, 200), 1.5f * scale);
@@ -309,7 +309,7 @@ public partial class BoneEditorPanel
 
     // Face and chest dots sit on the skin their bone moves. Skin is pulled by several bones at once, so the dot follows that same mix. Everything else is shown at the bone itself.
     private Vector3 DotPosition(in BoneNode node)
-        => _skinDots.TryGetValue(node.Name, out var dot) ? dot.Part.Skin(dot.Vertex, _viewBones) ?? node.Position : node.Position;
+        => _skinDots.TryGetValue(node.Name, out var dot) ? dot.At(_viewBones) ?? node.Position : node.Position;
 
     private Vector2 ViewProject(Vector3 point, Vector2 origin)
     {

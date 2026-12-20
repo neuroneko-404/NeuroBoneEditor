@@ -778,6 +778,7 @@ public sealed class SculptFit
             if (Above(places[v], touch.Mix(_ways), clothes.Limbs[v]) is > 0f and var above)
                 rise[v] = MathF.Max(rise[v], above + gap * 0.25f);
         });
+        Cover(clothes, skin, places, made, gap * 0.25f, rise, Keep);
         for (var soft = 0; soft < 5 + (int)(12f * original); soft++)
         {
             var last = rise;
@@ -1150,6 +1151,32 @@ public sealed class SculptFit
 
         for (var v = 0; v < count; v++)
             places[v] = clothes.Base[v] + moved[v];
+    }
+
+    /// <summary>Finds skin that sticks out through the fabric between its spots, and how far the fabric has to rise there.</summary>
+    private void Cover(SculptMesh clothes, bool[] skin, Vector3[] places, float[] made, float gap, float[] rise, Func<int, float> keep)
+    {
+        var fabric = clothes.Parts.SelectMany(p => p.Indices.Chunk(3)).Where(t => !t.Any(v => skin[v] || keep(v) < 0.99f || made[v] < -0.001f)).SelectMany(t => t).ToArray();
+        if (fabric.Length == 0)
+            return;
+
+        var surface = new Surface(fabric, places);
+        var found = new (int Triangle, float Need)[_places.Length];
+        Parallel.For(0, found.Length, i =>
+        {
+            found[i] = (-1, 0f);
+            if (_rim[i] || _ways[i] == Vector3.Zero || !surface.Closest(_places[i], 0.012f, out var there, out var t) || !clothes.Limbs[fabric[t]].Matches(_limbs[i]))
+                return;
+
+            var height = Vector3.Dot(_places[i] - there, _ways[i]);
+            if (height > -gap && (_places[i] - there - _ways[i] * height).Length() < 0.0005f + MathF.Abs(height) * 0.5f)
+                found[i] = (t, height + gap);
+        });
+        foreach (var (t, need) in found.Where(f => f.Triangle >= 0))
+        {
+            for (var corner = 0; corner < 3; corner++)
+                rise[fabric[t + corner]] = MathF.Max(rise[fabric[t + corner]], need);
+        }
     }
 
     /// <summary>Evens out spots that moved very differently from those around them, or the fabric would get jagged there.</summary>

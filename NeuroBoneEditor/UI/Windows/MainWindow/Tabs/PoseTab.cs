@@ -80,6 +80,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
     private float _moved;
     private readonly List<(string Name, Vector2 Screen)> _dots = new();
     private readonly List<(Vector3[], int[])> _drawn = new();
+    private readonly List<Vector2[]?> _eyes = new();
     private IDalamudTextureWrap? _image;
     private int _imageKey;
     private bool _drawFailed;
@@ -725,7 +726,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
 
         foreach (var (name, dot) in _shown.Dots)
         {
-            if (_places.ContainsKey(name) && dot.Part.Skin(dot.Vertex, _skins) is { } onSkin)
+            if (_places.ContainsKey(name) && dot.At(_skins) is { } onSkin)
                 _places[name] = onSkin;
         }
     }
@@ -784,6 +785,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
         if (_image == null || key != _imageKey)
         {
             _drawn.Clear();
+            _eyes.Clear();
             foreach (var part in _shown.Parts)
             {
                 if (part.Group == "Hair" && !_showHair)
@@ -806,9 +808,10 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
                         part.Screen[v] = part.Skin(v, palette, available, fallback);
                 });
                 _drawn.Add((part.Screen, part.Indices));
+                _eyes.Add(part.Eyes);
             }
 
-            _rasterizer.Render(width, height, _drawn);
+            _rasterizer.Render(width, height, _drawn, null, _eyes);
             var image = _textures.CreateFromRaw(RawImageSpecification.Rgba32(width, height), _rasterizer.Pixels, "PoseViewer");
             _image?.Dispose();
             (_image, _imageKey) = (image, key);

@@ -477,7 +477,7 @@ public sealed partial class SculptTab
         using var combo = Im.Combo.Begin("##partsMenu"u8, off == 0 ? "Show / hide" : $"Show / hide ({off} off)", ComboFlags.HeightLargest);
         if (!combo)
         {
-            CtrlHelper.AddHoverText("Take clothes, horns or ears off here in the view.\nPoint at a name and that part lights up pink.");
+            CtrlHelper.AddHoverText("Hide ears, horns, clothes and more, here in the view.\nPoint at a name and that part lights up pink.");
             return;
         }
 
@@ -492,6 +492,13 @@ public sealed partial class SculptTab
                     HideAllClothes();
                 CtrlHelper.AddHoverText("Takes all clothes off, only here in the view.\nYour character in the game keeps them on.");
             }
+        }
+
+        NeuroStyle.Note("You: body, face, ears and horns");
+        for (var i = 0; i < PartNames.Length; i++)
+        {
+            DrawBodyToggle(i);
+            DrawBits(PartNames[i].Group);
         }
 
         if (_pieces.Count > 0)
@@ -526,12 +533,6 @@ public sealed partial class SculptTab
             }
         }
 
-        NeuroStyle.Note("You");
-        for (var i = 0; i < PartNames.Length; i++)
-        {
-            DrawBodyToggle(i);
-            DrawBits(PartNames[i].Group);
-        }
     }
 
     private void HideAllClothes()

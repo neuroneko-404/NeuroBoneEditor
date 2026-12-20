@@ -6,6 +6,7 @@ using System.Numerics;
 using System.Text.RegularExpressions;
 using Penumbra.GameData.Data;
 using Penumbra.GameData.Enums;
+using NeuroBoneEditor.Features.Sculpt;
 using Penumbra.GameData.Files;
 
 namespace NeuroBoneEditor.Features;
@@ -35,6 +36,12 @@ public sealed class ViewerModelPart
 
     /// <summary>Where each vertex is on the texture.</summary>
     public Vector2[] Texture = Array.Empty<Vector2>();
+
+    private Vector2[]? _eyes;
+
+    /// <summary>Where the iris is painted, for models with eyes. See <see cref="ModelMeshLoader.EyeTexture"/>.</summary>
+    public Vector2[]? Eyes
+        => Group != "Face" ? null : _eyes ??= ModelMeshLoader.EyeTexture(this);
 
     /// <summary>Which vertices have a skin texture, and not one of clothes.</summary>
     public bool[] IsSkin = Array.Empty<bool>();
@@ -98,8 +105,20 @@ public sealed class ViewerModelPart
     }
 }
 
-/// <summary>The point on a model where a bone's dot is shown.</summary>
-public readonly record struct SkinPoint(ViewerModelPart Part, int Vertex);
+/// <summary>The point on a model where a bone's dot is shown: a vertex, or a place between three of them.</summary>
+public readonly record struct SkinPoint(ViewerModelPart Part, int Vertex, int Second = -1, int Third = -1, float SecondShare = 0f, float ThirdShare = 0f)
+{
+    /// <summary>Where it is now. Null if the character has none of the bones.</summary>
+    public Vector3? At(IReadOnlyDictionary<string, Matrix4x4> bones)
+    {
+        if (Part.Skin(Vertex, bones) is not { } first || Second < 0)
+            return Part.Skin(Vertex, bones);
+
+        return Part.Skin(Second, bones) is { } second && Part.Skin(Third, bones) is { } third
+            ? first + (second - first) * SecondShare + (third - first) * ThirdShare
+            : first;
+    }
+}
 
 public static partial class ModelMeshLoader
 {
@@ -200,6 +219,8 @@ public static partial class ModelMeshLoader
                     }
                 }
 
+                if (part.Group == "Face")
+                    HideEyeShadow(part);
                 parts.Add(part);
             }
             catch (Exception ex)
@@ -227,7 +248,10 @@ public static partial class ModelMeshLoader
         var moved = new Dictionary<string, List<(SkinPoint Point, Vector3 Position, float Weight)>>();
         foreach (var part in parts.Where(p => p.Group == "Face"))
         {
-            for (var v = 0; v < part.Positions.Length; v++)
+            // Only what is drawn, or a dot could end up on something hidden.
+            var drawn = Enumerable.Range(0, part.Indices.Length / 3).Where(t => part.Indices[t * 3] != part.Indices[t * 3 + 1])
+                .SelectMany(t => new[] { part.Indices[t * 3], part.Indices[t * 3 + 1], part.Indices[t * 3 + 2] }).Distinct();
+            foreach (var v in drawn)
             {
                 for (var i = part.InfluenceStart[v]; i < part.InfluenceStart[v + 1]; i++)
                 {
@@ -242,8 +266,17 @@ public static partial class ModelMeshLoader
             }
         }
 
+        // The skin of the face is by far the largest piece. Lashes, teeth and piercings move with the same bones, but are not where one looks for them.
+        var faceSkin = new Dictionary<ViewerModelPart, (int[] Triangles, HashSet<int> Spots)>();
+        foreach (var part in moved.Values.SelectMany(m => m).Select(m => m.Point.Part).Distinct())
+        {
+            var largest = Pieces(part, _ => true).MaxBy(p => p.Sum(t => Vector3.Cross(part.Positions[part.Indices[t * 3 + 1]] - part.Positions[part.Indices[t * 3]],
+                part.Positions[part.Indices[t * 3 + 2]] - part.Positions[part.Indices[t * 3]]).Length()))!.ToArray();
+            faceSkin[part] = (largest, largest.SelectMany(t => new[] { part.Indices[t * 3], part.Indices[t * 3 + 1], part.Indices[t * 3 + 2] }).ToHashSet());
+        }
+
         var dots = new Dictionary<string, SkinPoint>();
-        foreach (var bone in boneParents.Keys)
+        foreach (var bone in boneParents.Keys.OrderBy(b => b, StringComparer.Ordinal))
         {
             // These two carry the whole face and the whole jaw, so there is no single spot for them.
             if (!bone.StartsWith("j_f_", StringComparison.Ordinal) || bone is "j_f_face" or "j_f_ago")
@@ -254,6 +287,10 @@ public static partial class ModelMeshLoader
                 skin = moved.Where(m => IsBelow(m.Key, bone, boneParents)).SelectMany(m => m.Value).ToList();
             if (skin.Count == 0)
                 continue;
+
+            var onFace = skin.Where(s => faceSkin[s.Point.Part].Spots.Contains(s.Point.Vertex)).ToList();
+            if (onFace.Count > 0 && onFace.Max(s => s.Weight) > 0.25f)
+                skin = onFace;
 
             var sum = Vector3.Zero;
             var total = 0f;
@@ -266,11 +303,145 @@ public static partial class ModelMeshLoader
             // The middle of a curved patch lies under the skin. Pick the closest real vertex, mostly as seen from the front.
             var middle = sum / total;
             var strong = skin.Max(s => s.Weight) * 0.5f;
-            dots[bone] = skin.Where(s => s.Weight >= strong)
-                .MinBy(s => ((s.Position - middle) * new Vector3(1f, 1f, 0.3f)).LengthSquared() - s.Position.Z * 1e-5f).Point;
+            if (bone.StartsWith(IrisBone, StringComparison.Ordinal) && FindPupil(skin[0].Point.Part, bone) is { } pupil)
+            {
+                dots[bone] = pupil;
+                continue;
+            }
+
+            // The right side follows the left one, so a pair always looks like a pair. The order of the names puts left first.
+            var paired = bone.EndsWith("_r", StringComparison.Ordinal) && dots.ContainsKey(bone[..^1] + "l");
+            if (paired && dots[bone[..^1] + "l"] is var other)
+                middle = other.Part.Positions[other.Vertex] * new Vector3(-1f, 1f, 1f);
+
+            var near = skin.Where(s => s.Weight >= (paired ? strong * 0.5f : strong))
+                .OrderBy(s => ((s.Position - middle) * new Vector3(1f, 1f, 0.3f)).LengthSquared() - s.Position.Z * 1e-5f).Take(60).ToList();
+
+            // Lips also move skin inside the mouth. One that can be seen goes first, if it is not much further.
+            var best = near.FirstOrDefault(s => !faceSkin[s.Point.Part].Triangles.Any(t => IsInFront(s.Point.Part, t, s.Position)));
+            dots[bone] = best.Point.Part != null && Vector3.Distance(best.Position, near[0].Position) < 0.01f ? best.Point : near[0].Point;
         }
 
         return dots;
+    }
+
+    private const string IrisBone = "j_f_eyepuru";
+
+    /// <summary>
+    /// Faces have a thin shell just in front of each eye, for the shadow of the eyelids. The game shows hardly anything of it,
+    /// but drawn without its texture it covers the whole eye. Its triangles are made empty, so everything else keeps its number.
+    /// </summary>
+    public static void HideEyeShadow(ViewerModelPart part)
+    {
+        const float close = 0.008f;
+        var texture = EyeTexture(part);
+        var eye = part.Indices.Distinct().Where(v => !float.IsNaN(texture[v].X)).ToArray();
+        if (eye.Length == 0)
+            return;
+
+        var tree = new PointTree(eye.Select(v => part.Positions[v]).ToArray());
+        var pupils = new[] { "_l", "_r" }.Select(side => FindPupil(part, IrisBone + side)).OfType<SkinPoint>()
+            .Select(p => part.Positions[p.Vertex] + (part.Positions[p.Second] - part.Positions[p.Vertex]) * p.SecondShare + (part.Positions[p.Third] - part.Positions[p.Vertex]) * p.ThirdShare).ToArray();
+
+        foreach (var shell in Pieces(part, t => float.IsNaN(texture[part.Indices[t * 3]].X)))
+        {
+            var corners = shell.SelectMany(t => new[] { part.Indices[t * 3], part.Indices[t * 3 + 1], part.Indices[t * 3 + 2] }).Distinct().Select(v => part.Positions[v]).ToArray();
+            if (corners.Length > 3000 || !pupils.Any(p => shell.Any(t => IsInFront(part, t, p))))
+                continue;
+
+            Span<int> near = stackalloc int[1];
+            Span<float> square = stackalloc float[1];
+            var beside = 0;
+            foreach (var corner in corners)
+                beside += tree.Nearest(corner, close, near, square) > 0 ? 1 : 0;
+            if (beside < corners.Length * 0.6f)
+                continue;
+
+            foreach (var t in shell)
+                part.Indices[t * 3 + 1] = part.Indices[t * 3 + 2] = part.Indices[t * 3];
+        }
+    }
+
+    /// <summary>
+    /// The triangles in separate pieces. Those that share a corner, or have one in the same place, belong together.
+    /// Other materials are other pieces, also where they touch: lashes and the shadow of the eye begin right at the eyelid.
+    /// </summary>
+    private static IEnumerable<IGrouping<(int Mesh, Vector3 Place), int>> Pieces(ViewerModelPart part, Func<int, bool> which)
+    {
+        var group = new Dictionary<(int Mesh, Vector3 Place), (int Mesh, Vector3 Place)>();
+        (int Mesh, Vector3 Place) Top(int corner)
+        {
+            var place = (part.Meshes[part.Indices[corner]], part.Positions[part.Indices[corner]]);
+            while (group.TryGetValue(place, out var next) && next != place)
+                place = next;
+            return place;
+        }
+
+        var triangles = Enumerable.Range(0, part.Indices.Length / 3).Where(t => part.Indices[t * 3] != part.Indices[t * 3 + 1] && which(t)).ToArray();
+        foreach (var t in triangles)
+        {
+            var first = Top(t * 3);
+            group.TryAdd(first, first);
+            for (var c = 1; c < 3; c++)
+                group[Top(t * 3 + c)] = first;
+        }
+
+        return triangles.GroupBy(t => Top(t * 3)).ToList();
+    }
+
+    /// <summary>Whether a triangle covers a place, seen from straight ahead.</summary>
+    private static bool IsInFront(ViewerModelPart part, int t, Vector3 place)
+    {
+        var (a, b, c) = (part.Positions[part.Indices[t * 3]], part.Positions[part.Indices[t * 3 + 1]], part.Positions[part.Indices[t * 3 + 2]]);
+        var size = (b.X - a.X) * (c.Y - a.Y) - (c.X - a.X) * (b.Y - a.Y);
+        if (MathF.Abs(size) < 1e-12f)
+            return false;
+
+        var second = ((place.X - a.X) * (c.Y - a.Y) - (c.X - a.X) * (place.Y - a.Y)) / size;
+        var third = ((b.X - a.X) * (place.Y - a.Y) - (place.X - a.X) * (b.Y - a.Y)) / size;
+        return second >= 0f && third >= 0f && second + third <= 1f && a.Z + (b.Z - a.Z) * second + (c.Z - a.Z) * third > place.Z + 0.0005f;
+    }
+
+    /// <summary>The eye is one round shell, and the iris is only painted on it: in the middle of the texture, not of the shell.</summary>
+    private static SkinPoint? FindPupil(ViewerModelPart part, string bone)
+    {
+        var middle = new Vector2(0.5f);
+        var eye = EyeTexture(part, bone);
+        for (var t = 0; t + 2 < part.Indices.Length; t += 3)
+        {
+            var (a, b, c) = (part.Indices[t], part.Indices[t + 1], part.Indices[t + 2]);
+            var (toB, toC, toMiddle) = (eye[b] - eye[a], eye[c] - eye[a], middle - eye[a]);
+            var size = toB.X * toC.Y - toC.X * toB.Y;
+            if (!(MathF.Abs(size) > 1e-9f))
+                continue;
+
+            var second = (toMiddle.X * toC.Y - toC.X * toMiddle.Y) / size;
+            var third = (toB.X * toMiddle.Y - toMiddle.X * toB.Y) / size;
+            if (second >= -0.001f && third >= -0.001f && second + third <= 1.001f)
+                return new SkinPoint(part, a, b, c, second, third);
+        }
+
+        return null;
+    }
+
+    /// <summary>The place on the eye texture for every vertex that moves with an iris, and NaN for all others.</summary>
+    /// <param name="bone">Only this iris, or the start of the name for both.</param>
+    public static Vector2[] EyeTexture(ViewerModelPart part, string bone = IrisBone)
+    {
+        var places = new Vector2[part.Positions.Length];
+        for (var v = 0; v < places.Length; v++)
+        {
+            var weight = 0f;
+            for (var i = part.InfluenceStart[v]; i < part.InfluenceStart[v + 1]; i++)
+            {
+                if (part.BoneNames[part.InfluenceBones[i]].StartsWith(bone, StringComparison.Ordinal))
+                    weight += part.InfluenceWeights[i];
+            }
+
+            places[v] = weight > 0.5f && v < part.Texture.Length ? part.Texture[v] - new Vector2(MathF.Floor(part.Texture[v].X), MathF.Floor(part.Texture[v].Y)) : new Vector2(float.NaN);
+        }
+
+        return places;
     }
 
     /// <summary>
