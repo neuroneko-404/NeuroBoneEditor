@@ -53,6 +53,12 @@ public sealed class SculptMesh
     public readonly SculptGroup[] Groups;
     public readonly IReadOnlyList<(SculptGroup Group, int[] Indices)> Parts;
 
+    /// <summary>The separate pieces of the head and tail, such as horns and ears: what they are called and their triangles.</summary>
+    public readonly IReadOnlyList<(SculptGroup Group, string Name, int[] Indices)> Pieces;
+
+    /// <summary>Spots that can not be seen now, so the brushes leave them alone.</summary>
+    private readonly bool[] _hidden;
+
     /// <summary>The models that were used, and which spot each of their own points became.</summary>
     public readonly IReadOnlyList<ViewerModelPart> Models;
     public readonly IReadOnlyList<int[]> Joined;
@@ -69,6 +75,7 @@ public sealed class SculptMesh
         var groups = new List<SculptGroup>();
         var skinCells = new Dictionary<(int, int, int), List<int>>();
         var parts = new List<(SculptGroup, int[])>();
+        var pieces = new Dictionary<(SculptGroup, string), List<int>>();
         var maps = new List<int[]>();
         var used = new List<ViewerModelPart>();
         var limbs = new List<LimbShare>();
@@ -124,8 +131,17 @@ public sealed class SculptMesh
             for (var i = 0; i + 2 < model.Indices.Length; i += 3)
             {
                 var (a, b, c) = (joined[model.Indices[i]], joined[model.Indices[i + 1]], joined[model.Indices[i + 2]]);
-                if (a != b && b != c && a != c)
-                    indices.AddRange([a, b, c]);
+                if (a == b || b == c || a == c)
+                    continue;
+
+                indices.AddRange([a, b, c]);
+                if (group == SculptGroup.Body || i / 3 >= model.TriangleParts.Length)
+                    continue;
+
+                var piece = (group, model.PartNames[model.TriangleParts[i / 3]].Name);
+                if (!pieces.TryGetValue(piece, out var list))
+                    pieces[piece] = list = new List<int>();
+                list.AddRange([a, b, c]);
             }
 
             parts.Add((group, indices.ToArray()));
@@ -134,6 +150,8 @@ public sealed class SculptMesh
         Base = positions.ToArray();
         Groups = groups.ToArray();
         Parts = parts;
+        Pieces = pieces.Select(p => (p.Key.Item1, p.Key.Item2, p.Value.ToArray())).ToList();
+        _hidden = new bool[Base.Length];
         Models = used;
         Joined = maps;
         Limbs = limbs.ToArray();
@@ -261,6 +279,29 @@ public sealed class SculptMesh
         return loose;
     }
 
+    /// <summary>Takes pieces out of reach of the brushes. A spot that something visible also uses stays.</summary>
+    public void Hide(IReadOnlySet<(SculptGroup, string)> names)
+    {
+        Array.Clear(_hidden);
+        foreach (var piece in Pieces.Where(p => names.Contains((p.Group, p.Name))))
+        {
+            foreach (var spot in piece.Indices)
+                _hidden[spot] = true;
+        }
+
+        foreach (var piece in Pieces.Where(p => !names.Contains((p.Group, p.Name))))
+        {
+            foreach (var spot in piece.Indices)
+                _hidden[spot] = false;
+        }
+
+        foreach (var (_, indices) in Parts.Where(p => p.Group == SculptGroup.Body))
+        {
+            foreach (var spot in indices)
+                _hidden[spot] = false;
+        }
+    }
+
     public static SculptGroup GroupOf(string modelGroup)
         => modelGroup switch
         {
@@ -360,7 +401,7 @@ public sealed class SculptMesh
         {
             weights[v] = 0f;
             var distance = Vector3.DistanceSquared(_current[v], center);
-            if (distance >= square || (Groups[v] & groups) == 0)
+            if (distance >= square || _hidden[v] || (Groups[v] & groups) == 0)
                 continue;
 
             var weight = 1f - distance / square;

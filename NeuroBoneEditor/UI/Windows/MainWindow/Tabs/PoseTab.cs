@@ -215,7 +215,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
         {
             if (NeuroStyle.Button(_live ? "Take this pose" : "Take the current pose again", "take", NeuroStyle.Selected, Wide(1) with { Y = NeuroStyle.TallButton }))
                 TakeLive();
-            CtrlHelper.AddHoverText("Takes over the expression and pose your character has right now, also from group pose, Brio or Simple Heels. Then you can edit it.");
+            CtrlHelper.AddHoverText("Copies the pose and expression your character has right now, so you can change it here.\nDo an emote or use group pose first, then press this at the right moment.\nPoses made with Brio or Simple Heels work too.");
             if (NeuroStyle.Button("Open pose file", "open", NeuroStyle.Clipboard, Wide(1)))
                 OpenFile();
             CtrlHelper.AddHoverText("Loads a .pose file from Brio, Anamnesis or Ktisis, with positions, rotations and sizes.");
@@ -338,7 +338,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
                 if (NeuroStyle.Button("Save as template", "template", NeuroStyle.Selected, Wide(1) with { Y = NeuroStyle.TallButton }))
                     SaveTemplate();
             }
-            CtrlHelper.AddHoverText("Makes a new template with the positions, rotations and sizes of the ticked parts. Add it to a profile to wear it.");
+            CtrlHelper.AddHoverText("Saves the pose so your character can wear it in the game.\n\n1. Type a name above and press this.\n2. Go to Profiles and add the new template to your profile.\n\nOnly the parts you ticked under Parts are saved.");
 
             if (NeuroStyle.Button("Save as pose file", "file", NeuroStyle.Clipboard, Wide(1)))
                 SaveFile();
@@ -353,7 +353,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
                 _message = $"Your current face is the starting point now ({count} bones).";
             }
         }
-        CtrlHelper.AddHoverText("Only needed if a saved expression looks a bit off in the game. Stand still without any expression, turn your profiles off, press this, and save the template again.");
+        CtrlHelper.AddHoverText("You normally do not need this. Use it only if a saved expression looks a bit off in the game.\n\n1. Turn your profiles off.\n2. Stand still without any expression.\n3. Press this.\n4. Save the template again.");
 
         if (_message.Length > 0)
             Im.TextWrapped($"{_message}");

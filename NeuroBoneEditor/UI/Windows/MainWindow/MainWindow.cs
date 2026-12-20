@@ -175,4 +175,5 @@ public enum MainTabType
     NeuroLink = 5,
     Sculpt = 6,
     Pose = 7,
+    Refitter = 8,
 }

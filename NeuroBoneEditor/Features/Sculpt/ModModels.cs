@@ -47,7 +47,7 @@ public sealed partial class ModModels
                 (ulong?)group["DefaultSettings"] ?? 0, options, (group["Containers"] as JArray)?.OfType<JObject>().ToList() ?? [], group));
         }
 
-        Groups = _groups.Where(g => g.Name != ModOptionWriter.GroupName && g.Options.Count > 0 && Matters(g)).Select(g => new ModOptionGroup(g.Name, g.Type == "Single", g.Options.Select(o => o.Name).ToArray())).ToList();
+        Groups = _groups.Where(g => !ModOptionWriter.IsOwnGroup(g.Name) && g.Options.Count > 0 && Matters(g)).Select(g => new ModOptionGroup(g.Name, g.Type == "Single", g.Options.Select(o => o.Name).ToArray())).ToList();
     }
 
     private static JObject? Read(string file)
@@ -117,7 +117,7 @@ public sealed partial class ModModels
 
         foreach (var group in _groups.AsEnumerable().Reverse().OrderByDescending(g => g.Priority))
         {
-            if (!fits && group.Name == ModOptionWriter.GroupName)
+            if (!fits && ModOptionWriter.IsOwnGroup(group.Name))
                 continue;
 
             var on = chosen.GetValueOrDefault(group.Name) ?? [];
@@ -191,7 +191,7 @@ public sealed partial class ModModels
                 continue;
 
             var place = (string?)what["Slot"] is { Length: > 0 } slot and not "Unknown" ? SlotOf(slot) ?? "other" : string.Empty;
-            yield return ((type, place, what["Id"] is { Type: JTokenType.Integer } id ? (int)id : -1, name), (bool?)what["Entry"] ?? true);
+            yield return ((type, place, int.TryParse((string?)what["Id"], out var id) ? id : -1, name), (bool?)what["Entry"] ?? true);
         }
     }
 
@@ -202,6 +202,18 @@ public sealed partial class ModModels
             "Ears" => "ear", "Neck" => "nek", "Wrists" => "wrs", "RFinger" => "rir", "LFinger" => "ril", "Hair" => "hir",
             _ => null
         };
+
+    /// <summary>How Penumbra calls the slot and number of an item, or null if it is no clothing or jewelry.</summary>
+    public static (string Slot, int Id)? TargetOf(string key)
+    {
+        var slot = key.Split('_')[^1] switch
+        {
+            "met" => "Head", "top" => "Body", "glv" => "Hands", "dwn" => "Legs", "sho" => "Feet",
+            "ear" => "Ears", "nek" => "Neck", "wrs" => "Wrists", "rir" => "RFinger", "ril" => "LFinger",
+            _ => null
+        };
+        return slot != null && key[0] is 'e' or 'a' && int.TryParse(key.AsSpan(1, Math.Min(4, key.Length - 1)), out var id) ? (slot!, id) : null;
+    }
 
     private static string? ItemOf(JObject target)
     {

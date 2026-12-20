@@ -177,6 +177,10 @@ public sealed class SculptLive : IDisposable
         return new ModFits(options, found.Item3.GetValueOrDefault(ModOptionWriter.GroupName)?.FirstOrDefault() ?? ModOptionWriter.Off, found.Item1);
     }
 
+    /// <summary>Shows a mod in the window of Penumbra.</summary>
+    public bool OpenInPenumbra(SculptItem item)
+        => new OpenMainWindow(_pi).Invoke(global::Penumbra.Api.Enums.TabType.Mods, item.Mod, item.Name) == PenumbraApiEc.Success;
+
     /// <summary>The collection the character uses now, which can be another one than when the models were loaded.</summary>
     private Guid Collection(Sources sources)
     {
@@ -189,10 +193,11 @@ public sealed class SculptLive : IDisposable
 
     /// <summary>Saves pieces into their mod as a new option, and turns that option on.</summary>
     /// <returns>What to tell the user.</returns>
-    public string AddToMod(Sources sources, ClothesPreset clothes, Dictionary<string, byte[]> models)
+    public string AddToMod(Sources sources, ClothesPreset clothes, Dictionary<string, byte[]> models, IReadOnlyList<PartSwitch> switches)
     {
         var (item, option) = (clothes.Item, OptionName(clothes));
         ModOptionWriter.Add(Path.Combine(sources.ModFolder, item.Mod), option, models, Backups);
+        ModOptionWriter.AddSwitches(Path.Combine(sources.ModFolder, item.Mod), switches, Backups);
         var answer = Reload(item);
         return answer == PenumbraApiEc.Success
             ? $"Saved in the mod. {TurnOn(sources, item, option)}"
@@ -241,6 +246,18 @@ public sealed class SculptLive : IDisposable
         if (option == ModOptionWriter.Off)
             return "Turned off. The mod is back to its own shape.";
         return FindFits(sources, item).Enabled ? $"\"{option}\" is on." : $"\"{option}\" is chosen, but the mod itself is off. Turn the mod on in Penumbra to see it.";
+    }
+
+    /// <summary>Takes the ticks that hide parts out of a mod.</summary>
+    /// <returns>What to tell the user.</returns>
+    public string RemoveSwitches(Sources sources, SculptItem item)
+    {
+        if (!ModOptionWriter.RemoveSwitches(Path.Combine(sources.ModFolder, item.Mod), Backups))
+            return "There were no show and hide ticks in this mod.";
+
+        var answer = Reload(item);
+        Redraw();
+        return answer == PenumbraApiEc.Success ? "The show and hide ticks are gone from the mod." : $"They are gone, but Penumbra could not reload the mod ({answer}). Press Reload Mod there.";
     }
 
     /// <summary>Deletes a fit from its mod.</summary>
@@ -620,7 +637,7 @@ public sealed class SculptLive : IDisposable
     }
 
     private string CharacterName()
-        => _objects.LocalPlayer?.Name.TextValue ?? string.Empty;
+        => _objects.LocalPlayer is { } player ? $"{player.Name.TextValue}@{player.HomeWorld.RowId}" : string.Empty;
 
     private void OnPenumbraStarted()
     {

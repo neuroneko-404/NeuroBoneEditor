@@ -55,6 +55,10 @@ public unsafe class BulletproofHighlightManager : IDisposable
         _endTime = DateTime.UtcNow.AddSeconds(ShowSeconds);
     }
 
+    /// <summary>Takes the highlight away at once.</summary>
+    public void Clear()
+        => _activeBoneName = null;
+
     private void Draw()
     {
         try

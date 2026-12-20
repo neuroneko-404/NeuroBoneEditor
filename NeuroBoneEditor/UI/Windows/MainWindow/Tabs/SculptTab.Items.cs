@@ -45,8 +45,13 @@ public sealed partial class SculptTab
     // Clicking a part in the view hides it.
     private bool _hiding;
     private bool _hidingSeen;
+
+    /// <summary>The saved clothes to look at once they are loaded.</summary>
+    private Guid _focus;
+    private volatile bool _checking;
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<SculptPiece, Tuple<(SculptMesh, int, int, bool), SculptCheck?>> _checks = new();
     private (Vector3 Seen, SculptPiece? Piece, int Part) _pointed;
-    private volatile List<(SculptPiece Piece, SculptFitResult Result)>? _fitted;
+    private volatile List<(SculptPiece Piece, SculptFitResult Result, bool Fresh)>? _fitted;
 
     // Saved into its mod as soon as the fit is done.
     private ClothesPreset? _saveAfterFit;
@@ -66,7 +71,7 @@ public sealed partial class SculptTab
 
     private void DrawItems()
     {
-        if (!NeuroStyle.Fold(_configuration, "sculpt.clothes", "Clothes and hats", "own save files", NeuroStyle.Clipboard))
+        if (!NeuroStyle.Fold(_configuration, "sculpt.clothes", "NeuroFit", "make clothes fit you", NeuroStyle.Clipboard))
             return;
 
         var half = WideButton(2);
@@ -74,11 +79,11 @@ public sealed partial class SculptTab
         {
             if (NeuroStyle.Button(_choosing ? "Close list" : "Load a mod", "loadmod", NeuroStyle.Clipboard, half))
                 ToggleList();
-            CtrlHelper.AddHoverText("Pick any mod, also one you do not wear: it is fitted to your body right away. Nothing is saved into the mod until you press the big button. It starts with the options you chose in Penumbra.");
+            CtrlHelper.AddHoverText("Start here to make clothes from a mod fit your body.\n\n1. Pick a mod from the list. You do not have to wear it.\n2. It is fitted to your body right away, so you can see how it looks.\n3. Happy with it? Press Fit all + save in mod.\n\nNothing in the mod changes before step 3.");
             Im.Line.Same();
             if (NeuroStyle.Button("What I wear", "loadworn", NeuroStyle.Clipboard, half))
                 AddItem(string.Empty, "What I wear");
-            CtrlHelper.AddHoverText("Shows what your character wears right now.");
+            CtrlHelper.AddHoverText("Loads the clothes your character has on right now.\nUse Load a mod instead if you want to save the result into a mod.");
         }
 
         if (_choosing)
@@ -86,9 +91,6 @@ public sealed partial class SculptTab
             using (Im.Disabled(_fitting || _painting))
                 DrawList();
         }
-
-        if (_clothes.Presets.Count > OpenClothes.Count || _clothes.Presets.Count > 1)
-            DrawSavedCombo();
 
         if (_fitting)
             Im.TextWrapped("Fitting..."u8);
@@ -104,28 +106,85 @@ public sealed partial class SculptTab
         }
     }
 
-    private void DrawSavedCombo()
-    {
-        Im.Item.SetNextWidthFull();
-        using var combo = Im.Combo.Begin("##savedClothes"u8, $"Saved clothes: {OpenClothes.Count} of {_clothes.Presets.Count} open");
-        if (!combo)
-            return;
+    /// <summary>Nothing may be opened or deleted while clothes are fitted or painted.</summary>
+    public bool IsBusy
+        => _painting || _fitting;
 
-        foreach (var preset in _clothes.Presets.ToList())
+    public bool IsOpen(ClothesPreset preset)
+        => Settings.OpenClothes.Contains(preset.Id);
+
+    public void OpenSaved(ClothesPreset preset)
+    {
+        Unfold();
+        if (_configuration.UISettings.FoldedSections.Remove($"clothes.{preset.Id}"))
+            _configuration.Save();
+        if (preset.Item.Hidden.Count > 0)
         {
-            var open = Settings.OpenClothes.Contains(preset.Id);
-            if (CtrlHelper.Checkbox($"{preset.Name}###{preset.Id}", ref open) && !_painting && !_fitting)
-                Open(preset, open);
+            preset.Item.Hidden.Clear();
+            _clothes.Save(preset);
         }
+
+        // Only this one, so it is clear what it is about. The others stay saved.
+        Settings.OpenClothes.Clear();
+        _focus = preset.Id;
+        Open(preset, true);
     }
 
-    private void Delete(ClothesPreset preset)
+    /// <summary>In the bottom right corner of the view: what was changed, and which NeuroLink presets wear it.</summary>
+    private void DrawGearInfo(Vector2 corner)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var lines = new List<(string Text, Rgba32 Color)>();
+        var (title, text) = (new Rgba32(255, 150, 205, 255), new Rgba32(225, 222, 235, 255));
+        foreach (var preset in OpenClothes.Take(3))
+        {
+            var edited = _pieces.Where(p => p.Item == preset.Item && preset.Item.Changes(p.Key)).Select(p => ModModels.SlotName(p.Key)).Distinct().ToList();
+            var used = _links.Presets.Where(l => l.ClothesIds.Contains(preset.Id)).Select(l => l.Name).ToList();
+            lines.Add((Short(preset.Name), title));
+            lines.Add((Short(edited.Count == 0 ? "Not edited yet" : $"Edited: {string.Join(", ", edited)}"), text));
+            if (used.Count == 0)
+                lines.Add(("Not used in NeuroLink", text));
+            else
+                lines.AddRange(used.Take(3).Select(n => (Short($"NeuroLink: {n}"), text)));
+            if (used.Count > 3)
+                lines.Add(($"and {used.Count - 3} more", text));
+        }
+
+        if (lines.Count == 0)
+            return;
+
+        var sizes = lines.Select(l => Im.Font.CalculateSize(l.Text)).ToList();
+        var height = sizes[0].Y + 3f * scale;
+        var pad = 8f * scale;
+        var end = corner - new Vector2(10f * scale);
+        var start = end - new Vector2(sizes.Max(s => s.X) + 2f * pad, lines.Count * height + 2f * pad);
+        var dl = Im.Window.DrawList;
+        dl.Shape.RectangleFilled(start, end, new Rgba32(20, 17, 30, 200), 6f * scale);
+        for (var i = 0; i < lines.Count; i++)
+            dl.Text(new Vector2(end.X - pad - sizes[i].X, start.Y + pad + i * height), lines[i].Color, $"{lines[i].Text}");
+
+        static string Short(string line)
+            => line.Length > 48 ? line[..47] + "..." : line;
+    }
+
+    private void Unfold()
+    {
+        if (_configuration.UISettings.FoldedSections.Remove("sculpt.clothes"))
+            _configuration.Save();
+    }
+
+    /// <summary>Opens the list of mods.</summary>
+    public void ChooseMod()
+    {
+        Unfold();
+        if (!_choosing)
+            ToggleList();
+    }
+
+    public bool DeleteSaved(ClothesPreset preset)
     {
         if (!_clothes.Remove(preset))
-        {
-            _itemMessage = "Could not delete it, see the log.";
-            return;
-        }
+            return false;
 
         if (_configuration.UISettings.FoldedSections.Remove($"clothes.{preset.Id}"))
             _configuration.Save();
@@ -134,6 +193,7 @@ public sealed partial class SculptTab
             _live.ShowClothes(Settings.ShownClothes.Where(c => c != preset.Id));
         _store.SaveSettings();
         LoadItems();
+        return true;
     }
 
     private void Open(ClothesPreset preset, bool open)
@@ -231,15 +291,18 @@ public sealed partial class SculptTab
         var ready = !_loadingItems && _mesh != null;
         var half = WideButton(2);
         var tall = WideButton(1) with { Y = NeuroStyle.TallButton };
+        if (fittable.Count > 0)
+            DrawOriginalLook();
         using (Im.Disabled(fittable.Count == 0 || !ready))
         {
             if (NeuroStyle.Button(inMod ? "Fit all + save in mod" : "Fit to my body", "fitmain", NeuroStyle.Selected, tall))
                 Fit(fittable, inMod ? preset : null);
         }
         CtrlHelper.AddHoverText(inMod
-            ? "Everything in one click: fits all pieces of this mod to your body, with the mod options chosen below, and saves them into the mod as an option that is turned on right away. "
-              + "The files of the mod stay as they are. Garters, chains and piercings in the slot of a ring, earring or hat are fitted too. Real rings, hats and hair stay as they are."
-            : "Makes what you wear follow your own body. To save it into a mod, use Load a mod instead.");
+            ? "Does everything in one click:\n1. Fits all clothes of this mod to your body.\n2. Saves them into the mod as a new option, and turns it on.\n\n"
+              + "The original clothes stay in the mod. You can switch back below, or in Penumbra.\nRings stay round: they only move or grow a little if your finger needs it.\nHats, earrings and hair are left alone, because they sit on your head.\n\n"
+              + "Want other parts of the mod? Choose them under Mod options first, at the top of the view."
+            : "Makes the clothes you wear follow the shape of your body.\nThis is not saved into a mod. If you want that, use Load a mod instead.");
 
         if (inMod && Settings.Advanced)
         {
@@ -248,14 +311,14 @@ public sealed partial class SculptTab
                 if (NeuroStyle.Button("Only fit", "fit", NeuroStyle.Choice, half))
                     Fit(fittable);
             }
-            CtrlHelper.AddHoverText("Fits it without saving it into the mod yet, so you can still use the brushes on it first.");
+            CtrlHelper.AddHoverText("Fits the clothes to your body, but does not save them into the mod yet.\nUse this if you still want to change something by hand. Press Only save when you are done.");
             Im.Line.Same();
             using (Im.Disabled(!item.IsChanged || !ready || pieces.Count == 0))
             {
                 if (NeuroStyle.Button("Only save", "export", NeuroStyle.Choice, half))
                     AddToMod(preset, pieces);
             }
-            CtrlHelper.AddHoverText("Saves it into the mod the way it looks now, such as after using the brushes.");
+            CtrlHelper.AddHoverText("Saves the clothes into the mod exactly as you see them now.\nUse this after changing something by hand, as it does not fit them again.");
         }
 
         var shown = Settings.ShownClothes.Contains(preset.Id);
@@ -266,23 +329,43 @@ public sealed partial class SculptTab
                 if (CtrlHelper.Checkbox("Try on without saving", ref shown))
                     _live.ShowClothes(shown ? Settings.ShownClothes.Where(c => c != preset.Id).Prepend(preset.Id) : Settings.ShownClothes.Where(c => c != preset.Id));
             }
-            CtrlHelper.AddHoverText("Shows your changes on your character for now. Wear the item in the game, with this mod turned on.");
+            CtrlHelper.AddHoverText("See how it looks in the game before you save anything.\nWear the item in the game, with its mod turned on in Penumbra.\nUntick it to go back.");
         }
 
         if (inMod)
+        {
+            var switches = item.Switches;
+            using (Im.Disabled(!ready || pieces.Count == 0))
+            {
+                if (CtrlHelper.Checkbox("Show / hide ticks in the mod", ref switches))
+                {
+                    item.Switches = switches;
+                    Save(preset);
+                    if (switches)
+                        AddToMod(preset, pieces);
+                    else
+                        ChangeMod(item, () => _live.RemoveSwitches(_sources!, item));
+                }
+            }
+            CtrlHelper.AddHoverText($"Adds ticks to this mod in Penumbra, such as Hide Shoes, one for every part.\nYou find them in the options of the mod, under \"{ModOptionWriter.SwitchGroup}\".\n\nThey work while your fit is on in the mod.\nUntick this to take them out of the mod again.");
             DrawInMod(preset, item);
+        }
+
+        if (NeuroStyle.Button("Done, put away", "putaway", NeuroStyle.Choice, WideButton(1)))
+        {
+            Open(preset, false);
+            return;
+        }
+        CtrlHelper.AddHoverText("Clears these clothes from this window.\nNothing is deleted: what you saved stays in the mod, and you can open or delete it in the NeuroFit tab.");
 
         if (pieces.Count > 0)
-            DrawHiding(preset, item, pieces, inMod);
+            DrawHiding(inMod);
 
-        if (Settings.Advanced && pieces.Count > 0 && Im.Tree.Header($"Move and shape ({pieces.Count})###pieces"))
+        if (pieces.Count > 0 && Im.Tree.Header($"Refit only one piece ({pieces.Count})###pieces"))
         {
             foreach (var piece in pieces)
                 DrawPiece(preset, item, piece);
         }
-
-        if (_mods.TryGetValue(item.Mod, out var mod) && mod.Groups.Count > 0 && Im.Tree.Header("Mod options"u8))
-            DrawOptions(preset, item, mod);
 
         if (Settings.Advanced && Im.Tree.Header("Fit settings"u8))
         {
@@ -293,7 +376,7 @@ public sealed partial class SculptTab
                 item.MatchBones = match;
                 Save(preset);
             }
-            CtrlHelper.AddHoverText("Every body mod has its own bones and weights, such as YAS and IVCS. With this, fitted clothes move exactly like the skin below them. It follows the body you wear now.");
+            CtrlHelper.AddHoverText("On: fitted clothes move together with your body when you walk, sit and dance.\nOff: they move the way the maker of the mod set it up, and skin can poke through while moving.\nMost people want this on. It uses the body you wear right now.");
             using (Im.Disabled(!item.IsChanged))
             {
                 if (Im.Button("Undo all changes##original"u8, WideButton(1)))
@@ -306,85 +389,203 @@ public sealed partial class SculptTab
                     LoadItems();
                 }
             }
-            CtrlHelper.AddHoverText("Back to the original shape: takes away everything you changed here, also the fit.");
+            CtrlHelper.AddHoverText("Puts these clothes back to how the mod has them.\nThis removes your fit, brush changes, moved pieces and hidden parts.\nFits you already saved into the mod stay there.");
         }
-
-        if (!Im.Tree.Header("Rename, copy, delete"u8))
-            return;
-
-        var name = preset.Name;
-        Im.Item.SetNextWidthFull();
-        if (Im.Input.Text("##clothesName"u8, ref name, "Name..."u8, maxLength: 64))
-            preset.Name = name;
-        if (Im.Item.DeactivatedAfterEdit)
-            _clothes.Save(preset);
-        CtrlHelper.AddHoverText("Type a new name for this save. An option you saved into the mod before keeps its old name.");
-
-        var third = WideButton(3);
-        if (Im.Button("Close##close"u8, third))
-            Open(preset, false);
-        CtrlHelper.AddHoverText("Takes it out of the view. It stays saved, and you find it back under Saved clothes.");
-        Im.Line.Same();
-        if (Im.Button("Copy##copy"u8, third))
-            Open(_clothes.Add($"{preset.Name} copy", item.Copy()), true);
-        CtrlHelper.AddHoverText("A second save of the same mod, such as one for another body.");
-        Im.Line.Same();
-        if (DeleteButton("Delete", $"save{preset.Id}", third))
-            Delete(preset);
-        CtrlHelper.AddHoverText("Deletes this save, after asking once more. The mod stays as it is, also the options you saved into it.");
     }
 
-    /// <summary>Hiding parts by clicking them, with a list to bring them back.</summary>
-    private void DrawHiding(ClothesPreset preset, SculptItem item, List<SculptPiece> pieces, bool inMod)
+    /// <summary>Hiding parts by clicking them. The list to bring them back is in <see cref="DrawPartsMenu"/>.</summary>
+    private void DrawHiding(bool inMod)
     {
         _hidingSeen = true;
         if (NeuroStyle.Button(_hiding ? "Click a part to hide it..." : "Hide parts by clicking", "hideparts", _hiding ? NeuroStyle.Selected : NeuroStyle.Choice, WideButton(1)))
             _hiding = !_hiding;
-        CtrlHelper.AddHoverText("Turn this on, then click anything on the clothes in the view to hide it. Click this again when you are done. The list below brings parts back."
-            + (inMod ? " Use Fit all + save in mod afterwards to keep it in the mod." : string.Empty));
+        CtrlHelper.AddHoverText("Use this to take off a bow, belt or other part you do not like.\n\n1. Press this button.\n2. Click the part in the view.\n3. Press this button again when you are done.\n\nHid the wrong part? Tick it again in the Show / hide list, top right of the view."
+            + (inMod ? "\nTo keep it in the mod, press Fit all + save in mod afterwards." : string.Empty));
+    }
 
-        var off = pieces.Sum(p => p.Parts.Count(n => p.IsOff(n.Id))) + item.Hidden.Count;
-        if (!Im.Tree.Header($"Parts{(off > 0 ? $" ({off} hidden)" : string.Empty)}###parts"))
+    /// <summary>A box for every part of a piece. The part under the mouse lights up in the view.</summary>
+    private void DrawPartToggles(ClothesPreset preset, SculptPiece piece)
+    {
+        foreach (var (part, name, attributes) in piece.Parts)
+        {
+            var byMod = piece.ModTurnsOff(attributes);
+            var on = !byMod && !piece.IsOff(part);
+            using (Im.Disabled(byMod))
+            {
+                if (CtrlHelper.Checkbox($"{name}###{part}", ref on))
+                {
+                    piece.Switch(part, on);
+                    AfterHiding(preset);
+                }
+            }
+
+            if (Im.Item.Hovered() && on)
+                _lit = (piece, Array.FindIndex(piece.Part.PartNames, p => p.Id == part), SculptGroup.None);
+
+            CtrlHelper.AddHoverText(byMod
+                ? "The mod itself hides this part with the options you chose.\nTo see it, pick another option under Mod options, at the top of the view."
+                : "Show or hide this part of the clothes.\nIt is also hidden on your character once you save or try on the clothes.");
+        }
+    }
+
+    private void ShowAllParts()
+    {
+        _shown = SculptGroup.All;
+        _hiddenBits.Clear();
+        _mesh?.Hide(_hiddenBits);
+        foreach (var preset in OpenClothes)
+        {
+            var pieces = _pieces.Where(p => p.Item == preset.Item).ToList();
+            if (preset.Item.Hidden.Count == 0 && !pieces.Any(p => p.Parts.Any(n => p.IsOff(n.Id))))
+                continue;
+
+            foreach (var piece in pieces)
+            {
+                foreach (var (part, _, _) in piece.Part.PartNames)
+                    piece.Switch(part, true);
+            }
+
+            preset.Item.Hidden.Clear();
+            AfterHiding(preset);
+        }
+    }
+
+    /// <summary>The list in the top right corner, to show and hide parts without looking for them on the left.</summary>
+    private void DrawPartsMenu()
+    {
+        var width = 190f * ImGuiHelpers.GlobalScale;
+        var withMod = OpenClothes.Any(c => c.Item.Mod.Length > 0);
+        var both = withMod ? 2f * width + Im.Style.ItemSpacing.X : width;
+        Im.Line.Same();
+        var room = Im.ContentRegion.Available.X;
+        if (room > both)
+            Im.Cursor.X += room - both;
+        else if (withMod)
+            Im.Line.New();
+        else if (room < width * 0.5f)
+            Im.Line.New();
+
+        if (withMod)
+        {
+            DrawOptionsMenu(width);
+            Im.Line.Same();
+        }
+
+        var off = PartNames.Count(p => (_shown & p.Group) == 0) + (_mesh?.Pieces.Count(p => _hiddenBits.Contains((p.Group, p.Name))) ?? 0) + _pieces.Sum(p => p.Item.Hidden.Contains(p.Key) ? 1 : p.Parts.Count(n => p.IsOff(n.Id)));
+        Im.Item.SetNextWidth(MathF.Min(width, MathF.Max(1f, Im.ContentRegion.Available.X)));
+        using var combo = Im.Combo.Begin("##partsMenu"u8, off == 0 ? "Show / hide" : $"Show / hide ({off} off)", ComboFlags.HeightLargest);
+        if (!combo)
+        {
+            CtrlHelper.AddHoverText("Take clothes, horns or ears off here in the view.\nPoint at a name and that part lights up pink.");
             return;
+        }
 
-        using (Im.Disabled(off == 0))
+        using (Im.Disabled(_fitting || _painting || _loadingItems))
         {
-            if (Im.Button("Show all##showall"u8, WideButton(1)))
+            if (NeuroStyle.Button("Show everything", "showall", NeuroStyle.Choice, new Vector2(Im.ContentRegion.Available.X, 0)))
+                ShowAllParts();
+            CtrlHelper.AddHoverText("Brings back everything you hid.");
+            if (_pieces.Count > 0)
             {
-                foreach (var piece in pieces)
-                {
-                    foreach (var (part, _, _) in piece.Part.PartNames)
-                        piece.Switch(part, true);
-                }
-
-                item.Hidden.Clear();
-
-                AfterHiding(preset);
+                if (NeuroStyle.Button("Hide all clothes", "hideclothes", NeuroStyle.Choice, new Vector2(Im.ContentRegion.Available.X, 0)))
+                    HideAllClothes();
+                CtrlHelper.AddHoverText("Takes all clothes off, only here in the view.\nYour character in the game keeps them on.");
             }
         }
 
-        foreach (var piece in pieces)
+        if (_pieces.Count > 0)
+            NeuroStyle.Note("Clothes");
+        using (Im.Disabled(_fitting || _painting || _loadingItems))
         {
-            using var id = Im.Id.Push(piece.Key);
-            if (pieces.Count > 1)
-                NeuroStyle.Note(piece.Label);
-            foreach (var (part, name, attributes) in piece.Parts)
+            foreach (var preset in OpenClothes)
             {
-                var byMod = piece.ModTurnsOff(attributes);
-                var on = !byMod && !piece.IsOff(part);
-                using (Im.Disabled(byMod))
+                using var presetId = Im.Id.Push($"{preset.Id}");
+                foreach (var piece in _pieces.Where(p => p.Item == preset.Item))
                 {
-                    if (CtrlHelper.Checkbox($"{name}###{part}", ref on))
+                    using var id = Im.Id.Push(piece.Key);
+                    var shown = !piece.Item.Hidden.Contains(piece.Key);
+                    if (CtrlHelper.Checkbox($"{piece.Label}###whole", ref shown))
                     {
-                        piece.Switch(part, on);
-                        AfterHiding(preset);
+                        if (!piece.Item.Hidden.Remove(piece.Key))
+                            piece.Item.Hidden.Add(piece.Key);
+                        _itemsVersion++;
+                        _clothes.Save(preset);
                     }
-                }
 
-                if (byMod)
-                    CtrlHelper.AddHoverText("The options of the mod hide this. Change it under Mod options.");
+                    if (Im.Item.Hovered() && shown)
+                        _lit = (piece, -1, SculptGroup.None);
+                    CtrlHelper.AddHoverText($"From: {preset.Name}\n\nTake the tick away to take it off, only here in the view.\nYour character in the game keeps it on.{SureText(piece)}");
+                    if (!shown || piece.Parts.Count() < 2)
+                        continue;
+
+                    using var tree = Im.Tree.Node("Bows, belts and other small parts###small"u8);
+                    if (tree)
+                        DrawPartToggles(preset, piece);
+                }
             }
         }
+
+        NeuroStyle.Note("You");
+        for (var i = 0; i < PartNames.Length; i++)
+        {
+            DrawBodyToggle(i);
+            DrawBits(PartNames[i].Group);
+        }
+    }
+
+    private void HideAllClothes()
+    {
+        foreach (var preset in OpenClothes)
+        {
+            foreach (var piece in _pieces.Where(p => p.Item == preset.Item))
+                preset.Item.Hidden.Add(piece.Key);
+            _clothes.Save(preset);
+        }
+
+        _itemsVersion++;
+    }
+
+    /// <summary>How sure the fit is of itself, for in a tooltip. It is worked out in the background the first time it is asked for.</summary>
+    private string SureText(SculptPiece piece)
+    {
+        if (!piece.Item.Fitted.Contains(piece.Key) || _mesh is not { } body)
+            return string.Empty;
+
+        var key = (body, body.Version, piece.Shape.Version, Settings.ClothesFollow);
+        if (_checks.TryGetValue(piece, out var known) && known.Item1 == key)
+        {
+            if (known.Item2 is not { } check)
+                return string.Empty;
+
+            var words = check.Score >= 95f ? "very sure" : check.Score >= 88f ? "quite sure" : "not so sure, have a look at it";
+            return $"\n\nHow sure am I this fits well? {MathF.Min(99f, check.Score):F0}%, {words}.\nSkin that pokes through: {check.ExtraSkin:F1}%\nStretched to fit you: {check.Stretch:F1}%";
+        }
+
+        if (!_checking && !_fitting && !_painting)
+        {
+            _checking = true;
+            var sculpted = !(Settings.ClothesFollow && piece.FollowsSkin && body.IsChanged);
+            var skin = sculpted ? body.Current.ToArray() : body.Base;
+            var places = piece.Part.Positions.Select((p, v) => p + piece.Shape.Offsets[piece.Spots[v]]).ToArray();
+            _ = piece.Shown;
+            Task.Run(() =>
+            {
+                SculptCheck? check = null;
+                try
+                {
+                    check = SculptCheck.Of(piece, places, skin, SculptCheck.Below(piece, body));
+                }
+                catch (Exception ex)
+                {
+                    _logger.Error($"Checking a fit failed: {ex}");
+                }
+
+                _checks.AddOrUpdate(piece, Tuple.Create(key, check));
+                _checking = false;
+            });
+        }
+
+        return "\n\nHow sure am I this fits well? Checking...";
     }
 
     private void AfterHiding(ClothesPreset preset)
@@ -424,6 +625,7 @@ public sealed partial class SculptTab
         else
         {
             Im.Tooltip.Set($"Click to hide: {name}");
+            _lit = (target, _pointed.Part, SculptGroup.None);
         }
     }
 
@@ -469,18 +671,22 @@ public sealed partial class SculptTab
         if (fits == null || fits.Options.Count == 0)
             return;
 
-        NeuroStyle.Note(fits.Enabled ? "Saved in the mod:" : "Saved in the mod (the mod is off in Penumbra):");
+        if (!Im.Tree.Header($"Saved in the mod ({fits.Options.Count})###savedfits"))
+            return;
+
+        if (!fits.Enabled)
+            NeuroStyle.Note("The mod is off in Penumbra.");
         foreach (var name in fits.Options)
         {
             using var id = Im.Id.Push(name);
             if (DeleteButton("X", $"fit{preset.Id}{name}", new Vector2(60f * ImGuiHelpers.GlobalScale, 0)))
                 ChangeMod(item, () => _live.DeleteFromMod(_sources!, item, name));
-            CtrlHelper.AddHoverText("Deletes this option and its models from the mod, after asking once more. Your save here and the rest of the mod stay.");
+            CtrlHelper.AddHoverText("Deletes this saved fit from the mod. It asks once more before it does.\nThe rest of the mod stays, and so does your save here.");
             Im.Line.Same();
             var on = fits.On == name;
             if (CtrlHelper.Checkbox($"{name}###on", ref on))
                 ChangeMod(item, () => _live.TurnOn(_sources!, item, on ? name : ModOptionWriter.Off));
-            CtrlHelper.AddHoverText($"{name}\nTurns this option on or off in Penumbra. One can be on at a time. Off is the mod as it came.");
+            CtrlHelper.AddHoverText($"{name}\n\nTicked: your character wears this fit.\nNot ticked: you see the clothes as the mod came.\nOnly one fit can be on at a time.");
         }
     }
 
@@ -501,17 +707,6 @@ public sealed partial class SculptTab
 
     private void DrawPiece(ClothesPreset preset, SculptItem item, SculptPiece piece)
     {
-        var shown = !item.Hidden.Contains(piece.Key);
-        if (CtrlHelper.Checkbox($"##show{piece.Key}", ref shown))
-        {
-            if (!item.Hidden.Remove(piece.Key))
-                item.Hidden.Add(piece.Key);
-            _itemsVersion++;
-            _clothes.Save(preset);
-        }
-
-        CtrlHelper.AddHoverText("Show or hide it here in the view.");
-        Im.Line.Same();
         var fitted = item.Fitted.Contains(piece.Key) ? ", fitted" : string.Empty;
         if (NeuroStyle.Button(piece.Label + fitted, $"piece{piece.Key}", piece == _piece ? NeuroStyle.Selected : NeuroStyle.Choice, WideButton(1)))
         {
@@ -519,8 +714,22 @@ public sealed partial class SculptTab
             _shaping = _piece != null && !UsesGizmo;
         }
 
-        CtrlHelper.AddHoverText("Click to work on this piece. Click again to go back to the skin.");
+        CtrlHelper.AddHoverText("Click this piece, then press Refit this below it.\nWhile it is picked, the brushes work on it too.\nClick it again when you are done, to go back to the skin." + SureText(piece));
+        if (Im.Item.Hovered() && !item.Hidden.Contains(piece.Key))
+            _lit = (piece, -1, SculptGroup.None);
         if (piece != _piece)
+            return;
+
+        var inMod = item.Mod.Length > 0 && _sources != null;
+        using (Im.Disabled(!piece.CanFit || _fitting || _painting || _loadingItems || _mesh == null))
+        {
+            if (NeuroStyle.Button("Refit this", $"refit{piece.Key}", NeuroStyle.Selected, WideButton(1) with { Y = NeuroStyle.TallButton }))
+                Fit([piece], inMod ? preset : null);
+        }
+        CtrlHelper.AddHoverText(!piece.CanFit ? "This sits on your head or is hair, so there is nothing to fit."
+            : inMod ? "One click and it is done: fits only this piece to your body and saves it into the mod.\nThe original stays in the mod, so you can always go back."
+            : "One click and it is done: fits only this piece to your body.");
+        if (!Settings.Advanced)
             return;
 
         var half = WideButton(2);
@@ -530,11 +739,11 @@ public sealed partial class SculptTab
             if (!UsesGizmo)
                 _tool = SculptTool.Move;
         }
-        CtrlHelper.AddHoverText("Move, turn or scale all of it with the gizmo in the corner of the view.");
+        CtrlHelper.AddHoverText("Moves the whole piece without changing its shape.\nPick Move, Rotate or Scale under Brush, then drag the arrows or rings in the corner of the view.");
         Im.Line.Same();
         if (NeuroStyle.Button("Shape it", $"shape{piece.Key}", _shaping ? NeuroStyle.Selected : NeuroStyle.Choice, half))
             (_shaping, _spot) = (true, -1);
-        CtrlHelper.AddHoverText("Use the brushes on this piece, the same way as on the skin.");
+        CtrlHelper.AddHoverText("Changes the shape of this piece with the brushes, the same way as on the skin.\nGood for fixing a small spot where skin pokes through.");
 
         using (Im.Disabled(!item.Places.ContainsKey(piece.Key)))
         {
@@ -546,16 +755,28 @@ public sealed partial class SculptTab
                 Save(preset);
             }
         }
-        CtrlHelper.AddHoverText("Back to the place where the mod has it. Its shape stays.");
+        CtrlHelper.AddHoverText("Undoes moving, turning and scaling of this piece.\nChanges made with the brushes and the fit stay.");
     }
 
     private void Pick(SculptPiece? piece)
         => (_piece, _spot, _shaping) = (piece, -1, false);
 
+    private void DrawOriginalLook()
+        => Settings.FitOriginal = DrawSlider("Original look", "##fitoriginal", Settings.FitOriginal, $"{Settings.FitOriginal:F0} of 100", 0f, 100f,
+            "How much the clothes keep the look their maker gave them.\n\n"
+          + "High: folds and lines stay as they were. The clothes can lie a tiny bit further from your skin.\n"
+          + "Low: the clothes follow every little bump of your body, so they look painted on.\n\n"
+          + "Not sure? Leave it at 100, that is closest to the original.\nIt does nothing until you fit the clothes again.");
+
     private void DrawFitSettings()
     {
-        Settings.FitGap = DrawSlider("Gap", "##fitgap", Settings.FitGap, $"{Settings.FitGap:F1} mm", 0.5f, 10f, "How far above your skin the clothes lie. More helps if skin still pokes through while moving.");
-        Settings.FitSnug = DrawSlider("Snug", "##fitsnug", Settings.FitSnug, $"{Settings.FitSnug:F0} of 100", 0f, 100f, "How much loose clothes are pulled in. 0 only moves them where your body is in the way.");
+        Settings.FitGap = DrawSlider("Gap", "##fitgap", Settings.FitGap, $"{Settings.FitGap:F1} mm", 0.5f, 10f,
+            "The smallest space between your skin and the clothes.\n\n"
+          + "Higher: use this if your skin pokes through while you move.\nLower: closer to your skin.\n\nNot sure? Leave it at 2 mm. Then fit the clothes again.");
+        Settings.FitSnug = DrawSlider("Snug", "##fitsnug", Settings.FitSnug, $"{Settings.FitSnug:F0} of 100", 0f, 100f,
+            "How much loose clothes are pulled towards your skin.\n\n"
+          + "0 to 50: they hang as loose as the maker made them, if the mod shows what body they were made for.\nAbove 50: tighter than the maker made them.\n\n"
+          + "For the original look, stay at 50 or lower. Then fit the clothes again.");
     }
 
     /// <summary>Fits pieces to the body in the view, starting from the shape they have now.</summary>
@@ -568,17 +789,20 @@ public sealed partial class SculptTab
 
         // Clothes that follow the sculpt do so on top of the fit, so they are fitted to the body without it.
         // Jewelry does not follow it, so that is fitted to the sculpted body.
-        var (body, follow, gap, snug) = (_mesh!, Settings.ClothesFollow, Settings.FitGap * 0.001f, Settings.FitSnug * 0.01f);
+        var (body, follow, gap, snug, original) = (_mesh!, Settings.ClothesFollow, Settings.FitGap * 0.001f, Settings.FitSnug * 0.01f, Settings.FitOriginal * 0.01f);
+
+        // Fitting a fit again would pile up, and other settings would hardly show. What was made with the brushes is kept.
+        var fresh = pieces.Where(p => !p.Shape.IsChanged || p.Item.IsJustFitted(p.ShapeKey)).ToHashSet();
         Task.Run(() =>
         {
-            var results = new List<(SculptPiece, SculptFitResult)>();
+            var results = new List<(SculptPiece, SculptFitResult, bool)>();
             try
             {
                 foreach (var group in pieces.GroupBy(p => !(follow && p.FollowsSkin && body.IsChanged)))
                 {
                     var fit = new SculptFit(body, group.Key);
                     if (!fit.IsEmpty)
-                        results.AddRange(group.Select(p => (p, fit.Fit(p, gap, snug))));
+                        results.AddRange(group.Select(p => (p, fit.Fit(p, gap, snug, original, fresh.Contains(p)), fresh.Contains(p))));
                 }
             }
             catch (Exception ex)
@@ -591,7 +815,7 @@ public sealed partial class SculptTab
         });
     }
 
-    private void TakeFit(List<(SculptPiece Piece, SculptFitResult Result)> results)
+    private void TakeFit(List<(SculptPiece Piece, SculptFitResult Result, bool Fresh)> results)
     {
         _fitting = false;
         var save = _saveAfterFit;
@@ -605,11 +829,17 @@ public sealed partial class SculptTab
         }
 
         var (before, after) = (0, 0);
-        foreach (var (piece, result) in results)
+        foreach (var (piece, result, fresh) in results)
         {
             piece.Shape.Apply(result.Offsets);
             piece.Item.Fitted.Add(piece.Key);
             StoreShape(piece);
+
+            // Only if it started from how the mod came, or brush work from before would be lost the next time.
+            if (fresh)
+                piece.Item.MarkFit(piece.ShapeKey);
+            else
+                piece.Item.FitMarks.Remove(piece.ShapeKey);
             (before, after) = (before + result.InsideBefore, after + result.InsideAfter);
         }
 
@@ -647,7 +877,8 @@ public sealed partial class SculptTab
                 pbd = new PbdFile(deformer);
 
             var models = new Dictionary<string, byte[]>();
-            foreach (var piece in pieces.Where(p => item.Changes(p.Key)))
+            var switches = new List<PartSwitch>();
+            foreach (var piece in pieces.Where(p => item.Switches || item.Changes(p.Key)))
             {
                 if (ModOptionWriter.IsOurs(piece.Source.File) || _live.ReadFile(piece.Source.File, piece.Source.GamePath) is not { Length: > 0 } bytes)
                     continue;
@@ -657,8 +888,18 @@ public sealed partial class SculptTab
                 var steps = race == sources.Race || race == 0 || sources.Race == 0 || pbd == null ? null : ModelMeshLoader.GetDeformers(pbd, sources.Race, race);
                 var shape = item.Shapes.GetValueOrDefault(piece.ShapeKey) is { } saved ? new SculptField(SculptField.Unpack(saved), SculptGroup.Body) : null;
                 if ((ModelMeshLoader.Reshape(hidden ?? bytes, null, steps, sources.BoneParents, true, item.Places.GetValueOrDefault(piece.Key), shape,
-                        shape != null && item.Fitted.Contains(piece.Key) ? bones : null) ?? hidden) is { } changed)
-                    models[piece.Source.GamePath] = changed;
+                        shape != null && item.Fitted.Contains(piece.Key) ? bones : null) ?? hidden ?? (item.Switches ? bytes : null)) is not { } changed)
+                    continue;
+
+                if (item.Switches)
+                {
+                    (changed, var parts) = ModelMeshLoader.AddSwitches(changed, piece.Source.GamePath);
+                    switches.AddRange(parts);
+                    if (parts.Count == 0 && !item.Changes(piece.Key))
+                        continue;
+                }
+
+                models[piece.Source.GamePath] = changed;
             }
 
             if (models.Count == 0)
@@ -667,7 +908,7 @@ public sealed partial class SculptTab
                 return;
             }
 
-            _itemMessage = before + _live.AddToMod(sources, preset, models);
+            _itemMessage = before + _live.AddToMod(sources, preset, models, switches);
             _modFits.Remove(item.Mod);
             _mods.Remove(item.Mod);
             LoadItems(true);
@@ -679,15 +920,54 @@ public sealed partial class SculptTab
         }
     }
 
+    /// <summary>The options of the loaded mods, next to the list with parts.</summary>
+    private void DrawOptionsMenu(float width)
+    {
+        Im.Item.SetNextWidth(width);
+        using var combo = Im.Combo.Begin("##modOptions"u8, "Mod options"u8, ComboFlags.HeightLargest);
+        if (!combo)
+        {
+            CtrlHelper.AddHoverText("Choose the size, parts or version of the mod you loaded.\nThe same options as in Penumbra.");
+            return;
+        }
+
+        Im.Dummy(new Vector2(320f * ImGuiHelpers.GlobalScale, 0f));
+        using var wait = Im.Disabled(_fitting || _painting || _loadingItems);
+        foreach (var preset in OpenClothes.Where(c => c.Item.Mod.Length > 0))
+        {
+            using var id = Im.Id.Push($"{preset.Id}");
+            NeuroStyle.Note(preset.Name);
+            if (NeuroStyle.Button("Open this mod in Penumbra", "penumbra", NeuroStyle.Choice, new Vector2(Im.ContentRegion.Available.X, 0)))
+            {
+                try
+                {
+                    if (!_live.OpenInPenumbra(preset.Item))
+                        _itemMessage = "Penumbra could not open this mod.";
+                }
+                catch (Exception ex)
+                {
+                    _itemMessage = "Could not open Penumbra. Is it loaded?";
+                    _logger.Error($"Opening a mod in Penumbra failed: {ex}");
+                }
+            }
+
+            if (_mods.TryGetValue(preset.Item.Mod, out var mod) && mod.Groups.Count > 0)
+                DrawOptions(preset, preset.Item, mod);
+            else if (!_loadingItems)
+                NeuroStyle.Note("This mod has no options for clothes.");
+        }
+    }
+
     private void DrawOptions(ClothesPreset preset, SculptItem item, ModModels mod)
     {
         if (Im.Button("Same as in Penumbra##sync"u8, WideButton(1)))
         {
             item.Options = PenumbraOptions(item) ?? new();
             Save(preset);
+            _fitAfterLoad = preset;
             LoadItems();
         }
-        CtrlHelper.AddHoverText("Options changed here are only for this view. Penumbra keeps its own.");
+        CtrlHelper.AddHoverText("Uses the options you chose for this mod in Penumbra.\n\nOptions you change below only count here, for the view and for fitting.\nNothing changes in Penumbra.");
 
         var defaults = mod.Defaults();
         for (var g = 0; g < mod.Groups.Count; g++)
@@ -727,6 +1007,7 @@ public sealed partial class SculptTab
 
             item.Options[group.Name] = changed;
             Save(preset);
+            _fitAfterLoad = preset;
             LoadItems();
         }
     }
@@ -814,6 +1095,7 @@ public sealed partial class SculptTab
         _moves.RemoveAll(m => !open.Contains(m.Item));
         _undoneMoves.RemoveAll(m => !open.Contains(m.Item));
         RepairShapes();
+        _frame |= _focus != Guid.Empty && _pieces.Count > 0;
     }
 
     /// <summary>Version 0.1.1.7 saved wrong directions for thin fabric, which gave black marks. Storing a shape again makes them right.</summary>
@@ -853,7 +1135,7 @@ public sealed partial class SculptTab
         if (_fitAfterLoad is { } fresh && !_loadingItems && !_fitting && !_loading)
         {
             _fitAfterLoad = null;
-            if (_mesh != null && _pieces.Where(p => p.Item == fresh.Item && p.CanFit).ToList() is { Count: > 0 } ready)
+            if (_mesh != null && _pieces.Where(p => p.Item == fresh.Item && p.CanFit && !p.Shape.IsChanged).ToList() is { Count: > 0 } ready)
                 Fit(ready);
         }
 
@@ -918,18 +1200,45 @@ public sealed partial class SculptTab
 
             var shaping = piece == _piece && _shaping;
             var color = piece == _piece && !shaping ? new Vector3(1f, 0.6f, 0.8f) : new Vector3(0.95f, 0.82f, 0.6f);
+            var lit = piece == _lit.Piece ? piece.PlacesOf(_lit.Part) : null;
+            var other = _lit != default;
             Parallel.For(0, (piece.Places.Length + 4095) / 4096, block =>
             {
                 for (var v = block * 4096; v < Math.Min(piece.Places.Length, (block + 1) * 4096); v++)
                 {
                     _corners[from + v] = Vector3.Transform(piece.Places[v], view);
-                    var own = shaping ? Vector3.Lerp(color, new Vector3(1f, 0.45f, 0.75f), MathF.Max(_glow[piece.Spots[v]], _glowMirror[piece.Spots[v]]) * 0.8f) : color;
+                    var own = shaping ? BrushColor(color, MathF.Max(_glow[piece.Spots[v]], _glowMirror[piece.Spots[v]])) : color;
+                    if (other)
+                        own = lit?[v] == true ? LitColor : own * Dimmed;
                     _colors[from + v] = own * (60f + 165f * MathF.Abs(Vector3.Dot(piece.Normals[v], toViewer)));
                 }
             });
             _drawn.Add((_corners, _pieceIndices[i]));
         }
+
+        // Shoes bring feet of their own, such as bent ones for high heels.
+        foreach (var piece in _pieces.Where(ReplacesFeet))
+        {
+            if (piece.Shape.Parts.Count < 2)
+                continue;
+
+            var from = at;
+            var (current, normals, place) = (piece.Shape.Current, piece.Shape.Normals, piece.Place);
+            var shade = _lit != default || _litBit >= 0 ? Dimmed : 1f;
+            for (var v = 0; v < current.Count; v++)
+            {
+                _corners[from + v] = Vector3.Transform(place.Apply(current[v]), view);
+                _colors[from + v] = new Vector3(0.95f, 0.95f, 1f) * shade * (60f + 165f * MathF.Abs(Vector3.Dot(normals[v], toViewer)));
+            }
+
+            _drawn.Add((_corners, piece.Shape.Parts[1].Indices.Select(s => s + from).ToArray()));
+            at += current.Count;
+        }
     }
+
+    /// <summary>The game takes the bare feet away when shoes are worn.</summary>
+    private static bool ReplacesFeet(SculptPiece piece)
+        => piece.Key.EndsWith("_sho", StringComparison.Ordinal) && !piece.Item.Hidden.Contains(piece.Key);
 
     private void StartMove(SculptPiece piece)
     {

@@ -4,6 +4,7 @@ using NeuroBoneEditor.Configuration.Data;
 using NeuroBoneEditor.Core;
 using NeuroBoneEditor.Core.Helpers;
 using NeuroBoneEditor.Core.Services;
+using NeuroBoneEditor.Profiles;
 using Dalamud.Plugin;
 using ECommonsLite;
 using Penumbra.GameData.Actors;
@@ -44,6 +45,7 @@ public sealed class NeuroBoneEditor : IDalamudPlugin
             _services.GetService<NeuroBoneEditorIpc>();
             _services.GetService<NeuroWindowSystem>();
             _services.GetService<CommandService>();
+            _services.GetService<NeuroLinkLogin>();
 
             Logger.Information($"Neuro Bone Editor {VersionHelper.Version} ({ThisAssembly.Git.Commit}+{ThisAssembly.Git.Sha}) [FantasiaPlus] started");
 

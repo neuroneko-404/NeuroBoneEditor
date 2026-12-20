@@ -21,6 +21,22 @@ public partial class BoneEditorPanel
         return viewSize with { X = viewSize.X - MathF.Min(column, viewSize.X * 0.4f) };
     }
 
+    /// <summary>How long the pink marks stay away after the values were touched, in milliseconds.</summary>
+    private const long MarksRest = 1500;
+
+    private long _marksBackAt;
+    private bool _valuesHeld;
+
+    /// <summary>The pink marks on the picked bone are in the way while looking at what a value does.</summary>
+    private bool MarksHidden
+        => Environment.TickCount64 < _marksBackAt;
+
+    private void HideMarks()
+    {
+        _marksBackAt = Environment.TickCount64 + MarksRest;
+        _highlightManager.Clear();
+    }
+
     private void DrawValuesPanel(Vector2 min, Vector2 max)
     {
         if (string.IsNullOrEmpty(_viewSelected))
@@ -40,9 +56,17 @@ public partial class BoneEditorPanel
         var top = MathF.Max(max.Y - height - 8f * scale, GizmoToggle(GizmoModes.Length - 1).Max.Y + 10f * scale);
         height = MathF.Min(height, max.Y - top - 8f * scale);
 
+        // A slider that is being dragged still counts once the mouse leaves the panel.
+        var corner = new Vector2(max.X - width - 8f * scale, top);
+        var mouse = Im.Mouse.Position;
+        var inside = mouse.X >= corner.X && mouse.Y >= corner.Y && mouse.X < corner.X + width && mouse.Y < corner.Y + height;
+        _valuesHeld = Im.Mouse.IsDown(MouseButton.Left) && (_valuesHeld || inside && Im.Mouse.IsClicked(MouseButton.Left));
+        if (inside && !_viewDragging && !Im.Mouse.IsDown(MouseButton.Right) || _valuesHeld)
+            HideMarks();
+
         // A child window gets the mouse before the 3D view behind it.
         var after = Im.Cursor.ScreenPosition;
-        Im.Cursor.ScreenPosition = new Vector2(max.X - width - 8f * scale, top);
+        Im.Cursor.ScreenPosition = corner;
         using (Im.Color.Push(ImGuiColor.ChildBackground, new Vector4(0.10f, 0.09f, 0.14f, 0.94f)))
         using (var child = Im.Child.Begin("viewerValues"u8, new Vector2(width, height), true, WindowFlags.NoMove))
         {
@@ -94,7 +118,6 @@ public partial class BoneEditorPanel
 
             _axisTint = null;
             ended |= axisEnded;
-            NotifyBoneHover(codename);
         }
 
         Axis(rotating ? "Roll" : "X", 0, AxisXTint);
@@ -105,11 +128,11 @@ public partial class BoneEditorPanel
             AxisLabel("All");
             changed |= TrackedFullBoneSlider("##value-all", ref vector, out var allEnded);
             ended |= allEnded;
-            NotifyBoneHover(codename);
         }
 
         if (changed)
         {
+            HideMarks();
             transform.UpdateAttribute(_editingAttribute, vector, propagate);
             ApplyBoneTransform(bone, transform);
         }

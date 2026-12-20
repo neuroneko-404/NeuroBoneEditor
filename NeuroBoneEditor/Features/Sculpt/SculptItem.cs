@@ -49,8 +49,29 @@ public sealed class SculptItem
     /// <summary>The pieces that were fitted to the body.</summary>
     public HashSet<string> Fitted { get; set; } = new();
 
+    /// <summary>The shapes as the last fit made them, shortened. While they are still the same, a new fit can start over from how the mod came.</summary>
+    public Dictionary<string, string> FitMarks { get; set; } = new();
+
+    private static string Mark(string shape)
+        => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(shape)).AsSpan(0, 12));
+
+    public void MarkFit(string shapeKey)
+    {
+        if (Shapes.TryGetValue(shapeKey, out var shape))
+            FitMarks[shapeKey] = Mark(shape);
+        else
+            FitMarks.Remove(shapeKey);
+    }
+
+    /// <summary>Whether nothing was changed by hand since the last fit.</summary>
+    public bool IsJustFitted(string shapeKey)
+        => Shapes.TryGetValue(shapeKey, out var shape) && FitMarks.TryGetValue(shapeKey, out var mark) && mark == Mark(shape);
+
     /// <summary>Fitted pieces hang on the same bones as the body, such as those of YAS and IVCS.</summary>
     public bool MatchBones { get; set; } = true;
+
+    /// <summary>Saving into the mod also adds ticks to Penumbra that hide the parts.</summary>
+    public bool Switches { get; set; }
 
     [Newtonsoft.Json.JsonIgnore]
     public bool IsChanged
@@ -68,7 +89,8 @@ public sealed class SculptItem
         {
             Mod = Mod, Name = Name, Options = Options.ToDictionary(o => o.Key, o => o.Value.ToList()),
             Places = new Dictionary<string, SculptPlace>(Places), Hidden = new HashSet<string>(Hidden),
-            Shapes = new Dictionary<string, string>(Shapes), Fitted = new HashSet<string>(Fitted), MatchBones = MatchBones,
+            Shapes = new Dictionary<string, string>(Shapes), Fitted = new HashSet<string>(Fitted), MatchBones = MatchBones, Switches = Switches,
+            FitMarks = new Dictionary<string, string>(FitMarks),
             Off = Off.ToDictionary(o => o.Key, o => o.Value.ToHashSet())
         };
 }
@@ -143,7 +165,7 @@ public sealed class SculptPiece
 
     /// <summary>Whether it lies on the body. Mods also use the slots of rings, earrings and hats for garters, piercings and chains, so for those it depends on the model.</summary>
     public bool CanFit
-        => _canFit ??= Slot is "top" or "glv" or "dwn" or "sho" or "nek" or "wrs" || IsLoose && SculptFit.LiesOnBody(Shape);
+        => _canFit ??= Slot is "top" or "glv" or "dwn" or "sho" or "nek" or "wrs" || IsLoose && SculptFit.LiesOnBody(Shape) || SculptRing.IsRing(this);
 
     private bool? _canFit;
 
@@ -252,6 +274,27 @@ public sealed class SculptPiece
         else
             Item.Off.Remove(ShapeKey);
         (_shown, _shaped) = (null, -1);
+    }
+
+    /// <summary>Which places belong to a part.</summary>
+    /// <param name="part">Counted as in the part names of the model, or -1 for all of them.</param>
+    public bool[] PlacesOf(int part)
+    {
+        var found = new bool[Places.Length];
+        if (part < 0)
+        {
+            Array.Fill(found, true);
+            return found;
+        }
+
+        _ = Shown;
+        for (var i = 0; i < _corners.Length; i++)
+        {
+            if (Part.TriangleParts[i / 3] == part)
+                found[_corners[i]] = true;
+        }
+
+        return found;
     }
 
     /// <summary>The part closest to a place in the view.</summary>

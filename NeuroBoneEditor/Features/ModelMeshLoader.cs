@@ -533,6 +533,9 @@ public static partial class ModelMeshLoader
         return TransformMatrix.Identity;
     }
 
+    [GeneratedRegex(@"piercing|pube|pubic", RegexOptions.IgnoreCase)]
+    private static partial Regex SeeThroughRegex();
+
     [GeneratedRegex(@"^atr_[a-z]v_([a-j])$", RegexOptions.IgnoreCase)]
     private static partial Regex AttributeRegex();
 
@@ -575,12 +578,12 @@ public static partial class ModelMeshLoader
                 off |= 1u << i;
         }
 
-        // Body mods carry every piercing style at once and hide them with a see-through texture, which the viewer does not read.
-        bool IsPiercing(int m) => mdl.Meshes[m].MaterialIndex < mdl.Materials.Length
-            && mdl.Materials[mdl.Meshes[m].MaterialIndex].Contains("piercing", StringComparison.OrdinalIgnoreCase);
+        // Body mods carry every piercing style at once, and flat cards for body hair just above the skin. Both are mostly see-through by their texture,
+        // which the viewer does not read: they would show as solid patches with jagged edges. In the game they still follow the skin around them.
+        bool IsSeeThrough(int m) => mdl.Meshes[m].MaterialIndex < mdl.Materials.Length && SeeThroughRegex().IsMatch(mdl.Materials[mdl.Meshes[m].MaterialIndex]);
         for (var m = first; m < last; m++)
         {
-            if (IsPiercing(m) || skinOnly && !IsSkin(m) || withoutSkin && IsSkin(m))
+            if (IsSeeThrough(m) || skinOnly && !IsSkin(m) || withoutSkin && IsSkin(m))
                 continue;
 
             var mesh = mdl.Meshes[m];

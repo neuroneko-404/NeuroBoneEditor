@@ -64,7 +64,9 @@ public sealed class NeuroLinkPlugins(IDalamudPluginInterface pi, Logger logger)
             Moodles.AddRange(presets.Select(p => (p.Item1, "Preset: " + p.Item2)).OrderBy(p => p.Item2));
             Moodles.AddRange(pi.GetIpcSubscriber<List<(Guid, uint, string, string)>>("Moodles.GetRegisteredMoodlesV2").InvokeFunc()
                 .Select(m => (m.Item1, m.Item3)).OrderBy(m => m.Item2));
-            return Moodles.Count == 0 ? "nothing made yet" : string.Empty;
+            var note = Moodles.Count == 0 ? "nothing made yet" : string.Empty;
+            Moodles.Insert(0, (NeuroPreset.NoMoodle, "(take off the moodles of my other presets)"));
+            return note;
         });
 
         LociNote = Load(Loci, () =>
@@ -121,6 +123,47 @@ public sealed class NeuroLinkPlugins(IDalamudPluginInterface pi, Logger logger)
     public string TitleData(Guid id)
         => _titleData.GetValueOrDefault(id, string.Empty);
 
+    /// <summary>The titles of all characters that Honorific knows, by what they say. Those of an alt can be used on any character.</summary>
+    public Dictionary<string, string> AllTitles()
+    {
+        var found = new Dictionary<string, string>();
+        foreach (var data in _titleData.Values.Where(d => d != RemoveTitle))
+            found.TryAdd(TitleName(data), data);
+
+        try
+        {
+            // Honorific only lists them per character, so its own file says which characters there are. It is only read.
+            var file = Path.Combine(Path.GetDirectoryName(pi.ConfigFile.FullName)!, "Honorific.json");
+            if (!File.Exists(file))
+                return found;
+
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var text = new StreamReader(stream);
+            using var reader = new JsonTextReader(text);
+            var ask = pi.GetIpcSubscriber<string, uint, JArray>("Honorific.GetCharacterTitleList");
+            foreach (var world in (JObject.Load(reader)["WorldCharacterDictionary"] as JObject)?.Properties() ?? [])
+            {
+                if (!uint.TryParse(world.Name, out var worldId) || world.Value is not JObject characters)
+                    continue;
+
+                foreach (var name in characters.Properties().Select(c => c.Name).Where(n => n != "$type"))
+                {
+                    foreach (var title in ask.InvokeFunc(name, worldId).OfType<JObject>())
+                    {
+                        var data = title.ToString(Formatting.None);
+                        found.TryAdd(TitleName(data), data);
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.Debug($"NeuroLink could not read the titles of all characters: {ex.Message}");
+        }
+
+        return found;
+    }
+
     public string ApplyTitle(int index, string data)
     {
         if (data == RemoveTitle)
@@ -141,6 +184,9 @@ public sealed class NeuroLinkPlugins(IDalamudPluginInterface pi, Logger logger)
             pi.GetIpcSubscriber<Guid, IPlayerCharacter, object>(_moodlePresets.Contains(other) ? "Moodles.RemovePresetByPlayerV2" : "Moodles.RemoveMoodleByPlayerV2")
                 .InvokeAction(other, player);
         }
+
+        if (id == NeuroPreset.NoMoodle)
+            return "taken off";
 
         pi.GetIpcSubscriber<Guid, IPlayerCharacter, object>(_moodlePresets.Contains(id) ? "Moodles.ApplyPresetByPlayerV2" : "Moodles.AddOrUpdateMoodleByPlayerV2")
             .InvokeAction(id, player);

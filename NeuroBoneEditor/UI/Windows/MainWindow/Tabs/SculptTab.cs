@@ -8,6 +8,7 @@ using NeuroBoneEditor.Core.Helpers;
 using NeuroBoneEditor.Features;
 using NeuroBoneEditor.Features.Posing;
 using NeuroBoneEditor.Features.Sculpt;
+using NeuroBoneEditor.Profiles;
 using NeuroBoneEditor.UI.Windows.Controls;
 using NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
 
@@ -36,6 +37,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private readonly PluginConfiguration _configuration;
     private readonly SculptPresetStore _store;
     private readonly ClothesStore _clothes;
+    private readonly NeuroPresetStore _links;
     private readonly SculptLive _live;
     private readonly ITextureProvider _textures;
     private readonly Logger _logger;
@@ -50,6 +52,14 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
     private SculptTool _tool = SculptTool.PullOut;
     private SculptGroup _shown = SculptGroup.All;
+
+    /// <summary>What the mouse points at in a list, to light up in the view: a piece of clothing with one of its parts or -1 for all, or a part of the body.</summary>
+    private (SculptPiece? Piece, int Part, SculptGroup Body) _lit;
+    /// <summary>Pieces of the head and tail that are hidden in the view, by name so they stay hidden when the body is loaded again.</summary>
+    private readonly HashSet<(SculptGroup, string)> _hiddenBits = [];
+    private int _litBit = -1;
+    private static readonly Vector3 LitColor = new(1f, 0.45f, 0.75f);
+    private const float Dimmed = 0.55f;
     private bool _showChanges = true;
 
     private float _yaw;
@@ -83,8 +93,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private Matrix4x4 _imageView;
     private bool _drawFailed;
 
-    public SculptTab(PluginConfiguration configuration, SculptPresetStore store, ClothesStore clothes, SculptLive live, ITextureProvider textures, Logger logger)
+    public SculptTab(PluginConfiguration configuration, SculptPresetStore store, ClothesStore clothes, SculptLive live, NeuroPresetStore links, ITextureProvider textures, Logger logger)
     {
+        _links = links;
         _configuration = configuration;
         _store = store;
         _clothes = clothes;
@@ -124,6 +135,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             if (loaded.Item1 != null)
             {
                 _mesh = loaded.Item1;
+                _mesh.Hide(_hiddenBits);
                 _spot = -1;
                 _frame = true;
                 _drawFailed = false;
@@ -198,7 +210,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                 Pick(null);
             _store.SaveSettings();
         }
-        CtrlHelper.AddHoverText("Shows every tool and setting: fitting and saving apart from each other, the gap and tightness, moving and shaping single pieces, and more. Leave it off to keep it simple.");
+        CtrlHelper.AddHoverText("Off: only the buttons most people need.\nOn: shows everything, such as how tight clothes sit and moving single pieces.\n\nNew here? Leave it off. You can switch at any time and nothing gets lost.");
         DrawPresets();
         DrawBrush();
         DrawLive();
@@ -232,13 +244,13 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         }
 
         Im.Line.Spacing();
-        Settings.BrushSize = DrawSlider("Size", "##size", Settings.BrushSize, $"{Settings.BrushSize:F0} mm", 5f, 250f, "How far the brush reaches around the mouse.");
+        Settings.BrushSize = DrawSlider("Size", "##size", Settings.BrushSize, $"{Settings.BrushSize:F0} mm", 5f, 250f, "How big the brush is. The circle in the view shows it.\nHigher: changes a wide area softly.\nLower: only changes a small detail.");
         if (_tool is SculptTool.PullOut or SculptTool.PushIn)
-            Settings.PullSpeed = DrawSlider("Strength", "##speed", Settings.PullSpeed, $"{Settings.PullSpeed:F0} mm per second", 1f, 60f, "How fast the skin moves while you hold the mouse.");
+            Settings.PullSpeed = DrawSlider("Strength", "##speed", Settings.PullSpeed, $"{Settings.PullSpeed:F0} mm per second", 1f, 60f, "How fast the skin moves while you hold the mouse.\nHigher: big changes quickly.\nLower: slower and easier to control. Start low if you are new to this.");
         else if (_tool != SculptTool.Grab && !UsesGizmo)
-            Settings.SmoothStrength = DrawSlider("Strength", "##strength", Settings.SmoothStrength, $"{Settings.SmoothStrength:F0} of 100", 1f, 100f, "How fast the brush works while you hold the mouse.");
+            Settings.SmoothStrength = DrawSlider("Strength", "##strength", Settings.SmoothStrength, $"{Settings.SmoothStrength:F0} of 100", 1f, 100f, "How strongly the brush works while you hold the mouse.\nHigher: you see the change right away.\nLower: small steps, easier to stop in time.");
         if (Settings.Advanced)
-            Settings.Limit = DrawSlider("Limit", "##limit", Settings.Limit, $"{Settings.Limit:F0} mm", 5f, 150f, "The skin can not be moved further than this from where it started.");
+            Settings.Limit = DrawSlider("Limit", "##limit", Settings.Limit, $"{Settings.Limit:F0} mm", 5f, 150f, "A safety stop: skin can never move further than this from where it started.\nHigher: allows bigger shapes, but they can look stretched.\nLower: keeps you close to the original body.");
 
         var mirror = Settings.Mirror;
         if (CtrlHelper.Checkbox("Mirror left and right", ref mirror))
@@ -246,6 +258,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             Settings.Mirror = mirror;
             _store.SaveSettings();
         }
+        CtrlHelper.AddHoverText("On: what you do on one side also happens on the other side, so both stay the same.\nOff: only the side you touch changes.");
 
         var target = Target;
         using (Im.Disabled(_fitting || (MovesWhole ? _moves.Count == 0 : target is not { CanUndo: true })))
@@ -263,6 +276,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                 }
             }
         }
+        CtrlHelper.AddHoverText("Takes back the last thing you did.\nPress it again to go back further.");
 
         Im.Line.Same();
         using (Im.Disabled(_fitting || (MovesWhole ? _undoneMoves.Count == 0 : target is not { CanRedo: true })))
@@ -280,14 +294,71 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                 }
             }
         }
+        CtrlHelper.AddHoverText("Pressed Undo too often? This brings the change back.");
 
         using (Im.Disabled(target == null || _painting || _fitting || MovesWhole))
         {
             if (Im.Button("Start over##clear"u8, WideButton(1)) && target!.Clear())
                 SaveShape();
         }
-        CtrlHelper.AddHoverText("Back to the original shape. You can undo this.");
+        CtrlHelper.AddHoverText("Removes all sculpting from what you are working on now.\nPressed it by accident? Use Undo.");
 
+    }
+
+    private void DrawBodyToggle(int i)
+    {
+        var shown = (_shown & PartNames[i].Group) != 0;
+        if (CtrlHelper.Checkbox($"{PartNames[i].Name}##part{i}", ref shown))
+            _shown ^= PartNames[i].Group;
+        if (Im.Item.Hovered())
+            _lit = (null, -1, PartNames[i].Group);
+        CtrlHelper.AddHoverText("Show or hide this part here in the view. Nothing changes in the game.\nThe brush can not touch hidden parts.");
+    }
+
+    /// <summary>A box for every loose piece of the face, ears or tail, such as horns.</summary>
+    private void DrawBits(SculptGroup group)
+    {
+        if (_mesh is not { } mesh || (_shown & group) == 0 || mesh.Pieces.Count(p => p.Group == group) < 2)
+            return;
+
+        using var indent = Im.Indent();
+        var used = new Dictionary<string, int>();
+        for (var i = 0; i < mesh.Pieces.Count; i++)
+        {
+            var piece = mesh.Pieces[i];
+            if (piece.Group != group)
+                continue;
+
+            var name = BitName(piece.Name);
+            var number = used[name] = used.GetValueOrDefault(name) + 1;
+            var shown = !_hiddenBits.Contains((group, piece.Name));
+            if (CtrlHelper.Checkbox($"{(number > 1 ? $"{name} {number}" : name)}##bit{i}", ref shown))
+            {
+                if (!_hiddenBits.Remove((group, piece.Name)))
+                    _hiddenBits.Add((group, piece.Name));
+                mesh.Hide(_hiddenBits);
+            }
+
+            if (Im.Item.Hovered() && shown)
+                _litBit = i;
+            CtrlHelper.AddHoverText($"Show or hide this piece here in the view, such as horns or ears.\nNothing changes in the game.\n\nNot sure which one it is? Point at it and look for the pink piece.\nName in the file: {piece.Name}");
+        }
+    }
+
+    /// <summary>The names in the files are short codes, so say what they mean where that is known.</summary>
+    private static string BitName(string name)
+    {
+        var words = name.ToLowerInvariant().Split(' ');
+        bool Has(params string[] any) => words.Any(any.Contains);
+        return Has("hrn") ? "Horns"
+            : Has("mim") || words.Any(w => w.StartsWith("ears") || w.EndsWith("ears") || w is "ear" or "ear2") ? "Ears"
+            : Has("iri") ? "Eyes"
+            : Has("teeth") ? "Teeth"
+            : Has("kao") && !Has("fv") || Has("fac") && Has("a") ? "Face"
+            : Has("etc") ? "Lashes and brows"
+            : Has("fv") ? "Extra"
+            : words.Any(w => w.Contains("tail")) ? "Tail"
+            : "Part";
     }
 
     private void DrawParts()
@@ -295,33 +366,18 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         if (!NeuroStyle.Fold(_configuration, "sculpt.view", "View", string.Empty, NeuroStyle.View))
             return;
 
-        var half = WideButton(2);
-        for (var i = 0; i < PartNames.Length; i++)
-        {
-            if (i % 2 == 1)
-            {
-                Im.Line.Same();
-                Im.Cursor.X = half.X + Im.Style.ItemSpacing.X + Im.Style.WindowPadding.X;
-            }
-
-            var shown = (_shown & PartNames[i].Group) != 0;
-            if (CtrlHelper.Checkbox($"{PartNames[i].Name}##part{i}", ref shown))
-                _shown ^= PartNames[i].Group;
-            CtrlHelper.AddHoverText("Hidden parts are also safe from the brush.");
-        }
-
         CtrlHelper.Checkbox("Color what is changed", ref _showChanges);
         using (Im.Disabled(_loading))
         {
             if (Im.Button("Reload models##reload"u8, WideButton(1)))
                 LoadModels();
         }
-        CtrlHelper.AddHoverText("Load your body again after changing body mods. Your sculpt is put on the new body.");
+        CtrlHelper.AddHoverText("Press this after you changed your body or body mods in the game.\nThe view then shows your new body, with your sculpt on it.");
     }
 
     private float DrawSlider(string name, string id, float value, string text, float low, float high, string help)
     {
-        Im.Item.SetNextWidth(Im.ContentRegion.Available.X - Im.Font.CalculateSize("Strength"u8).X - Im.Style.ItemSpacing.X);
+        Im.Item.SetNextWidth(Im.ContentRegion.Available.X - Im.Font.CalculateSize(name.Length > 8 ? name : "Strength").X - Im.Style.ItemSpacing.X);
         Im.Slider(id, ref value, text, low, high);
         if (Im.Item.DeactivatedAfterEdit)
             _store.SaveSettings();
@@ -356,13 +412,13 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             var third = WideButton(3);
             if (NeuroStyle.Button("New", "new", NeuroStyle.View, third))
                 _store.Add("My sculpt");
-            CtrlHelper.AddHoverText("Start a new sculpt from the original shape.");
+            CtrlHelper.AddHoverText("Starts a new, empty sculpt.\nThe one you have now stays saved in the list above.");
             Im.Line.Same();
             using (Im.Disabled(selected == null))
             {
                 if (NeuroStyle.Button("Copy", "copy", NeuroStyle.Clipboard, third))
                     _store.Add($"{selected!.Name} copy", selected.Shape);
-                CtrlHelper.AddHoverText("Make a copy of this sculpt, to try something without losing this one.");
+                CtrlHelper.AddHoverText("Makes a copy of this sculpt and opens it.\nUse it to try something without losing what you have.");
                 Im.Line.Same();
                 if (DeleteButton("Delete", $"sculpt{selected?.Id}", third) && selected != null)
                 {
@@ -370,7 +426,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                         _live.HideSculpt();
                     _store.Remove(selected);
                 }
-                CtrlHelper.AddHoverText("Deletes this sculpt, after asking once more.");
+                CtrlHelper.AddHoverText("Deletes this sculpt for good. It asks once more before it does.");
             }
         }
 
@@ -404,7 +460,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             if (NeuroStyle.Button(shown ? "Update" : "Show on me", "show", NeuroStyle.Selected, WideButton(2)))
                 _live.Show(preset, Settings.ShownClothes.Concat(clothesToShow.Select(c => c.Id)));
         }
-        CtrlHelper.AddHoverText("Puts your sculpt and the clothes you changed here on your character. Wear those clothes in the game, with their mod turned on. Your character blinks for a moment, as the game has to load the new shape.");
+        CtrlHelper.AddHoverText("Puts your sculpt and the clothes you changed here on your character in the game.\n\nFor clothes: wear them in the game, with their mod turned on in Penumbra.\nYour character blinks for a moment. That is normal.");
         Im.Line.Same();
         var inMods = _sources == null ? [] : OpenClothes.Where(c => c.Item.Mod.Length > 0 && FitsOf(c.Item) is { } fits && fits.On != ModOptionWriter.Off).ToList();
         using (Im.Disabled(Settings.Shown == Guid.Empty && Settings.ShownClothes.Count == 0 && !_live.IsShown && inMods.Count == 0))
@@ -416,7 +472,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                     ChangeMod(clothes.Item, () => _live.TurnOn(_sources!, clothes.Item, ModOptionWriter.Off));
             }
         }
-        CtrlHelper.AddHoverText("Back to your normal body and clothes. Fits you saved into the mods of the open clothes are turned off too, not deleted. Your sculpt and saved clothes stay saved.");
+        CtrlHelper.AddHoverText("Puts your normal body and clothes back. Use this if something looks wrong.\n\nNothing is deleted: your sculpts and saved clothes stay here.\nFits you saved into the mods of the open clothes are turned off too. You can turn them on again.");
 
         if (preset == null && clothesToShow.Count == 0)
             NeuroStyle.Note("Nothing to show yet: sculpt something, or load clothes and press the Fit button.");
@@ -432,7 +488,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             Settings.UpdateAfterStroke = update;
             _store.SaveSettings();
         }
-        CtrlHelper.AddHoverText("Only while the sculpt is on your character. It blinks every time.");
+        CtrlHelper.AddHoverText("On: your character in the game changes after every brush stroke. It blinks every time.\nOff: nothing changes in the game until you press Update.\nOnly does something while the sculpt is on your character.");
 
         var follow = Settings.ClothesFollow;
         if (CtrlHelper.Checkbox("Clothes follow", ref follow))
@@ -442,7 +498,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             if (_live.IsShown)
                 _live.Refresh();
         }
-        CtrlHelper.AddHoverText("Clothes on the sculpted skin move along with it. Without this, the sculpt only shows on bare body parts.");
+        CtrlHelper.AddHoverText("On: your clothes change shape together with the skin below them.\nOff: only bare skin shows your sculpt, and skin can poke through clothes.\nMost people want this on.");
 
         var restart = Settings.ShowAfterRestart;
         if (CtrlHelper.Checkbox("Put on again after a restart", ref restart))
@@ -450,6 +506,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             Settings.ShowAfterRestart = restart;
             _store.SaveSettings();
         }
+        CtrlHelper.AddHoverText("On: what you have on now is put on again the next time you start the game.\nOff: you start with your normal body, and press Show on me yourself.");
     }
 
     private void LoadModels()
@@ -583,6 +640,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         Im.Line.Same();
         if (NeuroStyle.Button("Re-center view", "center", NeuroStyle.View, Vector2.Zero))
             _frame = true;
+        CtrlHelper.AddHoverText("Lost your character? This puts it back in the middle of the view.");
+        DrawPartsMenu();
 
         var available = Im.ContentRegion.Available;
         var lines = 2 * Im.Font.CalculateSize("X"u8).Y + 3 * Im.Style.ItemSpacing.Y;
@@ -605,6 +664,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                 try
                 {
                     DrawScene(_mesh, min, max, mouse, delta, hovered, pressed);
+                    _lit = default;
+                    _litBit = -1;
                 }
                 catch (Exception ex)
                 {
@@ -740,6 +801,43 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             _gizmo.Draw(mouse, hovered, MovesWhole || _spot >= 0);
         if (hit != null && !_turning && !overGizmo && !_gizmo.IsDragging && !MovesWhole)
             Im.Window.DrawList.Shape.Circle(mouse, MathF.Max(3f, Settings.BrushSize * 0.001f * _scale), new Rgba32(255, 153, 204, 200), 1.5f * ImGuiHelpers.GlobalScale);
+        if (brush != null && !MovesWhole)
+            DrawBrushLegend(min, height);
+        DrawGearInfo(min + size);
+    }
+
+    // Away from the blue of what is changed, so the two cannot be mixed up.
+    private static readonly Vector3 LeastColor = new(1f, 0.93f, 0.45f);
+    private static readonly Vector3 MiddleColor = new(1f, 0.62f, 0.35f);
+    private static readonly Vector3 MostColor = new(1f, 0.15f, 0.55f);
+
+    /// <param name="strength">How much the brush moves this spot, from 0 to 1.</param>
+    private static Vector3 StrengthColor(float strength)
+        => strength < 0.5f ? Vector3.Lerp(LeastColor, MiddleColor, strength * 2f) : Vector3.Lerp(MiddleColor, MostColor, strength * 2f - 1f);
+
+    private static Vector3 BrushColor(Vector3 color, float strength)
+        => strength <= 0f ? color : Vector3.Lerp(color, StrengthColor(strength), MathF.Min(0.85f, strength * 6f));
+
+    /// <summary>Says what the colors under the brush mean.</summary>
+    private static void DrawBrushLegend(Vector2 corner, float height)
+    {
+        const int steps = 24;
+        var scale = ImGuiHelpers.GlobalScale;
+        var dl = Im.Window.DrawList;
+        var line = Im.Font.CalculateSize("X"u8).Y;
+        var bar = new Vector2(120f, 10f) * scale;
+        var text = new Rgba32(225, 222, 235, 255);
+        var at = corner + new Vector2(12f * scale, height - 12f * scale - line);
+        var least = Im.Font.CalculateSize("moves least"u8).X + 8f * scale;
+        dl.Text(at, text, $"moves least");
+        var start = at + new Vector2(least, (line - bar.Y) * 0.5f);
+        for (var i = 0; i < steps; i++)
+        {
+            var color = StrengthColor((i + 0.5f) / steps) * 255f;
+            dl.Shape.RectangleFilled(start + new Vector2(bar.X * i / steps, 0f), start + new Vector2(bar.X * (i + 1) / steps, bar.Y), new Rgba32((byte)color.X, (byte)color.Y, (byte)color.Z, 255), 0f);
+        }
+
+        dl.Text(at + new Vector2(least + bar.X + 8f * scale, 0f), text, $"moves most");
     }
 
     private void StartStroke(SculptMesh mesh, Vector3 hit, SculptGroup groups)
@@ -816,7 +914,14 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         _frame = false;
         var low = new Vector3(float.MaxValue);
         var high = new Vector3(float.MinValue);
-        for (var v = 0; v < mesh.Base.Length; v++)
+        // Coming from the NeuroFit tab, look at the gear that was opened there.
+        var gear = _pieces.Where(p => _clothes.Find(_focus)?.Item == p.Item).ToList();
+        foreach (var place in gear.SelectMany(p => p.Part.Positions))
+            (low, high) = (Vector3.Min(low, place), Vector3.Max(high, place));
+        if (gear.Count > 0)
+            _focus = Guid.Empty;
+
+        for (var v = 0; gear.Count == 0 && v < mesh.Base.Length; v++)
         {
             if ((mesh.Groups[v] & _shown) == 0)
                 continue;
@@ -857,6 +962,10 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         hash.Add(_piece);
         hash.Add(_shaping);
         hash.Add(target.Version);
+        hash.Add(_lit);
+        hash.Add(_litBit);
+        foreach (var bit in _hiddenBits)
+            hash.Add(bit);
         var key = hash.ToHashCode();
         if (_image != null && key == _imageKey)
             return;
@@ -866,7 +975,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             * Matrix4x4.CreateTranslation(size.X * 0.5f + _pan.X, size.Y * 0.5f + _pan.Y, 0f);
 
         var count = mesh.Base.Length;
-        var total = count + _pieces.Sum(p => p.Places.Length);
+        var total = count + _pieces.Sum(p => p.Places.Length) + _pieces.Where(ReplacesFeet).Sum(p => p.Shape.Base.Length);
         if (_corners.Length != total)
             (_corners, _colors) = (new Vector3[total], new Vector3[total]);
         if (_glow.Length != target.Base.Length)
@@ -885,6 +994,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                 target.Weigh(_glowMirror, spot with { X = -spot.X }, radius, facing is { } f ? f with { X = -f.X } : null, groups);
         }
 
+        var lit = _litBit >= 0 && _litBit < mesh.Pieces.Count ? mesh.Pieces[_litBit].Indices.ToHashSet() : null;
         var (current, normals, offsets) = (mesh.Current, mesh.Normals, mesh.Offsets);
         Parallel.For(0, (count + 4095) / 4096, block =>
         {
@@ -894,18 +1004,28 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                 var color = new Vector3(0.95f, 0.95f, 1f);
                 if (_showChanges)
                     color = Vector3.Lerp(color, new Vector3(0.45f, 0.75f, 1f), MathF.Min(0.75f, offsets[v].Length() * 60f));
+                if (_lit != default || lit != null)
+                    color = (lit?.Contains(v) ?? (mesh.Groups[v] & _lit.Body) != 0) ? LitColor : color * Dimmed;
                 if (skin)
-                    color = Vector3.Lerp(color, new Vector3(1f, 0.45f, 0.75f), MathF.Max(_glow[v], _glowMirror[v]) * 0.8f);
+                    color = BrushColor(color, MathF.Max(_glow[v], _glowMirror[v]));
                 _colors[v] = color * (60f + 165f * MathF.Abs(Vector3.Dot(normals[v], toViewer)));
             }
         });
 
         _drawn.Clear();
-        foreach (var (group, indices) in mesh.Parts)
+        var shoes = _pieces.Any(ReplacesFeet);
+        for (var i = 0; i < mesh.Parts.Count; i++)
         {
-            if ((group & _shown) != 0)
+            var (group, indices) = mesh.Parts[i];
+            if (shoes && group == SculptGroup.Body && mesh.Models[i].Slot == "sho")
+                continue;
+
+            if ((group & _shown) != 0 && (group == SculptGroup.Body || _hiddenBits.Count == 0))
                 _drawn.Add((_corners, indices));
         }
+
+        if (_hiddenBits.Count > 0)
+            _drawn.AddRange(mesh.Pieces.Where(p => (p.Group & _shown) != 0 && !_hiddenBits.Contains((p.Group, p.Name))).Select(p => (_corners, p.Indices)));
 
         DrawPieces(count, view, toViewer);
 

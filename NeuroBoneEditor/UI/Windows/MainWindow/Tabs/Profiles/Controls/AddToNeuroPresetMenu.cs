@@ -30,6 +30,11 @@ public sealed class AddToNeuroPresetMenu(NeuroPresetStore store, ProfileManager 
         for (var i = 0; i < store.Presets.Count; i++)
         {
             var preset = store.Presets[i];
+
+            // The copied ones can be over a hundred, far too many for a menu.
+            if (preset.Group.Length > 0)
+                continue;
+
             var linked = preset.ProfileId == profile.UniqueId;
 
             // A preset holds one profile, so say so if another one would be swapped out.

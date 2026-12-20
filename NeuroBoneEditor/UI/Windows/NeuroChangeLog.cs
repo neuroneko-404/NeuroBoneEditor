@@ -18,7 +18,8 @@ public class NeuroChangeLog
         Add0_1_1_6,
         Add0_1_1_7,
         Add0_1_1_8,
-        Add0_1_1_9
+        Add0_1_1_9,
+        Add0_1_2_0
     };
 
     private readonly PluginConfiguration _configuration;
@@ -172,5 +173,34 @@ public class NeuroChangeLog
             .RegisterHighlight("Known problems"u8)
             .RegisterEntry("Skin can still poke through the underwear of tights in a jewelry slot, mostly on bodies with a lot of detail there."u8, 1)
             .RegisterEntry("Some tops do not fit well on RUEXB+ yet, and some garters can still stretch."u8, 1)
+            .RegisterEntry("Did you save a fit into a mod before? Fit and save it again to get the better one."u8, 1);
+
+    private static void Add0_1_2_0(Changelog log)
+        => log.NextVersion("Version 0.1.2.0 - NeuroFit"u8)
+            .RegisterImportant("Sculpting and fitting are still experimental. Keep a backup of your mods."u8)
+            .RegisterHighlight("NeuroFit"u8)
+            .RegisterEntry("A new tab with all clothes you refitted: open, rename, copy or delete them. Open takes you to them in the Sculpt tab."u8, 1)
+            .RegisterEntry("Click one piece and press Refit this to fit only that piece."u8, 1)
+            .RegisterEntry("Mod options are at the top of the view now. Pick another size and it is fitted right away. You can also open the mod in Penumbra from there."u8, 1)
+            .RegisterEntry("Show / hide, at the top right of the view: take off clothes, horns or ears to see better. What you point at lights up pink."u8, 1)
+            .RegisterEntry("Show / hide ticks in the mod: adds ticks such as Hide Shoes to the mod in Penumbra. They work while your fit is on."u8, 1)
+            .RegisterEntry("Point at a fitted piece to see how sure the plugin is that it fits well."u8, 1)
+            .RegisterEntry("The bottom right of the view tells what was edited and which NeuroLink presets use it."u8, 1)
+            .RegisterHighlight("Better fits"u8)
+            .RegisterEntry("Clothes stay as close to their original look as possible. The Original look slider sets how much."u8, 1)
+            .RegisterEntry("Rings are fitted too, and stay round."u8, 1)
+            .RegisterHighlight("NeuroLink"u8)
+            .RegisterEntry("Your Dynamic Bridge presets are copied into NeuroLink as its own separate copy. Dynamic Bridge itself is not changed. Turn it off if you use the copies, or both will dress you."u8, 1)
+            .RegisterEntry("Choose a preset for each character that is put on when you log in."u8, 1)
+            .RegisterEntry("A preset can put on more than one Glamourer design, in the order you choose."u8, 1)
+            .RegisterHighlight("Sculpt and Templates"u8)
+            .RegisterEntry("The brush shows what it moves most and least with colors."u8, 1)
+            .RegisterEntry("Shoes show their own foot in the view, such as a bent one for high heels."u8, 1)
+            .RegisterEntry("Odd patches from see-through body hair no longer show in the view."u8, 1)
+            .RegisterEntry("The pink highlight of a bone goes away while you change its values, and comes back when you stop."u8, 1)
+            .RegisterEntry("Explanations in Sculpt and NeuroLink are written in simpler words."u8, 1)
+            .RegisterHighlight("Known problems"u8)
+            .RegisterEntry("Skin can still poke through some tops, legs and shoes. Raise Gap under Fit settings (turn on Advanced) and fit again."u8, 1)
+            .RegisterEntry("Hats, earrings and hair are not fitted."u8, 1)
             .RegisterEntry("Did you save a fit into a mod before? Fit and save it again to get the better one."u8, 1);
 }

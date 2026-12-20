@@ -17,6 +17,13 @@ public static class ModOptionWriter
     public const string GroupName = "Neuro fit";
     public const string Off = "Off";
 
+    /// <summary>The group with the ticks that hide parts.</summary>
+    public const string SwitchGroup = "Neuro show and hide";
+    private const int MaxSwitches = 32;
+
+    public static bool IsOwnGroup(string name)
+        => name is GroupName or SwitchGroup;
+
     /// <param name="mod">The folder of the mod.</param>
     /// <param name="option">The name of the option. If it exists already, its models are replaced.</param>
     /// <param name="models">The changed model for every game path.</param>
@@ -124,6 +131,95 @@ public static class ModOptionWriter
 
         // The mod does not know about them anymore, so now they can go.
         DeleteUnused(mod, models, group);
+
+        // Without any of these models the ticks have nothing left to hide.
+        if (!options.OfType<JObject>().Any(o => (string?)o["Name"] != Off))
+            RemoveSwitches(mod, backups);
+        return true;
+    }
+
+    /// <summary>Adds ticks that hide parts of the models made by <see cref="Add"/>. Those that are there already keep their place, so what is ticked stays ticked.</summary>
+    public static void AddSwitches(string mod, IReadOnlyList<PartSwitch> switches, string backups)
+    {
+        if (switches.Count == 0)
+            return;
+
+        var (meta, together, groupFiles, groups) = Open(mod);
+        var (file, group) = groups.FirstOrDefault(g => (string?)g.Group["Name"] == SwitchGroup);
+        if (group == null)
+        {
+            group = new JObject
+            {
+                ["Version"] = 0,
+                ["Name"] = SwitchGroup,
+                ["Description"] = "Tick something to hide it. Works while a Neuro fit is on.",
+                ["Priority"] = 0,
+                ["Type"] = "Multi",
+                ["DefaultSettings"] = 0,
+                ["Options"] = new JArray()
+            };
+            if (together)
+            {
+                group.Remove("Version");
+                group["Id"] = Guid.NewGuid().ToString();
+                if (meta["Groups"] is not JArray list)
+                    meta["Groups"] = list = new JArray();
+                list.Add(group);
+                file = Path.Combine(mod, "meta.json");
+            }
+            else
+            {
+                var number = groupFiles.Select(f => Path.GetFileName(f).Split('_')).Select(p => p.Length > 1 && int.TryParse(p[1], out var n) ? n : 0).DefaultIfEmpty(0).Max() + 1;
+                file = Path.Combine(mod, $"group_{number:D3}_{SwitchGroup.ToLowerInvariant()}.json");
+            }
+        }
+
+        if (group["Options"] is not JArray options)
+            group["Options"] = options = new JArray();
+        static string? AttributeOf(JObject option)
+            => (string?)(option["Manipulations"] as JArray)?.OfType<JObject>().FirstOrDefault()?["Manipulation"]?["Attribute"];
+        var known = options.OfType<JObject>().Select(AttributeOf).ToHashSet();
+        foreach (var part in switches.Where(s => !known.Contains(s.Attribute)))
+        {
+            if (options.Count >= MaxSwitches || ModModels.TargetOf(part.Key) is not { } target)
+                continue;
+
+            var name = part.Name;
+            for (var n = 2; options.OfType<JObject>().Any(o => (string?)o["Name"] == name); n++)
+                name = $"{part.Name} {n}";
+            var option = NewOption(name, together);
+            option["Priority"] = 0;
+            option["Manipulations"] = new JArray(new JObject
+            {
+                ["Type"] = "Atr",
+                ["Manipulation"] = new JObject { ["Entry"] = false, ["Slot"] = target.Slot, ["Id"] = target.Id.ToString(), ["Attribute"] = part.Attribute }
+            });
+            options.Add(option);
+        }
+
+        Backup(mod, file, backups);
+        Write(file, together ? meta : group);
+    }
+
+    /// <summary>Takes the ticks out of the mod again. The parts are then always shown.</summary>
+    public static bool RemoveSwitches(string mod, string backups)
+    {
+        var (meta, together, _, groups) = Open(mod);
+        var (file, group) = groups.FirstOrDefault(g => (string?)g.Group["Name"] == SwitchGroup);
+        if (group == null)
+            return false;
+
+        Backup(mod, file, backups);
+        if (together)
+        {
+            group.Remove();
+            Write(file, meta);
+        }
+        else
+        {
+            File.Delete(file);
+        }
+
         return true;
     }
 

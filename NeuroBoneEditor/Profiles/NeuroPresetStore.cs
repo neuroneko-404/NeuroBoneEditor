@@ -6,15 +6,39 @@ namespace NeuroBoneEditor.Profiles;
 
 public sealed class NeuroPreset
 {
+    public Guid Id { get; set; }
     public string Name { get; set; } = "New preset";
+
+    /// <summary>Where it stands in the list, with / between folders. Empty for presets made here.</summary>
+    public string Group { get; set; } = string.Empty;
+
     public Guid ProfileId { get; set; }
-    public Guid DesignId { get; set; }
+
+    /// <summary>Glamourer designs, put on in this order. A later one covers what an earlier one changed.</summary>
+    public List<Guid> DesignIds { get; set; } = new();
+
+    /// <summary>Only in files of version 0.1.1.9 and older, which had one design.</summary>
+    public Guid DesignId
+    {
+        set
+        {
+            if (value != Guid.Empty && !DesignIds.Contains(value))
+                DesignIds.Insert(0, value);
+        }
+    }
+
     public Guid CollectionId { get; set; }
+
+    /// <summary>A collection that is only known by name. Becomes <see cref="CollectionId"/> once Penumbra was asked.</summary>
+    public string WantedCollection { get; set; } = string.Empty;
 
     /// <summary>The Honorific title as Honorific gave it, or empty for none.</summary>
     public string TitleData { get; set; } = string.Empty;
 
-    /// <summary>A Moodles preset or a single moodle.</summary>
+    /// <summary>A title that is only known by name. Becomes <see cref="TitleData"/> once Honorific was asked.</summary>
+    public string WantedTitle { get; set; } = string.Empty;
+
+    /// <summary>A Moodles preset or a single moodle, or <see cref="NoMoodle"/> to take off what other presets put on.</summary>
     public Guid MoodleId { get; set; }
 
     /// <summary>A Loci preset or a single status.</summary>
@@ -26,19 +50,37 @@ public sealed class NeuroPreset
     /// <summary>Saved clothes of the Sculpt tab, or only <see cref="NoSculpt"/> to take them off.</summary>
     public List<Guid> ClothesIds { get; set; } = new();
 
+    /// <summary>What could not be copied from another plugin.</summary>
+    public string Note { get; set; } = string.Empty;
+
     public static readonly Guid NoSculpt = new("5c0197a0-0000-4000-8000-000000000001");
+    public static readonly Guid NoMoodle = new("5c0197a0-0000-4000-8000-000000000002");
 
     [JsonIgnore]
     public int LinkCount
-        => new[] { ProfileId, DesignId, CollectionId, MoodleId, LociId, SculptId }.Count(id => id != Guid.Empty) + (string.IsNullOrEmpty(TitleData) ? 0 : 1) + ClothesIds.Count;
+        => new[] { ProfileId, MoodleId, LociId, SculptId }.Count(id => id != Guid.Empty)
+            + (CollectionId != Guid.Empty || !string.IsNullOrEmpty(WantedCollection) ? 1 : 0)
+            + (string.IsNullOrEmpty(TitleData) && string.IsNullOrEmpty(WantedTitle) ? 0 : 1) + ClothesIds.Count + DesignIds.Count;
 
     public NeuroPreset Copy()
     {
         var copy = (NeuroPreset)MemberwiseClone();
+        copy.Id = Guid.NewGuid();
         copy.ClothesIds = ClothesIds.ToList();
+        copy.DesignIds = DesignIds.ToList();
         copy.Name += " (copy)";
         return copy;
     }
+}
+
+/// <summary>What NeuroLink remembers besides the presets.</summary>
+public sealed class NeuroLinkSettings
+{
+    /// <summary>The preset to put on at login, for each character by its content ID.</summary>
+    public Dictionary<ulong, Guid> AtLogin { get; set; } = new();
+
+    /// <summary>The groups of the list that are unfolded.</summary>
+    public HashSet<string> OpenGroups { get; set; } = new();
 }
 
 /// <summary>The NeuroLink presets, shared by the NeuroLink tab and the right-click menu of the profiles.</summary>
@@ -46,22 +88,92 @@ public sealed class NeuroPresetStore
 {
     private readonly Logger _logger;
     private readonly string _savePath;
+    private readonly string _settingsPath;
+    private readonly string _importedPath;
+    private readonly string _bridgeFile;
+
+    // After a file could not be read, saving would wipe what is still in it.
+    private bool _locked;
 
     public readonly List<NeuroPreset> Presets = new();
+
+    public NeuroLinkSettings Settings { get; private set; } = new();
 
     /// <summary>The preset opened in the NeuroLink tab.</summary>
     public NeuroPreset? Selected { get; set; }
 
+    public bool HasDynamicBridge
+        => File.Exists(_bridgeFile);
+
     public NeuroPresetStore(IDalamudPluginInterface pi, Logger logger)
     {
         _logger = logger;
-        _savePath = Path.Combine(pi.GetPluginConfigDirectory(), "neurolink.json");
+        var directory = pi.GetPluginConfigDirectory();
+        _savePath = Path.Combine(directory, "neurolink.json");
+        _settingsPath = Path.Combine(directory, "neurolink_settings.json");
+        _importedPath = Path.Combine(directory, "imported_from_dynamicbridge.json");
+        _bridgeFile = DynamicBridgeImport.SourceFile(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(directory)) ?? directory);
         Load();
+        CopyDynamicBridge();
         Selected = Presets.FirstOrDefault();
+    }
+
+    /// <summary>Copies the presets of Dynamic Bridge that were not copied before.</summary>
+    /// <returns>What to tell the user.</returns>
+    public string CopyDynamicBridge()
+    {
+        if (_locked)
+            return "Your NeuroLink presets could not be read, so nothing is copied.";
+        if (!HasDynamicBridge)
+            return "Dynamic Bridge has no saved presets here.";
+
+        try
+        {
+            var done = File.Exists(_importedPath)
+                ? JsonConvert.DeserializeObject<Dictionary<string, string>>(File.ReadAllText(_importedPath)) ?? []
+                : new Dictionary<string, string>();
+            var found = DynamicBridgeImport.Read(_bridgeFile, done);
+            if (found.Count == 0)
+            {
+                Write(_importedPath, done);
+                return "No new presets in Dynamic Bridge. You already have them all.";
+            }
+
+            foreach (var preset in found)
+                preset.Id = Guid.NewGuid();
+            Presets.AddRange(found);
+            Write(_savePath, Presets);
+            Write(_importedPath, done);
+            _logger.Information($"Copied {found.Count} presets from Dynamic Bridge.");
+            return $"Copied {found.Count} presets from Dynamic Bridge.";
+        }
+        catch (Exception ex)
+        {
+            _logger.Error($"Could not copy the presets of Dynamic Bridge: {ex}");
+            return "Could not copy the presets of Dynamic Bridge, see the log.";
+        }
+    }
+
+    /// <summary>The preset to put on when this character logs in.</summary>
+    public NeuroPreset? AtLogin(ulong character)
+        => character != 0 && Settings.AtLogin.TryGetValue(character, out var id) ? Presets.FirstOrDefault(p => p.Id == id) : null;
+
+    public void SetAtLogin(ulong character, NeuroPreset? preset)
+    {
+        if (character == 0)
+            return;
+
+        if (preset == null)
+            Settings.AtLogin.Remove(character);
+        else
+            Settings.AtLogin[character] = preset.Id;
+        SaveSettings();
     }
 
     public NeuroPreset Add(NeuroPreset preset)
     {
+        if (preset.Id == Guid.Empty)
+            preset.Id = Guid.NewGuid();
         Presets.Add(preset);
         Selected = preset;
         Save();
@@ -78,6 +190,9 @@ public sealed class NeuroPresetStore
         if (Selected == preset)
             Selected = Presets.Count == 0 ? null : Presets[Math.Min(index, Presets.Count - 1)];
         Save();
+
+        foreach (var character in Settings.AtLogin.Where(p => p.Value == preset.Id).Select(p => p.Key).ToList())
+            SetAtLogin(character, null);
     }
 
     public void SetProfile(NeuroPreset preset, Profile profile)
@@ -91,28 +206,64 @@ public sealed class NeuroPresetStore
     {
         try
         {
-            if (!File.Exists(_savePath))
-                return;
-
-            var loaded = JsonConvert.DeserializeObject<List<NeuroPreset>>(File.ReadAllText(_savePath));
-            if (loaded != null)
+            if (File.Exists(_savePath) && JsonConvert.DeserializeObject<List<NeuroPreset>>(File.ReadAllText(_savePath)) is { } loaded)
                 Presets.AddRange(loaded);
         }
         catch (Exception ex)
         {
-            _logger.Error($"Could not load NeuroLink presets: {ex}");
+            _locked = true;
+            _logger.Error($"Could not load NeuroLink presets, so they will not be saved either: {ex}");
+        }
+
+        // Presets of older versions have no ID yet.
+        var missing = Presets.Where(p => p.Id == Guid.Empty).ToList();
+        foreach (var preset in missing)
+            preset.Id = Guid.NewGuid();
+        if (missing.Count > 0)
+            Save();
+
+        try
+        {
+            if (File.Exists(_settingsPath))
+                Settings = JsonConvert.DeserializeObject<NeuroLinkSettings>(File.ReadAllText(_settingsPath)) ?? new NeuroLinkSettings();
+        }
+        catch (Exception ex)
+        {
+            _logger.Error($"Could not load the NeuroLink settings: {ex}");
         }
     }
 
     public void Save()
     {
+        if (_locked)
+            return;
+
         try
         {
-            File.WriteAllText(_savePath, JsonConvert.SerializeObject(Presets, Formatting.Indented));
+            Write(_savePath, Presets);
         }
         catch (Exception ex)
         {
             _logger.Error($"Could not save NeuroLink presets: {ex}");
         }
+    }
+
+    public void SaveSettings()
+    {
+        try
+        {
+            Write(_settingsPath, Settings);
+        }
+        catch (Exception ex)
+        {
+            _logger.Error($"Could not save the NeuroLink settings: {ex}");
+        }
+    }
+
+    // Through a temporary file, so a crash never leaves half a file behind.
+    private static void Write(string file, object data)
+    {
+        File.WriteAllText(file + ".tmp", JsonConvert.SerializeObject(data, Formatting.Indented));
+        File.Move(file + ".tmp", file, true);
     }
 }

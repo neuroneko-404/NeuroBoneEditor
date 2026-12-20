@@ -96,8 +96,9 @@ public partial class BoneEditorPanel
 
         if (haveSkeleton && !string.IsNullOrEmpty(_viewSelected))
         {
-            _highlightManager.NotifyHover(_viewSelected);
             DrawValuesPanel(min, max);
+            if (!MarksHidden)
+                _highlightManager.NotifyHover(_viewSelected);
         }
 
         Im.Text(Environment.TickCount64 < _noticeUntil ? _notice : hint);
@@ -197,7 +198,7 @@ public partial class BoneEditorPanel
             dl.Shape.Circle(_viewScreen[nearest], 7f * scale, new Rgba32(255, 255, 255, 220), 1.5f);
 
         var selectedIndex = FindViewNode(_viewSelected);
-        if (selectedIndex >= 0)
+        if (selectedIndex >= 0 && !MarksHidden)
         {
             var center = _viewScreen[selectedIndex];
 

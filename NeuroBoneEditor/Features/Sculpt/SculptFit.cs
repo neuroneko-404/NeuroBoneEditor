@@ -85,7 +85,10 @@ public sealed class SculptFit
     private const float SkinReach = 0.06f;
     private const float MaxMove = 0.2f;
     private const int Rounds = 4;
+    private const int CalmRounds = 100;
 
+    private readonly SculptMesh _body;
+    private readonly bool _sculpted;
     private readonly Vector3[] _places;
     private readonly Vector3[] _normals;
     private readonly Vector3[] _ways;
@@ -106,6 +109,8 @@ public sealed class SculptFit
     /// <param name="sculpted">Fit to the body as it is sculpted now, instead of to the untouched one.</param>
     public SculptFit(SculptMesh body, bool sculpted)
     {
+        (_body, _sculpted) = (body, sculpted);
+
         // Clothes should not be wrapped around parts that they normally hide.
         var hidden = new bool[body.Base.Length];
         for (var m = 0; m < body.Models.Count; m++)
@@ -248,6 +253,10 @@ public sealed class SculptFit
     /// <returns>Null if it should stay as it is.</returns>
     public Dictionary<string, float>? MatchBones(Vector3 place, (string Bone, float Weight)[] own)
     {
+        // A ring hangs on one finger bone. With more of them it would bend along with the finger.
+        if (own.Any(o => o.Weight > 0.95f && (LimbShare.Of(o.Bone) & 8) != 0))
+            return null;
+
         // Skirts, capes and the like have bones of their own and keep those.
         var theirs = 0f;
         var head = 0f;
@@ -522,11 +531,16 @@ public sealed class SculptFit
     }
 
     /// <summary>Fits a piece, starting from the shape it has now.</summary>
-    public SculptFitResult Fit(SculptPiece piece, float gap, float snug)
+    /// <param name="original">How much the clothes keep the look their maker gave them, from 0 to 1.</param>
+    /// <param name="fresh">Forget the shape it has now and start from how the mod came.</param>
+    public SculptFitResult Fit(SculptPiece piece, float gap, float snug, float original = 0f, bool fresh = false)
     {
+        if (SculptRing.IsRing(piece) && !LiesOnBody(piece.Shape))
+            return SculptRing.Fit(piece, _body, _sculpted, fresh);
+
         var below = piece.Key.EndsWith("_sho", StringComparison.Ordinal) ? ShoeHeight : 0f;
         if (piece.MadeFor == null)
-            return Fit(piece.Shape, piece.Skin, gap, snug, below, piece.IsLoose, piece.IsBulky);
+            return Fit(fresh ? new SculptMesh(piece.Shape.Models) : piece.Shape, piece.Skin, gap, snug, below, piece.IsLoose, piece.IsBulky, original);
 
         // Together with the skin it was made for, so it is known how it should lie.
         var both = new SculptMesh([piece.Part, piece.MadeFor]);
@@ -535,10 +549,10 @@ public sealed class SculptFit
             skin[spot] = true;
         var start = new Vector3[both.Base.Length];
         for (var v = 0; v < piece.Spots.Length; v++)
-            (start[both.Joined[0][v]], skin[both.Joined[0][v]]) = (piece.Shape.Offsets[piece.Spots[v]], false);
+            (start[both.Joined[0][v]], skin[both.Joined[0][v]]) = (fresh ? Vector3.Zero : piece.Shape.Offsets[piece.Spots[v]], false);
         both.Apply(start);
-        var result = Fit(both, skin, gap, snug, below, piece.IsLoose, piece.IsBulky);
-        var offsets = piece.Shape.Offsets.ToArray();
+        var result = Fit(both, skin, gap, snug, below, piece.IsLoose, piece.IsBulky, original);
+        var offsets = fresh ? new Vector3[piece.Shape.Base.Length] : piece.Shape.Offsets.ToArray();
         for (var v = 0; v < piece.Spots.Length; v++)
             offsets[piece.Spots[v]] = result.Offsets[both.Joined[0][v]];
         return result with { Offsets = offsets };
@@ -551,7 +565,8 @@ public sealed class SculptFit
     /// <param name="keepBelow">Nothing moves below this height. Shoes need their own shape there.</param>
     /// <param name="loose">It came from a slot that can hold anything. Only what hangs on the body is fitted then.</param>
     /// <param name="bulky">It can be something big that only touches the body, such as the wings many mods put in the slot of a necklace.</param>
-    public SculptFitResult Fit(SculptMesh clothes, bool[] skin, float gap, float snug, float keepBelow, bool loose = false, bool bulky = false)
+    /// <param name="original">How much the folds and lines of the fabric stay as the maker had them, from 0 to 1. At 0 the fabric bends along with every bump of the body.</param>
+    public SculptFitResult Fit(SculptMesh clothes, bool[] skin, float gap, float snug, float keepBelow, bool loose = false, bool bulky = false, float original = 0f)
     {
         var onBody = loose ? OnBody(clothes) : null;
         var count = clothes.Base.Length;
@@ -683,7 +698,9 @@ public sealed class SculptFit
                 places[v] += (touches[v].Place - places[v]) * (Fade(MathF.Abs(touches[v].Height), 0.006f, 0.02f) * Keep(v));
         }
 
-        Settle(clothes, links, places);
+        if (original > 0f)
+            Calm(clothes, skin, links, places, original);
+        Settle(clothes, links, places, original);
         Pin();
 
         // Evening out can press a few spots back into the body, so lift those gently.
@@ -701,7 +718,7 @@ public sealed class SculptFit
                 if (touches[v] is { Found: true, Height: < 0.02f } touch && !skin[v])
                     steps[v] = touch.Mix(_ways) * MathF.Max(touch.Mix(amount), lift[v]);
             });
-            for (var soft = 0; soft < 3; soft++)
+            for (var soft = 0; soft < 3 + (int)(12f * original); soft++)
             {
                 var last = steps;
                 var next = new Vector3[count];
@@ -711,7 +728,7 @@ public sealed class SculptFit
 
             for (var v = 0; v < count; v++)
                 places[v] += steps[v] * Keep(v);
-            Settle(clothes, links, places);
+            Settle(clothes, links, places, original);
             Pin();
         }
 
@@ -760,7 +777,7 @@ public sealed class SculptFit
             if (Above(places[v], touch.Mix(_ways), clothes.Limbs[v]) is > 0f and var above)
                 rise[v] = MathF.Max(rise[v], above + gap * 0.25f);
         });
-        for (var soft = 0; soft < 5; soft++)
+        for (var soft = 0; soft < 5 + (int)(12f * original); soft++)
         {
             var last = rise;
             rise = new float[count];
@@ -773,7 +790,7 @@ public sealed class SculptFit
                 places[v] += touches[v].Mix(_ways) * (rise[v] * Keep(v));
         });
         var unlayered = (Vector3[])places.Clone();
-        Layer(clothes, skin, drawn, links, places, Keep);
+        Layer(clothes, skin, drawn, links, places, Keep, original);
 
         // Threads and buttons go along as a whole.
         foreach (var piece in small)
@@ -866,7 +883,7 @@ public sealed class SculptFit
     }
 
     /// <summary>Keeps garments that are worn over others on the outside, such as shorts over tights. Every mesh of the model counts as a garment.</summary>
-    private void Layer(SculptMesh clothes, bool[] skin, bool[] drawn, int[][] links, Vector3[] places, Func<int, float> keep)
+    private void Layer(SculptMesh clothes, bool[] skin, bool[] drawn, int[][] links, Vector3[] places, Func<int, float> keep, float original)
     {
         const float margin = 0.0008f;
         const float deep = 0.012f;
@@ -991,7 +1008,7 @@ public sealed class SculptFit
                             steps[v] = MathF.Max(steps[v], need[pushed[near[i]]] * Fade(MathF.Sqrt(squares[i]), 0.004f, 0.03f));
                     }
                 });
-                for (var soft = 0; soft < 6; soft++)
+                for (var soft = 0; soft < 6 + (int)(14f * original); soft++)
                 {
                     var last = steps;
                     var next = new float[count];
@@ -1106,8 +1123,36 @@ public sealed class SculptFit
         return links;
     }
 
+    /// <summary>Lets the fabric move in wide, calm waves only, so its own folds and lines come along as they are.</summary>
+    private static void Calm(SculptMesh clothes, bool[] skin, int[][] links, Vector3[] places, float original)
+    {
+        var count = places.Length;
+        var moved = new Vector3[count];
+        for (var v = 0; v < count; v++)
+            moved[v] = places[v] - clothes.Base[v];
+
+        for (var round = (int)MathF.Round(CalmRounds * original); round > 0; round--)
+        {
+            var last = moved;
+            var next = new Vector3[count];
+            Parallel.For(0, count, v =>
+            {
+                var sum = Vector3.Zero;
+                foreach (var n in links[v])
+                    sum += last[n];
+
+                // The skin has to stay on the body.
+                next[v] = skin[v] || links[v].Length < 2 ? last[v] : (last[v] + sum / links[v].Length) * 0.5f;
+            });
+            moved = next;
+        }
+
+        for (var v = 0; v < count; v++)
+            places[v] = clothes.Base[v] + moved[v];
+    }
+
     /// <summary>Evens out spots that moved very differently from those around them, or the fabric would get jagged there.</summary>
-    private static void Settle(SculptMesh clothes, int[][] links, Vector3[] places)
+    private static void Settle(SculptMesh clothes, int[][] links, Vector3[] places, float original)
     {
         var count = places.Length;
         var moved = new Vector3[count];
@@ -1119,6 +1164,7 @@ public sealed class SculptFit
                 size[v] += Vector3.Distance(clothes.Base[v], clothes.Base[n]) / links[v].Length;
         }
 
+        var share = 0.12f - 0.07f * original;
         for (var round = 0; round < 60; round++)
         {
             var next = new Vector3[count];
@@ -1134,7 +1180,7 @@ public sealed class SculptFit
                     sum += moved[n];
                 var middle = sum / links[v].Length;
                 var apart = Vector3.Distance(middle, moved[v]);
-                var allowed = MathF.Max(0.0001f, size[v] * 0.12f);
+                var allowed = MathF.Max(0.0001f, size[v] * share);
                 if (apart <= allowed)
                     return;
 
