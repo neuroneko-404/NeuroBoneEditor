@@ -1548,9 +1548,14 @@ public sealed partial class SculptTab
         if (_fitAfterLoad is { } fresh && !_loadingItems && !_fitting && !_loading && BodyMesh != null)
         {
             _fitAfterLoad = null;
-            if ( _pieces.Where(p => p.Item == fresh.Item && p.CanFit && !p.Shape.IsChanged).ToList() is { Count: > 0 } ready)
-                Fit(ready);
+            // While making many sizes, each one is saved into the mod right after its fit.
+            var saveIt = fresh.Id == _saveNext && fresh.Item.Mod.Length > 0 ? fresh : null;
+            _saveNext = Guid.Empty;
+            if (_pieces.Where(p => p.Item == fresh.Item && p.CanFit && !p.Shape.IsChanged).ToList() is { Count: > 0 } ready)
+                Fit(ready, saveIt);
         }
+
+        NextSize();
 
         if (_fitted is { } fitted && !_moving && !_painting)
         {

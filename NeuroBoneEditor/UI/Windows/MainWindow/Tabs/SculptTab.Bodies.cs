@@ -19,6 +19,12 @@ public sealed partial class SculptTab
     private readonly Dictionary<SculptMesh, int> _otherHidden = new();
     private Guid _bodyChanged;
 
+    // Making many sizes at once: what is ticked per body mod and group, and what is still to do.
+    private readonly Dictionary<string, HashSet<string>> _tickedSizes = new();
+    private readonly Queue<(ClothesPreset From, FitBody Body)> _sizesToMake = new();
+    private int _sizesTotal;
+    private Guid _saveNext;
+
     /// <summary>The body the clothes in the view are fitted to. Null for the character's own.</summary>
     private FitBody? WantedBody
         => _fitPage ? OpenClothes.Select(c => c.Body).FirstOrDefault(b => b != null) : null;
@@ -199,6 +205,8 @@ public sealed partial class SculptTab
 
         if (sizes.Count == 0)
             NeuroStyle.Note("This body has only 1 size.");
+        else
+            DrawManySizes(preset, body, sizes);
         foreach (var group in sizes)
         {
             using var id = Im.Id.Push(group.Name);
@@ -255,6 +263,128 @@ public sealed partial class SculptTab
         else
             LoadItems(true);
         _bodyChanged = target.Id;
+    }
+
+    /// <summary>Tick sizes, such as Small, Medium and Large, and get a refit for each of them with one click.</summary>
+    private void DrawManySizes(ClothesPreset preset, FitBody body, List<ModOptionGroup> sizes)
+    {
+        if (_sizesToMake.Count > 0 || _sizesTotal > 0)
+        {
+            var done = _sizesTotal - _sizesToMake.Count;
+            NeuroStyle.Note($"Making sizes: {done} of {_sizesTotal} done...");
+            if (Im.Button("Stop making sizes##stopsizes"u8, WideButton(1)))
+            {
+                _sizesToMake.Clear();
+                _sizesTotal = 0;
+            }
+            CtrlHelper.AddHoverText("Stops after the size that is being fitted now. What is made stays.");
+            return;
+        }
+
+        if (!Im.Tree.Header("Make many sizes at once###manysizes"u8))
+        {
+            CtrlHelper.AddHoverText("Tick the sizes you want, such as Small, Medium and Large, and get a refit for each of them with one click.\nFrom clothes of a mod, each one is saved into the mod as its own option, so people pick their size in Penumbra.");
+            return;
+        }
+
+        var combos = 1;
+        foreach (var group in sizes)
+        {
+            using var id = Im.Id.Push(group.Name);
+            var key = $"{body.Mod}|{group.Name}";
+            if (!_tickedSizes.TryGetValue(key, out var ticked))
+                _tickedSizes[key] = ticked = [];
+
+            Im.TextWrapped($"{group.Name}");
+            var half = WideButton(2);
+            if (Im.Button("All##all"u8, half))
+                ticked.UnionWith(group.Options);
+            Im.Line.Same();
+            if (Im.Button("None##none"u8, half))
+                ticked.Clear();
+
+            var rows = Math.Min(group.Options.Length, 6);
+            using (var list = Im.Child.Begin("##sizes"u8, new Vector2(0, rows * Im.Style.FrameHeightWithSpacing + Im.Style.WindowPadding.Y), true))
+            {
+                if (list)
+                {
+                    for (var o = 0; o < group.Options.Length; o++)
+                    {
+                        var option = group.Options[o];
+                        var on = ticked.Contains(option);
+                        if (CtrlHelper.Checkbox($"{option}###t{o}", ref on))
+                        {
+                            if (on)
+                                ticked.Add(option);
+                            else
+                                ticked.Remove(option);
+                        }
+                    }
+                }
+            }
+
+            combos *= Math.Max(1, ticked.Count);
+        }
+
+        NeuroStyle.Note("Nothing ticked in a group: the size picked above is used.");
+        const int most = 60;
+        using (Im.Disabled(combos > most || _fitting || _loadingItems || sizes.All(g => _tickedSizes[$"{body.Mod}|{g.Name}"].Count == 0)))
+        {
+            if (NeuroStyle.Button($"Refit to {combos} size{(combos == 1 ? string.Empty : "s")}", "makesizes", NeuroStyle.Selected, WideButton(1) with { Y = NeuroStyle.TallButton }))
+                StartSizes(preset, body, sizes);
+        }
+        CtrlHelper.AddHoverText($"Makes a refit of these clothes for every ticked size, one after another, each named after its size.\nFrom clothes of a mod, each one is saved into the mod too.\nAt most {most} at once.");
+        if (combos > most)
+            NeuroStyle.Note($"That is {combos} sizes. Tick fewer, at most {most}.");
+    }
+
+    private void StartSizes(ClothesPreset preset, FitBody body, List<ModOptionGroup> sizes)
+    {
+        // Every ticked chest size with every ticked legs size.
+        var all = new List<Dictionary<string, List<string>>> { new(body.Options) };
+        foreach (var group in sizes)
+        {
+            var ticked = group.Options.Where(_tickedSizes[$"{body.Mod}|{group.Name}"].Contains).ToList();
+            if (ticked.Count == 0)
+                continue;
+
+            all = all.SelectMany(options => ticked.Select(t => new Dictionary<string, List<string>>(options) { [group.Name] = [t] })).ToList();
+        }
+
+        foreach (var options in all)
+            _sizesToMake.Enqueue((preset, new FitBody { Mod = body.Mod, Name = body.Name, Options = options, Label = SculptBodies.LabelOf(body.Name, options) }));
+        _sizesTotal = _sizesToMake.Count;
+    }
+
+    /// <summary>Starts the next size once the one before is fitted and saved.</summary>
+    private void NextSize()
+    {
+        if (_sizesToMake.Count == 0)
+        {
+            if (_sizesTotal > 0 && _bodyChanged == Guid.Empty && _fitAfterLoad == null && !_fitting && !_loadingItems)
+            {
+                _itemMessage = $"Made {_sizesTotal} sizes. They are in Your refits{(OpenClothes.Any(c => c.Item.Mod.Length > 0) ? " and saved in the mod" : string.Empty)}.";
+                _sizesTotal = 0;
+            }
+
+            return;
+        }
+
+        if (_bodyChanged != Guid.Empty || _fitAfterLoad != null || _fitting || _loadingItems || _loading)
+            return;
+
+        var (from, body) = _sizesToMake.Dequeue();
+        var name = $"{BaseName(from)} ({body.Label})";
+        var made = _clothes.Presets.FirstOrDefault(p => p.Name == name && p.Item.Mod == from.Item.Mod)
+            ?? _clothes.Add(name, from.Item.Copy());
+        made.Body = body;
+        made.Item.Shapes.Clear();
+        made.Item.Fitted.Clear();
+        made.Item.FitMarks.Clear();
+        _clothes.Save(made);
+        OpenSaved(made);
+        _bodyChanged = made.Id;
+        _saveNext = made.Id;
     }
 
     /// <summary>Once the other body is there: the closest size of the clothes, then the fit.</summary>
