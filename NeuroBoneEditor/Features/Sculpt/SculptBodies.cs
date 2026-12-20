@@ -31,10 +31,10 @@ public static partial class SculptBodies
     private static partial Regex LegsRegex();
 
     // Only the well-known bodies, not character copies or other mods that also change the body.
-    [GeneratedRegex(@"^\s*(bibo\+|eve\+|lavabod\+|neolithe\+?|rue\+|ruexb\+|uranus rs\+?|yab\+?|yet another body\+?)\s*(v?[\d.]+)?\s*$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*(bibo\+|eve\+|lavabod\+|larue\+?|neolithe\+?|rue\+|ruexb\+|uranus rs\+?|yab\+?|yet another body\+?|tre|bibo\+? tre|muse\+?|pythia|dionys|the body se|tbse|gen3|tight ?& ?firm)\s*(v?[\d.]+)?\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex KnownBodyRegex();
 
-    /// <summary>Whether this is one of the bodies offered: the public bodies people download: Bibo+, Eve+, LavaBod+, Neolithe+, Rue+, RUEXB+, Uranus RS+ and YAB+. Test builds are left out.</summary>
+    /// <summary>Whether this is one of the bodies offered: the about 15 public bodies people download: Bibo+, Eve+, LavaBod+, LaRue, Neolithe+, Rue+, RUEXB+, Uranus RS+, YAB+, Tre, Muse+, Pythia, Dionys, TBSE, Gen3 and Tight&Firm. Test builds are left out.</summary>
     public static bool IsKnownBody(string name)
         => KnownBodyRegex().IsMatch(name);
 
