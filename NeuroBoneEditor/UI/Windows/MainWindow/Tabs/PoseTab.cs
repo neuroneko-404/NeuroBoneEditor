@@ -80,7 +80,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
     private float _moved;
     private readonly List<(string Name, Vector2 Screen)> _dots = new();
     private readonly List<(Vector3[], int[])> _drawn = new();
-    private readonly List<Vector2[]?> _eyes = new();
+    private readonly List<ViewerModelPart> _looks = new();
     private IDalamudTextureWrap? _image;
     private int _imageKey;
     private bool _drawFailed;
@@ -490,7 +490,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
             {
                 try
                 {
-                    var (parts, _) = ModelMeshLoader.Load(sources.Worn, sources.Body, _models.ReadFile, sources.Deformer, sources.Race, sources.BoneParents);
+                    var (parts, _) = ModelMeshLoader.Load(sources.Worn, sources.Body, _models.ReadFile, sources.Deformer, sources.Race, sources.BoneParents, sources.Files);
                     parts.RemoveAll(p => p.Group is "Gear" or "Other");
                     var dots = ModelMeshLoader.FindFaceDots(parts, sources.BoneParents);
                     foreach (var (bone, dot) in ModelMeshLoader.FindChestDots(parts))
@@ -785,7 +785,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
         if (_image == null || key != _imageKey)
         {
             _drawn.Clear();
-            _eyes.Clear();
+            _looks.Clear();
             foreach (var part in _shown.Parts)
             {
                 if (part.Group == "Hair" && !_showHair)
@@ -808,10 +808,10 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
                         part.Screen[v] = part.Skin(v, palette, available, fallback);
                 });
                 _drawn.Add((part.Screen, part.Indices));
-                _eyes.Add(part.Eyes);
+                _looks.Add(part);
             }
 
-            _rasterizer.Render(width, height, _drawn, null, _eyes);
+            _rasterizer.Render(width, height, _drawn, null, _looks);
             var image = _textures.CreateFromRaw(RawImageSpecification.Rgba32(width, height), _rasterizer.Pixels, "PoseViewer");
             _image?.Dispose();
             (_image, _imageKey) = (image, key);

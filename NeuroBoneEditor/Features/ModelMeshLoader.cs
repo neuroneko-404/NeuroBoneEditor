@@ -52,6 +52,12 @@ public sealed class ViewerModelPart
     /// <summary>Which mesh of the file each vertex is from. Every material is a mesh of its own, so these are usually the separate garments.</summary>
     public int[] Meshes = Array.Empty<int>();
 
+    /// <summary>The name of the material of every mesh.</summary>
+    public Dictionary<int, string> Materials = new();
+
+    /// <summary>For every vertex where its texture is see-through, or null if nothing is.</summary>
+    public SeeThrough?[]? SeeThrough;
+
     /// <summary>Which of <see cref="PartNames"/> every triangle belongs to. These are the parts a mod can switch on and off.</summary>
     public int[] TriangleParts = Array.Empty<int>();
 
@@ -159,9 +165,11 @@ public static partial class ModelMeshLoader
     /// <param name="deformerPath">Resolved path of human.pbd, the file that fits models to other races.</param>
     /// <param name="race">Race code of the skeleton, such as 801. 0 if the character is not a human.</param>
     /// <param name="boneParents">Parent of each bone, by name.</param>
+    /// <param name="files">Every file the character uses, by game path. With it, lashes and hair are see-through where their texture is.</param>
     public static (List<ViewerModelPart> Parts, string Status) Load(IEnumerable<(string Resolved, string GamePath)> entries,
         IReadOnlyList<(string Resolved, string GamePath)> baseBody,
-        Func<string, string, byte[]?> readFile, string deformerPath, ushort race, IReadOnlyDictionary<string, string> boneParents)
+        Func<string, string, byte[]?> readFile, string deformerPath, ushort race, IReadOnlyDictionary<string, string> boneParents,
+        IReadOnlyDictionary<string, string>? files = null)
     {
         var parts = new List<ViewerModelPart>();
         var failures = new List<string>();
@@ -221,6 +229,8 @@ public static partial class ModelMeshLoader
 
                 if (part.Group == "Face")
                     HideEyeShadow(part);
+                if (files != null && part.Group is ("Face" or "Hair" or "Ear" or "Tail"))
+                    SeeThrough.Apply(part, gamePath, files, readFile);
                 parts.Add(part);
             }
             catch (Exception ex)
@@ -848,6 +858,7 @@ public static partial class ModelMeshLoader
             Indices = indices.ToArray(),
             Twins = twins,
             Meshes = meshes.ToArray(),
+            Materials = meshes.Distinct().Where(m => mdl.Meshes[m].MaterialIndex < mdl.Materials.Length).ToDictionary(m => m, m => mdl.Materials[mdl.Meshes[m].MaterialIndex]),
             TriangleParts = triangleParts.ToArray(),
             PartNames = partNames.ToArray(),
             Shapes = shapes,

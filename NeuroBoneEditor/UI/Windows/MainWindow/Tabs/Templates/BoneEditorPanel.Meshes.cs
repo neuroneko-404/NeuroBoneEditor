@@ -19,7 +19,7 @@ public partial class BoneEditorPanel
     private volatile List<ViewerModelPart> _modelParts = new();
     private readonly MeshRasterizer _meshRasterizer = new();
     private readonly List<(Vector3[] Corners, int[] Indices)> _meshDrawn = new();
-    private readonly List<Vector2[]?> _meshEyes = new();
+    private readonly List<ViewerModelPart> _meshLooks = new();
     private IDalamudTextureWrap? _meshImage;
     private bool _meshImageFailed;
     private readonly Dictionary<string, Matrix4x4> _meshBones = new();
@@ -123,10 +123,14 @@ public partial class BoneEditorPanel
             var index = BoneSkeletonReader.ObjectIndex(address);
             var found = new global::Penumbra.Api.IpcSubscribers.GetGameObjectResourcePaths(_modelPi).Invoke(new[] { index });
             var entries = new List<(string Resolved, string GamePath)>();
+            var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (found.Length > 0 && found[0] != null)
             {
                 foreach (var pair in found[0]!)
                 {
+                    foreach (var path in pair.Value)
+                        files.TryAdd(path, pair.Key);
+
                     string? gamePath = null;
                     foreach (var candidate in pair.Value)
                     {
@@ -181,7 +185,7 @@ public partial class BoneEditorPanel
             {
                 try
                 {
-                    var (parts, status) = ModelMeshLoader.Load(entries, baseBody, ReadFile, deformerPath, race, boneParents);
+                    var (parts, status) = ModelMeshLoader.Load(entries, baseBody, ReadFile, deformerPath, race, boneParents, files);
                     var dots = ModelMeshLoader.FindFaceDots(parts, boneParents);
                     foreach (var (bone, dot) in ModelMeshLoader.FindChestDots(parts))
                         dots.TryAdd(bone, dot);
@@ -278,7 +282,7 @@ public partial class BoneEditorPanel
         }
 
         _meshDrawn.Clear();
-        _meshEyes.Clear();
+        _meshLooks.Clear();
         foreach (var part in parts)
         {
             if (!MeshShown(part, parts))
@@ -304,10 +308,10 @@ public partial class BoneEditorPanel
                     part.Screen[v] = part.Skin(v, palette, available, fallback);
             });
             _meshDrawn.Add((part.Screen, part.Indices));
-            _meshEyes.Add(part.Eyes);
+            _meshLooks.Add(part);
         }
 
-        _meshRasterizer.Render(width, height, _meshDrawn, null, _meshEyes);
+        _meshRasterizer.Render(width, height, _meshDrawn, null, _meshLooks);
 
         var textures = (ITextureProvider?)((IServiceProvider?)_modelPi)?.GetService(typeof(ITextureProvider))
             ?? throw new InvalidOperationException("no texture service");

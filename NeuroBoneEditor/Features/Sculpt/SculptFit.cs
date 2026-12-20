@@ -86,6 +86,10 @@ public sealed class SculptFit
     private const float MaxMove = 0.2f;
     private const int Rounds = 4;
     private const int CalmRounds = 100;
+    private const int MostCalmRounds = 600;
+
+    /// <summary>How far evening out reaches along the fabric, in meters. Further bends boots away from the shoe.</summary>
+    private const float CalmReach = 0.04f;
 
     private readonly SculptMesh _body;
     private readonly bool _sculpted;
@@ -1133,7 +1137,25 @@ public sealed class SculptFit
         for (var v = 0; v < count; v++)
             moved[v] = places[v] - clothes.Base[v];
 
-        for (var round = (int)MathF.Round(CalmRounds * original); round > 0; round--)
+        // Fabric with many spots needs more rounds to even out over the same distance.
+        var rounds = new float[count];
+        Parallel.For(0, count, v =>
+        {
+            var size = 0f;
+            foreach (var n in links[v])
+                size += Vector3.Distance(clothes.Base[v], clothes.Base[n]) / links[v].Length;
+            var steps = CalmReach / MathF.Max(size, 1e-4f);
+            rounds[v] = Math.Clamp(2f * steps * steps, CalmRounds, MostCalmRounds);
+        });
+        for (var soft = 0; soft < 10; soft++)
+        {
+            var last = rounds;
+            var next = new float[count];
+            Parallel.For(0, count, v => next[v] = links[v].Length == 0 ? last[v] : (last[v] + links[v].Sum(n => last[n]) / links[v].Length) * 0.5f);
+            rounds = next;
+        }
+
+        for (var round = (int)MathF.Round(rounds.DefaultIfEmpty().Max() * original); round > 0; round--)
         {
             var last = moved;
             var next = new Vector3[count];
@@ -1144,7 +1166,7 @@ public sealed class SculptFit
                     sum += last[n];
 
                 // The skin has to stay on the body.
-                next[v] = skin[v] || links[v].Length < 2 ? last[v] : (last[v] + sum / links[v].Length) * 0.5f;
+                next[v] = skin[v] || links[v].Length < 2 || round > rounds[v] * original ? last[v] : (last[v] + sum / links[v].Length) * 0.5f;
             });
             moved = next;
         }

@@ -23,8 +23,8 @@ public sealed class MeshRasterizer
 
     /// <param name="meshes">Corners in pixels (Z is also in pixels, larger is nearer) and three indices per triangle.</param>
     /// <param name="colors">A color (0 to 255) for every corner, blended across the triangles. Without it, everything is flat grey.</param>
-    /// <param name="eyes">For every mesh, where its corners are on the eye texture, or NaN. The iris and pupil are painted there.</param>
-    public void Render(int width, int height, IReadOnlyList<(Vector3[] Corners, int[] Indices)> meshes, Vector3[]? colors = null, IReadOnlyList<Vector2[]?>? eyes = null)
+    /// <param name="parts">The model of every mesh, to paint its eyes and leave out what is see-through on its textures.</param>
+    public void Render(int width, int height, IReadOnlyList<(Vector3[] Corners, int[] Indices)> meshes, Vector3[]? colors = null, IReadOnlyList<ViewerModelPart>? parts = null)
     {
         Width = width;
         Height = height;
@@ -45,12 +45,15 @@ public sealed class MeshRasterizer
             for (var m = 0; m < meshes.Count; m++)
             {
                 var (corners, indices) = meshes[m];
-                var eye = eyes?[m];
+                var eye = parts?[m].Eyes;
+                var (thin, places) = (parts?[m].SeeThrough, parts?[m].Texture);
                 for (var t = 0; t + 2 < indices.Length; t += 3)
                 {
                     var (a, b, c) = (indices[t], indices[t + 1], indices[t + 2]);
                     if (eye != null && eye[a].X + eye[b].X + eye[c].X is var known && !float.IsNaN(known))
                         DrawTriangle(corners[a], corners[b], corners[c], top, bottom, false, new Vector3(eye[a], 0f), new Vector3(eye[b], 0f), new Vector3(eye[c], 0f), true);
+                    else if (thin?[a] is { } shown && places![a].X + places[b].X + places[c].X is var painted && !float.IsNaN(painted))
+                        DrawTriangle(corners[a], corners[b], corners[c], top, bottom, false, new Vector3(places[a], 0f), new Vector3(places[b], 0f), new Vector3(places[c], 0f), false, shown, parts![m].Group == "Face" ? 0.4f : 0.8f);
                     else if (colors == null)
                         DrawTriangle(corners[a], corners[b], corners[c], top, bottom);
                     else
@@ -78,7 +81,7 @@ public sealed class MeshRasterizer
         return Pack(new Vector3(50f + shade * 170f) * dark);
     }
 
-    private void DrawTriangle(Vector3 a, Vector3 b, Vector3 c, int top, int bottom, bool colored = false, Vector3 colorA = default, Vector3 colorB = default, Vector3 colorC = default, bool eye = false)
+    private void DrawTriangle(Vector3 a, Vector3 b, Vector3 c, int top, int bottom, bool colored = false, Vector3 colorA = default, Vector3 colorB = default, Vector3 colorC = default, bool eye = false, SeeThrough? thin = null, float dark = 1f)
     {
         var low = Vector3.Min(a, Vector3.Min(b, c));
         var high = Vector3.Max(a, Vector3.Max(b, c));
@@ -96,7 +99,7 @@ public sealed class MeshRasterizer
         var maxY = (int)MathF.Min(bottom - 1f, MathF.Floor(high.Y - 0.5f));
 
         var shade = 0.30f + 0.70f * MathF.Abs(normal.Z) / normal.Length();
-        var grey = (uint)(50f + shade * 170f);
+        var grey = (uint)((50f + shade * 170f) * dark);
         var color = 0xFF000000u | (Math.Min(255u, grey + 8u) << 16) | (grey << 8) | grey;
 
         // Edge values are all 0..1 inside the triangle, whichever way round its corners go.
@@ -104,6 +107,7 @@ public sealed class MeshRasterizer
         var stepB = (c.Y - a.Y) * inverse;
         var stepC = -(b.Y - a.Y) * inverse;
         var stepDepth = stepB * (b.Z - a.Z) + stepC * (c.Z - a.Z);
+        var size = thin?.SizeFor(new Vector2(colorA.X, colorA.Y), new Vector2(colorB.X, colorB.Y), new Vector2(colorC.X, colorC.Y), MathF.Abs(normal.Z)) ?? 0;
         const float edge = -1e-4f;
         for (var y = minY; y <= maxY; y++)
         {
@@ -115,7 +119,8 @@ public sealed class MeshRasterizer
             var at = y * Width + minX;
             for (var x = minX; x <= maxX; x++, at++)
             {
-                if (weightB >= edge && weightC >= edge && weightB + weightC <= 1f - edge && depth > _depths[at])
+                if (weightB >= edge && weightC >= edge && weightB + weightC <= 1f - edge && depth > _depths[at]
+                    && (thin == null || thin.IsShown(size, colorA.X + (colorB.X - colorA.X) * weightB + (colorC.X - colorA.X) * weightC, colorA.Y + (colorB.Y - colorA.Y) * weightB + (colorC.Y - colorA.Y) * weightC)))
                 {
                     _depths[at] = depth;
                     _pixels[at] = eye ? PaintEye(colorA + (colorB - colorA) * weightB + (colorC - colorA) * weightC, shade) : colored ? Pack(colorA + (colorB - colorA) * weightB + (colorC - colorA) * weightC) : color;

@@ -80,7 +80,8 @@ public sealed class SculptLive : IDisposable
 
     /// <summary>The model files of the character, as the mods have them, so without the sculpt that may be on it.</summary>
     public sealed record Sources(List<(string Resolved, string GamePath)> Worn, List<(string Resolved, string GamePath)> Body, string Deformer,
-        ushort Race, Dictionary<string, string> BoneParents, Guid Collection, string ModFolder);
+        ushort Race, Dictionary<string, string> BoneParents, Guid Collection, string ModFolder,
+        Dictionary<string, string> Files);
 
     /// <summary>Has to run on the main thread of the game.</summary>
     /// <param name="who">Whose models to find. The player's own if not given.</param>
@@ -133,7 +134,8 @@ public sealed class SculptLive : IDisposable
                     parents.TryAdd(node.Name, nodes[node.Parent].Name);
             }
 
-            return new Sources(worn, body, resolve.Invoke(ModelMeshLoader.RacialDeformerPath, player.ObjectIndex), race, parents, collection.Id, new GetModDirectory(_pi).Invoke());
+            return new Sources(worn, body, resolve.Invoke(ModelMeshLoader.RacialDeformerPath, player.ObjectIndex), race, parents, collection.Id, new GetModDirectory(_pi).Invoke(),
+                files.SelectMany(f => f.Value.Select(p => (Path: p, File: f.Key))).GroupBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().File, StringComparer.OrdinalIgnoreCase));
         }
         finally
         {
