@@ -536,17 +536,19 @@ public sealed partial class SculptTab
     /// <summary>The list in the top right corner, to show and hide parts without looking for them on the left.</summary>
     private void DrawPartsMenu()
     {
-        var width = 190f * ImGuiHelpers.GlobalScale;
+        // The same right end as the other 3D views: the look slider, then the lists.
+        var (width, slider) = (170f * ImGuiHelpers.GlobalScale, 130f * ImGuiHelpers.GlobalScale);
         var withMod = _fitPage && OpenClothes.Any(c => c.Item.Mod.Length > 0);
-        var both = withMod ? 2f * width + Im.Style.ItemSpacing.X : width;
+        var both = slider + width + Im.Style.ItemSpacing.X + (withMod ? width + Im.Style.ItemSpacing.X : 0f);
         Im.Line.Same();
         var room = Im.ContentRegion.Available.X;
         if (room > both)
             Im.Cursor.X += room - both;
-        else if (withMod)
+        else
             Im.Line.New();
-        else if (room < width * 0.5f)
-            Im.Line.New();
+
+        ViewerPartsMenu.DrawPolygonSlider(_configuration, slider);
+        Im.Line.Same();
 
         if (withMod)
         {

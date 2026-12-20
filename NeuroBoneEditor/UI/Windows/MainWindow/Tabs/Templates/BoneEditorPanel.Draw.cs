@@ -29,6 +29,7 @@ public partial class BoneEditorPanel
 
             if (_creatorView)
             {
+                DrawViewToggles();
                 DrawCreatorOptions();
                 DrawCreator();
             }

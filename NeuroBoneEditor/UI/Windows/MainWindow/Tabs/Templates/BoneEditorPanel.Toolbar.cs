@@ -156,39 +156,18 @@ public partial class BoneEditorPanel
             _viewYaw += MathF.PI;
         CtrlHelper.AddHoverText("Turns the view to look from the other side.\nYour character in the game does not turn.");
 
-        // Only the 3D view has these to show.
-        if (_creatorShowViewer)
-            DrawViewToggles(edge, normalRounding);
     }
 
-    /// <summary>The checkboxes at the bottom right of the bar, on their own line if the window is too narrow.</summary>
-    private void DrawViewToggles(float right, float rounding)
+    /// <summary>One straight row right above the 3D view: what it shows on the left, how it looks on the right.</summary>
+    private void DrawViewToggles()
     {
-        using var style = Im.Style.Push(ImStyleSingle.FrameRounding, rounding);
-        var box = Im.Style.FrameHeight + Im.Style.ItemInnerSpacing.X;
-        var gap = 12f * ImGuiHelpers.GlobalScale;
-        var meshes = box + Im.Font.CalculateSize("Show meshes"u8).X + gap;
-        var hair = box + Im.Font.CalculateSize("Show hair"u8).X + gap;
-        var skeleton = box + Im.Font.CalculateSize("Show skeleton"u8).X + gap;
-        var reload = Im.Font.CalculateSize("Reload models"u8).X + 2 * Im.Style.FramePadding.X + gap;
-        var menu = 190f * ImGuiHelpers.GlobalScale;
-        var width = meshes + hair + skeleton + reload + menu;
-        if (Im.Item.Bounds.Maximum.X + Im.Style.ItemSpacing.X + width <= right)
-            Im.Line.Same();
+        if (!_creatorShowViewer)
+            return;
 
-        var position = Im.Cursor.ScreenPosition;
-        // In a narrow window the list gets smaller before anything falls off the edge.
-        var smallest = 110f * ImGuiHelpers.GlobalScale;
-        menu = Math.Clamp(menu + right - position.X - width, smallest, menu);
-        width = meshes + hair + skeleton + reload + menu;
-        position = new Vector2(MathF.Round(MathF.Max(position.X, right - width)), MathF.Round(position.Y + (BarHeight - Im.Style.FrameHeight) * 0.5f));
-
-        // Each one gets its place by hand, as "same line" would go back to the height of the taller tabs.
-        Im.Cursor.ScreenPosition = position;
+        using var style = Im.Style.Push(ImStyleDouble.ButtonTextAlign, new Vector2(0.5f, 0.5f));
         CtrlHelper.Checkbox("Show meshes", ref _showMeshes);
         CtrlHelper.AddHoverText("Shows the body in this view, and not only the dots and lines.\nLeave this on if unsure.");
-        Im.Line.Same();
-        Im.Cursor.ScreenPosition = position with { X = position.X + meshes };
+        Im.Line.Same(0, 16f * ImGuiHelpers.GlobalScale);
         using (Im.Disabled(!_showMeshes))
         {
             // The same setting as the Hair box in the Show / hide list.
@@ -198,19 +177,15 @@ public partial class BoneEditorPanel
             CtrlHelper.AddHoverText("Hide the hair if it covers the spot you want to edit.\nOnly this view changes. It stays on in the game.");
         }
 
-        Im.Line.Same();
-        Im.Cursor.ScreenPosition = position with { X = position.X + meshes + hair };
+        Im.Line.Same(0, 16f * ImGuiHelpers.GlobalScale);
         CtrlHelper.Checkbox("Show skeleton", ref _showSkeleton);
         CtrlHelper.AddHoverText("Shows the dots and lines of the bones. You click a dot to pick a bone.\nTurn it off for a moment to see the body without them.");
-        Im.Line.Same();
-        Im.Cursor.ScreenPosition = position with { X = position.X + meshes + hair + skeleton };
-        if (Im.Button("Reload models##reloadmodels"))
-            _modelsFor = 0;
-        CtrlHelper.AddHoverText("Loads the body in this view again.\nPress this if you changed clothes or mods and still see the old ones here. Your edits stay.");
-        Im.Line.Same();
-        Im.Cursor.ScreenPosition = position with { X = position.X + meshes + hair + skeleton + reload };
+
+        var reload = Im.Style.FrameHeight;
         using (Im.Disabled(!_showMeshes))
-            _partsMenu.Draw(_configuration, _modelParts, menu);
+            _partsMenu.DrawRightEnd(_configuration, _modelParts, reload);
+        if (DrawIconButton("ReloadModels", FontAwesomeIcon.SyncAlt, "Reload models\nLoads the body in this view again.\nPress this if you changed clothes or mods and still see the old ones here. Your edits stay.", false))
+            _modelsFor = 0;
     }
 
     private void CopyCreatorPart()

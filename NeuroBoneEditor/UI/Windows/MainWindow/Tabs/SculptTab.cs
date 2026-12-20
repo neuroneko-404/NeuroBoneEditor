@@ -696,8 +696,6 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         if (NeuroStyle.Button("Re-center view", "center", NeuroStyle.View, Vector2.Zero))
             _frame = true;
         CtrlHelper.AddHoverText("Lost your character? This puts it back in the middle of the view.");
-        Im.Line.Same();
-        ViewerPartsMenu.DrawPolygonSlider(_configuration, MathF.Min(150f * scale, MathF.Max(60f * scale, Im.ContentRegion.Available.X)));
         DrawPartsMenu();
 
         var available = Im.ContentRegion.Available;

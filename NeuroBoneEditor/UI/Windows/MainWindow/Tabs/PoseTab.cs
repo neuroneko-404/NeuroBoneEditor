@@ -549,14 +549,8 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
             _partsMenu.HairShown = hairShown;
         CtrlHelper.AddHoverText("Hide the hair if it covers the spot you want to edit.\nIt stays on in the game, and nothing is removed from the pose.");
 
-        // At the top right, or on its own line if the window is too narrow.
-        var menu = 190f * scale;
-        Im.Line.Same();
-        if (Im.ContentRegion.Available.X is var room && room < menu)
-            Im.Line.New();
-        else
-            Im.Cursor.X += room - menu;
-        _partsMenu.Draw(_configuration, _shown?.Parts ?? [], menu);
+        // The look slider and Show / hide at the right end, the same as in the other 3D views.
+        _partsMenu.DrawRightEnd(_configuration, _shown?.Parts ?? []);
 
         var available = Im.ContentRegion.Available;
         var size = new Vector2(MathF.Max(160f * scale, available.X), MathF.Max(200f * scale, available.Y - Im.Font.CalculateSize("X"u8).Y - 2 * Im.Style.ItemSpacing.Y));

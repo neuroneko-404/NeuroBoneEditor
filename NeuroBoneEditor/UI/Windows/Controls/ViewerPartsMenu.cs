@@ -142,7 +142,6 @@ public sealed class ViewerPartsMenu
             return;
         }
 
-        DrawPolygonSlider(configuration, MathF.Max(width, Im.ContentRegion.Available.X));
         if (NeuroStyle.Button("Show everything", "showall", NeuroStyle.Choice, new Vector2(MathF.Max(width, Im.ContentRegion.Available.X), 0)))
         {
             _off.Clear();
@@ -182,6 +181,25 @@ public sealed class ViewerPartsMenu
 
         using var inside = Im.Indent();
         DrawModels(clothes, true);
+    }
+
+    /// <summary>The look slider and the Show / hide list, at the right end of the current row, the same in every 3D view.</summary>
+    /// <param name="after">Width of what comes after them on the row, such as a reload button.</param>
+    public void DrawRightEnd(PluginConfiguration configuration, IReadOnlyList<ViewerModelPart> parts, float after = 0f)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var (slider, menu) = (130f * scale, 170f * scale);
+        var width = slider + menu + Im.Style.ItemSpacing.X + (after > 0f ? after + Im.Style.ItemSpacing.X : 0f);
+        Im.Line.Same();
+        if (Im.ContentRegion.Available.X is var room && room < width)
+            Im.Line.New();
+        else
+            Im.Cursor.X += room - width;
+        DrawPolygonSlider(configuration, slider);
+        Im.Line.Same();
+        Draw(configuration, parts, menu);
+        if (after > 0f)
+            Im.Line.Same();
     }
 
     /// <summary>From very few triangles on the left to smooth on the right. All 3D views share it.</summary>
