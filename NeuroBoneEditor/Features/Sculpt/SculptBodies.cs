@@ -30,12 +30,23 @@ public static partial class SculptBodies
     [GeneratedRegex(@"e0000_dwn\.mdl", RegexOptions.IgnoreCase)]
     private static partial Regex LegsRegex();
 
+    // Only the well-known bodies, not character copies or other mods that also change the body.
+    [GeneratedRegex(@"^\s*(bibo\+|eve\+|lavabod\+|neolithe\+?( yas.*)?|rue\+|ruexb\+|uranus rs\+?)\s*(v?[\d.]+)?\s*$", RegexOptions.IgnoreCase)]
+    private static partial Regex KnownBodyRegex();
+
+    /// <summary>Whether this is one of the bodies offered: Bibo+, Eve+, LavaBod+, Neolithe+, Rue+, RUEXB+ and Uranus RS+.</summary>
+    public static bool IsKnownBody(string name)
+        => KnownBodyRegex().IsMatch(name);
+
     /// <summary>Mods that change both the upper and the lower body. Only reads their settings files.</summary>
     public static List<(string Folder, string Name)> FindBodyMods(string modRoot, IReadOnlyDictionary<string, string> mods)
     {
         var found = new List<(string, string)>();
         foreach (var (folder, name) in mods)
         {
+            if (!IsKnownBody(name))
+                continue;
+
             try
             {
                 var path = Path.Combine(modRoot, folder);
