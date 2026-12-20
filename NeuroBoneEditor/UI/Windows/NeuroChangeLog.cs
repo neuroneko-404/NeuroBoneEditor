@@ -26,7 +26,8 @@ public class NeuroChangeLog
         Add0_1_2_4,
         Add0_1_2_5,
         Add0_1_2_6,
-        Add0_1_2_7
+        Add0_1_2_7,
+        Add0_1_2_8
     };
 
     private readonly PluginConfiguration _configuration;
@@ -291,4 +292,14 @@ public class NeuroChangeLog
             .RegisterEntry("Some mods got lumpy cups because their skin was not recognized. Fixed."u8)
             .RegisterEntry("The FAQ on GitHub lists which sizes suit which body best."u8)
             .RegisterEntry("Whipped: 2 neuros, about 49 min. 22 min on clothes fitting, 2 min on sculpting and mods, 25 min on the rest."u8);
+
+    private static void Add0_1_2_8(Changelog log)
+        => log.NextVersion("Version 0.1.2.8 - NeuroFit gets its own tab"u8)
+            .RegisterHighlight("NeuroFit is its own tab now, with its own 3D view. Sculpt is only for your body."u8)
+            .RegisterEntry("See every mod that has a refit saved in it, and delete a refit from its mod there."u8)
+            .RegisterEntry("Lists scroll, search and fold by mod, so hundreds of mods stay tidy."u8)
+            .RegisterEntry("Size on the left: pick the mod's size, it is set in Penumbra too. Says so when a mod has only 1 size."u8)
+            .RegisterEntry("Parts of the mod, top right of the view: show or hide parts, only in the view."u8)
+            .RegisterEntry("Hints no longer get cut off at the edge."u8)
+            .RegisterEntry("Whipped: 1 neuro, about 9 min. 6 min on sculpting and mods, 3 min on the rest."u8);
 }
