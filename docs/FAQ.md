@@ -12,11 +12,11 @@ Type `/neuro` in the game chat.
 Yes. The first time it starts, Neuro Bone Editor copies them into a folder called "Customize+", switched off. Your originals are not changed.
 
 ### How do I get the best fit?
-Pick the size closest to your body under View: sizes and parts (top right of the view) first, then fit. It is not magic: the bigger the difference, the more the clothes stretch.
+Pick the size closest to your body under **Size** (left, in NeuroFit) first, then fit. It is not magic: the bigger the difference, the more the clothes stretch.
 
-When you load a mod for the first time, the plugin finds the closest size by itself. **Find my size** under View: sizes and parts does it again.
+When you load a mod for the first time, the plugin finds the closest size by itself. **Find my size** under Size does it again; press **Wear this size** to wear it in the game too.
 
-Two lists, two jobs: **Penumbra options** (left) changes what you wear in the game. **View: sizes and parts** (top right) lets you try any size or part in the view only. Change a Penumbra option and the view follows.
+Two places, two jobs: **Size** (left) picks the size, also in Penumbra. **Parts of the mod** (top right of the view) shows or hides parts in the view only.
 
 Sizes that were often closest in our tests:
 

@@ -34,7 +34,7 @@ public static partial class SculptSize
     /// <returns>Null if no other size is closer.</returns>
     public static SizePick? Closest(ModModels mod, IReadOnlyDictionary<string, List<string>> options, SculptMesh body, bool sculpted, Func<List<ModModels.Model>, List<SculptPiece>> load)
     {
-        var sizes = mod.Groups.Where(g => g.OnlyOne && g.Options.Length > 1 && g.Options.Append(g.Name).Any(n => SizeRegex().IsMatch(n))).ToList();
+        var sizes = mod.Groups.Where(g => IsSizeGroup(g.Name, g.Options, g.OnlyOne)).ToList();
         if (sizes.Count == 0)
             return null;
 
@@ -214,4 +214,8 @@ public static partial class SculptSize
 
     [GeneratedRegex(@"\b(x*s|m|x*l|[a-k]{1,2}[ -]?cups?|small|medium|large|big|huge|size|sizes|body|bodies|chest|breasts?|bust|boobs?|legs?|hips?|thighs?|butt|buff|perky|natural|rue\w*|bibo|yab|yas|lava\w*|neo\w*|uranus|urs|rs|eve|gen3|tbse|hrbody|yiggle|watermelon|teardrop|masc|flat|pecs|cute|firm|bimbo|yet another)\b|rue|bibo|neolithe|lavabod", RegexOptions.IgnoreCase)]
     private static partial Regex SizeRegex();
+
+    /// <summary>Whether a group of a mod picks the body size, such as Rue, YAB or Lavabod.</summary>
+    public static bool IsSizeGroup(string name, string[] options, bool onlyOne)
+        => onlyOne && options.Length > 1 && name != ModOptionWriter.GroupName && options.Append(name).Any(n => SizeRegex().IsMatch(n));
 }

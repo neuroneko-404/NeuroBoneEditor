@@ -385,7 +385,7 @@ public sealed partial class SculptTab
             if (_foundSizes.TryGetValue(preset.Id, out var found))
                 Im.TextWrapped($"{found}");
             else
-                NeuroStyle.Note("Pick the size closest to your body first.");
+                NeuroStyle.Note("Pick the size closest to your body first, under Size on the left.");
         }
         using (Im.Disabled(fittable.Count == 0 || !ready))
         {
@@ -395,7 +395,7 @@ public sealed partial class SculptTab
         CtrlHelper.AddHoverText(inMod
             ? "Does everything in one click:\n1. Fits all clothes of this mod to your body.\n2. Saves them into the mod as a new option, and turns it on.\n\n"
               + "The original clothes stay in the mod. You can switch back below, or in Penumbra.\nRings stay round: they only move or grow a little if your finger needs it.\nHats, earrings and hair are left alone, because they sit on your head.\n\n"
-              + "Want other parts of the mod? Choose them under View: sizes and parts first, at the top right of the view."
+              + "Want other parts of the mod? Choose them under Parts of the mod first, at the top right of the view."
             : "Makes the clothes you wear follow the shape of your body.\nThis is not saved into a mod. If you want that, use Load a mod instead.");
 
         if (inMod && Settings.Advanced)
@@ -506,7 +506,7 @@ public sealed partial class SculptTab
                 _lit = (piece, Array.FindIndex(piece.Part.PartNames, p => p.Id == part), SculptGroup.None);
 
             CtrlHelper.AddHoverText(byMod
-                ? "The mod itself hides this part with the options you chose.\nTo see it, pick another option under View: sizes and parts, at the top right of the view."
+                ? "The mod itself hides this part with the options you chose.\nTo see it, pick another option under Parts of the mod, at the top right of the view."
                 : "Show or hide this part of the clothes.\nIt is also hidden on your character once you save or try on the clothes.");
         }
     }
@@ -888,9 +888,9 @@ public sealed partial class SculptTab
     /// <summary>The options of the mod in Penumbra itself, to switch them from here. Like the list in Penumbra.</summary>
     private void DrawPenumbraOptions(ClothesPreset preset, SculptItem item)
     {
-        if (!Im.Tree.Header("Penumbra options (in the game)###penumbraoptions"u8))
+        if (!Im.Tree.Header("Size###penumbraoptions"u8))
         {
-            CtrlHelper.AddHoverText("1. Penumbra options: what your character wears in the game. The same list as in Penumbra.\n2. View: sizes and parts, at the top right of the view: try anything of the mod in the view only.\n\nChanging an option here also changes the view, and the clothes are fitted again.");
+            CtrlHelper.AddHoverText("Two places, two jobs:\n1. Size, here: the size of the mod. It is set in Penumbra too, so you wear it in the game.\n2. Parts of the mod, at the top right of the view: which parts are shown, only in the view.\n\nChanging the size also changes the view, and the clothes are fitted again.");
             return;
         }
 
@@ -902,30 +902,44 @@ public sealed partial class SculptTab
 
         // The view can show other options than the game, such as the size that was picked for the body.
         var view = ViewOptions(item);
-        var apart = view == null ? [] : settings.Groups.Where(g => view.ContainsKey(g.Name) && !Same(view[g.Name], settings.Chosen.GetValueOrDefault(g.Name) ?? [])).Select(g => g.Name).ToList();
+        var sizes = settings.Groups.Where(g => SculptSize.IsSizeGroup(g.Name, g.Options, g.OnlyOne)).ToList();
+        var apart = view == null ? [] : sizes.Where(g => view.ContainsKey(g.Name) && !Same(view[g.Name], settings.Chosen.GetValueOrDefault(g.Name) ?? [])).Select(g => g.Name).ToList();
         if (apart.Count > 0)
         {
-            NeuroStyle.Note($"The view shows other options than the game: {string.Join(", ", apart)}.");
+            NeuroStyle.Note($"Closest to your body: {string.Join(", ", apart.SelectMany(g => view![g]))}. You wear another size in the game.");
             var half = WideButton(2);
-            if (NeuroStyle.Button("Wear the view's", "viewtogame", NeuroStyle.Selected, half))
+            if (NeuroStyle.Button("Wear this size", "viewtogame", NeuroStyle.Selected, half))
             {
                 foreach (var group in apart)
                     ChangePenumbra(item, () => _live.SetOptions(_sources!, item, group, view![group]));
             }
-            CtrlHelper.AddHoverText("Chooses the same options in Penumbra as in the view, so your character wears what you see here.");
+            CtrlHelper.AddHoverText("Chooses this size in Penumbra, so your character wears what you see here.");
             Im.Line.Same();
-            if (NeuroStyle.Button("View the game's", "gametoview", NeuroStyle.Choice, half))
+            if (NeuroStyle.Button("Keep the game's", "gametoview", NeuroStyle.Choice, half))
                 UseGameOptions(preset, item);
-            CtrlHelper.AddHoverText("Shows the options your character wears in the game here in the view, and fits them again.");
+            CtrlHelper.AddHoverText("Shows the size and options your character wears in the game here in the view, and fits them again.");
         }
 
         var enabled = settings.Enabled;
         if (CtrlHelper.Checkbox("The mod is on###modon", ref enabled))
             ChangePenumbra(item, () => _live.SetEnabled(_sources!, item, enabled));
         CtrlHelper.AddHoverText("The same as the tick of this mod in Penumbra, for the collection your character uses.");
-        NeuroStyle.Note("Changes it in the game, as in Penumbra.");
+        if (sizes.Count == 0)
+        {
+            NeuroStyle.Note("This mod has only 1 size.");
+            NeuroStyle.Note("Parts: Parts of the mod, top right of the view.");
+            return;
+        }
 
-        foreach (var (name, options, onlyOne) in settings.Groups)
+        if (NeuroStyle.Button("Find my size", "size", NeuroStyle.Selected, WideButton(1)))
+        {
+            _findSize = preset.Id;
+            _fitAfterLoad = preset;
+            LoadItems();
+        }
+        CtrlHelper.AddHoverText("Compares all sizes of this mod with your body and shows the closest one.\nThis also happens by itself when you load a mod for the first time.\nThen press Wear this size to wear it in the game too.");
+        NeuroStyle.Note("Sizes are set in Penumbra too. Parts: Parts of the mod, top right of the view.");
+        foreach (var (name, options, onlyOne) in sizes)
         {
             using var id = Im.Id.Push(name);
             using var tree = Im.Tree.Node($"{name}###group", TreeNodeFlags.DefaultOpen);
@@ -1275,15 +1289,15 @@ public sealed partial class SculptTab
     private void DrawOptionsMenu(float width)
     {
         Im.Item.SetNextWidth(width);
-        using var combo = Im.Combo.Begin("##modOptions"u8, "View: sizes and parts"u8, ComboFlags.HeightLargest);
+        using var combo = Im.Combo.Begin("##modOptions"u8, "Parts of the mod"u8, ComboFlags.HeightLargest);
         if (!combo)
         {
-            CtrlHelper.AddHoverText("Try every size and part of the mod, only here in the view and for fitting.\nNothing changes in the game.\n\nTo change what you wear in the game: Penumbra options on the left.");
+            CtrlHelper.AddHoverText("Show or hide every part of the mod, here in the view and for fitting.\nNothing changes in the game.\n\nThe size is under Size, on the left.");
             return;
         }
 
         Im.Dummy(new Vector2(320f * ImGuiHelpers.GlobalScale, 0f));
-        NeuroStyle.Note("Only for the view and fitting. What you wear in the game is under Penumbra options on the left.");
+        NeuroStyle.Note("Only for the view and fitting. The size is under Size, on the left.");
         using var wait = Im.Disabled(_fitting || _painting || _loadingItems);
         foreach (var preset in OpenClothes.Where(c => c.Item.Mod.Length > 0))
         {
@@ -1312,23 +1326,17 @@ public sealed partial class SculptTab
 
     private void DrawOptions(ClothesPreset preset, SculptItem item, ModModels mod)
     {
-        if (NeuroStyle.Button("Find my size", "size", NeuroStyle.Selected, WideButton(1)))
-        {
-            _findSize = preset.Id;
-            _fitAfterLoad = preset;
-            LoadItems();
-        }
-        CtrlHelper.AddHoverText("Compares all sizes of this mod with your body and takes the closest one.\nThis also happens by itself when you load a mod for the first time.\n\nOnly sizes change. Nothing changes in Penumbra.");
-
         if (Im.Button("Same as in the game##sync"u8, WideButton(1)))
             UseGameOptions(preset, item);
-        CtrlHelper.AddHoverText("Uses the options your character wears in the game, as chosen in Penumbra.\n\nOptions you change below only count here, for the view and for fitting.\nNothing changes in Penumbra.");
+        CtrlHelper.AddHoverText("Shows the parts your character wears in the game, as chosen in Penumbra.\n\nParts you change below only count here, for the view and for fitting.\nNothing changes in Penumbra.");
 
         var defaults = mod.Defaults();
         for (var g = 0; g < mod.Groups.Count; g++)
         {
             using var id = Im.Id.Push($"group{g}");
             var group = mod.Groups[g];
+            if (SculptSize.IsSizeGroup(group.Name, group.Options, group.OnlyOne))
+                continue;
             var chosen = item.Options.GetValueOrDefault(group.Name) ?? defaults.GetValueOrDefault(group.Name) ?? [];
             List<string>? changed = null;
             Im.TextWrapped($"{group.Name}");
