@@ -59,11 +59,3 @@ All files in this repository are licensed under the license listed in LICENSE.md
 
 ##### Final Fantasy XIV © SQUARE ENIX CO., LTD. All Rights Reserved. Customize+ and its developers are not affiliated with SQUARE ENIX CO., LTD. in any way.
 
-
-
-<img width="1491" height="1383" alt="image" src="https://github.com/user-attachments/assets/db384cbe-871b-49ae-b63e-0a9a7751985d" />
-<img width="1488" height="561" alt="image" src="https://github.com/user-attachments/assets/b8076fba-1e99-4905-8f9a-ccb57b2a4786" />
-<img width="1484" height="602" alt="image" src="https://github.com/user-attachments/assets/cc9910f5-c62e-4737-8e42-c217a95284e1" />
-<img width="1478" height="1018" alt="image" src="https://github.com/user-attachments/assets/e53b4604-cecf-49b5-b354-6c3bb76b9ae5" />
-<img width="1482" height="1015" alt="image" src="https://github.com/user-attachments/assets/b41684c4-257f-4d86-b476-96a80b2c9871" />
-
