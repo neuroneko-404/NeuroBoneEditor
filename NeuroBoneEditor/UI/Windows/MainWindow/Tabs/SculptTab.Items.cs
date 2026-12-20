@@ -73,7 +73,7 @@ public sealed partial class SculptTab
 
     /// <summary>What the brushes work on now.</summary>
     private SculptMesh? Target
-        => _piece != null && _shaping ? _piece.Shape : _mesh;
+        => _piece != null && _shaping ? _piece.Shape : WantedBody != null ? null : _mesh;
 
     private List<ClothesPreset> OpenClothes
         => Settings.OpenClothes.Select(_clothes.Find).OfType<ClothesPreset>().ToList();
@@ -375,7 +375,8 @@ public sealed partial class SculptTab
         var pieces = _pieces.Where(p => p.Item == item).ToList();
         var fittable = pieces.Where(p => p.CanFit).ToList();
         var inMod = item.Mod.Length > 0 && _sources != null;
-        var ready = !_loadingItems && _mesh != null;
+        DrawFitTo(preset);
+        var ready = !_loadingItems && BodyMesh != null;
         var half = WideButton(2);
         var tall = WideButton(1) with { Y = NeuroStyle.TallButton };
         if (fittable.Count > 0)
@@ -633,13 +634,13 @@ public sealed partial class SculptTab
 
     /// <summary>How sure the fit is of itself, from 0 to 99, or null while that is not known.</summary>
     private float? SureScore(SculptPiece piece)
-        => SureText(piece).Length > 0 && _checks.TryGetValue(piece, out var known) && known.Item2 is { } check && known.Item1.Item1 == _mesh && known.Item1.Item3 == piece.Shape.Version
+        => SureText(piece).Length > 0 && _checks.TryGetValue(piece, out var known) && known.Item2 is { } check && known.Item1.Item1 == BodyMesh && known.Item1.Item3 == piece.Shape.Version
             ? MathF.Min(99f, check.Score) : null;
 
     /// <summary>How sure the fit is of itself, for in a tooltip. It is worked out in the background the first time it is asked for.</summary>
     private string SureText(SculptPiece piece)
     {
-        if (!piece.Item.Fitted.Contains(piece.Key) || _mesh is not { } body)
+        if (!piece.Item.Fitted.Contains(piece.Key) || BodyMesh is not { } body)
             return string.Empty;
 
         var key = (body, body.Version, piece.Shape.Version, Settings.ClothesFollow);
@@ -1141,7 +1142,17 @@ public sealed partial class SculptTab
 
         // Clothes that follow the sculpt do so on top of the fit, so they are fitted to the body without it.
         // Jewelry does not follow it, so that is fitted to the sculpted body.
-        var (body, follow, gap, snug, original) = (_mesh!, Settings.ClothesFollow, Settings.FitGap * 0.001f, Settings.FitSnug * 0.01f, Settings.FitOriginal * 0.01f);
+        // All clothes in the view are fitted to the same body. Clothes saved for another body wait until they are opened alone.
+        var owners = pieces.Select(p => OpenClothes.FirstOrDefault(c => c.Item == p.Item)?.Body?.Key).Distinct().ToList();
+        if (BodyMesh is not { } fitBody || owners.Any(o => o != WantedBody?.Key))
+        {
+            _fitting = false;
+            _saveAfterFit = null;
+            _itemMessage = "These clothes are for another body than the ones in the view. Open them alone (click them in Your refits) to fit them.";
+            return;
+        }
+
+        var (body, follow, gap, snug, original) = (fitBody, Settings.ClothesFollow, Settings.FitGap * 0.001f, Settings.FitSnug * 0.01f, Settings.FitOriginal * 0.01f);
 
         // Fitting a fit again would pile up, and other settings would hardly show. What was made with the brushes is kept.
         var fresh = pieces.Where(p => !p.Shape.IsChanged || p.Item.IsJustFitted(p.ShapeKey)).ToHashSet();
@@ -1384,7 +1395,7 @@ public sealed partial class SculptTab
         var run = ++_itemRun;
         var message = keepMessage ? _itemMessage : string.Empty;
         var items = OpenClothes.Select(c => (c.Item, Copy: c.Item.Copy())).ToList();
-        var (wanted, mesh, sculpted) = (OpenClothes.FirstOrDefault(c => c.Id == _findSize && c.Item.Mod.Length > 0), _mesh, !Settings.ClothesFollow);
+        var (wanted, mesh, sculpted) = (OpenClothes.FirstOrDefault(c => c.Id == _findSize && c.Item.Mod.Length > 0), BodyMesh, !Settings.ClothesFollow);
         if (items.Count == 0 || _sources is not { } sources)
         {
             _loadingItems = false;
@@ -1531,10 +1542,11 @@ public sealed partial class SculptTab
             }
         }
 
-        if (_fitAfterLoad is { } fresh && !_loadingItems && !_fitting && !_loading)
+        FitToChangedBody();
+        if (_fitAfterLoad is { } fresh && !_loadingItems && !_fitting && !_loading && BodyMesh != null)
         {
             _fitAfterLoad = null;
-            if (_mesh != null && _pieces.Where(p => p.Item == fresh.Item && p.CanFit && !p.Shape.IsChanged).ToList() is { Count: > 0 } ready)
+            if ( _pieces.Where(p => p.Item == fresh.Item && p.CanFit && !p.Shape.IsChanged).ToList() is { Count: > 0 } ready)
                 Fit(ready);
         }
 

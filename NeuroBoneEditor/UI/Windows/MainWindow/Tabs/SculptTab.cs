@@ -718,7 +718,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             {
                 try
                 {
-                    DrawScene(_mesh, min, max, mouse, delta, hovered, pressed);
+                    DrawScene(_fitPage ? BodyMesh ?? _mesh : _mesh, min, max, mouse, delta, hovered, pressed);
                     _lit = default;
                     _litBit = -1;
                 }

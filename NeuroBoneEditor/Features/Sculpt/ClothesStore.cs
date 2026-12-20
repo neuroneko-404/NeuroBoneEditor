@@ -11,6 +11,9 @@ public sealed class ClothesPreset
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "My clothes";
     public SculptItem Item { get; set; } = new();
+
+    /// <summary>The body these clothes are fitted to. Null for the body of the character.</summary>
+    public FitBody? Body { get; set; }
 }
 
 /// <summary>The saved clothes: one file each in their own "clothes" folder, apart from the sculpts of the skin.</summary>
