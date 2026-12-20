@@ -99,6 +99,26 @@ public static class ModOptionWriter
         DeleteUnused(mod, replaced, group);
     }
 
+    /// <summary>The fits this plugin saved in a mod, by name. Empty if there are none, or the mod can not be read.</summary>
+    public static List<string> FitOptions(string mod)
+    {
+        // Every fit brings its models into this folder, so without it there is nothing to look for.
+        if (!Directory.Exists(Path.Combine(mod, Folder)))
+            return [];
+
+        try
+        {
+            var (_, _, _, groups) = Open(mod);
+            return groups.FirstOrDefault(g => (string?)g.Group["Name"] == GroupName).Group?["Options"] is JArray options
+                ? options.OfType<JObject>().Select(o => (string?)o["Name"]).OfType<string>().Where(n => n != Off).ToList()
+                : [];
+        }
+        catch (Exception)
+        {
+            return [];
+        }
+    }
+
     /// <summary>Takes an option made by <see cref="Add"/> out of the mod again, with its models. The last one takes the whole group along.</summary>
     /// <returns>False if the mod does not have it.</returns>
     public static bool Remove(string mod, string option, string backups)

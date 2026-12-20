@@ -80,9 +80,6 @@ public sealed partial class SculptTab
 
     private void DrawItems()
     {
-        if (!NeuroStyle.Fold(_configuration, "sculpt.clothes", "NeuroFit", "make clothes fit you", NeuroStyle.Clipboard))
-            return;
-
         var half = WideButton(2);
         using (Im.Disabled(_mesh == null || _sources == null || _loading || _painting || _fitting))
         {
@@ -197,6 +194,78 @@ public sealed partial class SculptTab
         if (!_choosing)
             ToggleList();
     }
+
+    /// <summary>The mods that have fits saved by this plugin, by folder, with their name and the fits. Null while looking.</summary>
+    public List<(string Folder, string Name, List<string> Fits)>? ModsWithFits { get; private set; }
+
+    private bool _findingFits;
+
+    /// <summary>Looks through all mods for saved fits. Only reads the mods.</summary>
+    /// <returns>False if it could not start yet, such as before the character is loaded.</returns>
+    public bool FindModsWithFits()
+    {
+        if (_findingFits)
+            return true;
+        if (_sources is not { } sources)
+            return false;
+
+        Dictionary<string, string> mods;
+        try
+        {
+            mods = _live.Mods();
+        }
+        catch (Exception ex)
+        {
+            _logger.Error($"Listing the mods failed: {ex}");
+            return false;
+        }
+
+        _findingFits = true;
+        Task.Run(() =>
+        {
+            try
+            {
+                ModsWithFits = mods.Select(m => (Folder: m.Key, Name: m.Value, Fits: ModOptionWriter.FitOptions(Path.Combine(sources.ModFolder, m.Key))))
+                    .Where(m => m.Fits.Count > 0).OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            }
+            catch (Exception ex)
+            {
+                _logger.Error($"Looking for saved fits failed: {ex}");
+            }
+            finally
+            {
+                _findingFits = false;
+            }
+        });
+        return true;
+    }
+
+    /// <summary>Deletes a saved fit from a mod. The rest of the mod stays.</summary>
+    public string DeleteFitFromMod(string folder, string name, string fit)
+    {
+        if (_sources is not { } sources)
+            return "Your character is not loaded yet.";
+
+        try
+        {
+            var item = new SculptItem { Mod = folder, Name = name };
+            var answer = _live.DeleteFromMod(sources, item, fit);
+            _modFits.Remove(folder);
+            return answer;
+        }
+        catch (Exception ex)
+        {
+            _logger.Error($"Deleting the fit {fit} from {folder} failed: {ex}");
+            return "That did not work, see the log.";
+        }
+        finally
+        {
+            FindModsWithFits();
+        }
+    }
+
+    public void LoadWorn()
+        => AddItem(string.Empty, "What I wear");
 
     public bool DeleteSaved(ClothesPreset preset)
     {
@@ -467,7 +536,7 @@ public sealed partial class SculptTab
     private void DrawPartsMenu()
     {
         var width = 190f * ImGuiHelpers.GlobalScale;
-        var withMod = OpenClothes.Any(c => c.Item.Mod.Length > 0);
+        var withMod = _fitPage && OpenClothes.Any(c => c.Item.Mod.Length > 0);
         var both = withMod ? 2f * width + Im.Style.ItemSpacing.X : width;
         Im.Line.Same();
         var room = Im.ContentRegion.Available.X;
@@ -484,7 +553,7 @@ public sealed partial class SculptTab
             Im.Line.Same();
         }
 
-        var off = PartNames.Count(p => (_shown & p.Group) == 0) + (_mesh?.Pieces.Count(p => _hiddenBits.Contains((p.Group, p.Name))) ?? 0) + _pieces.Sum(p => p.Item.Hidden.Contains(p.Key) ? 1 : p.Parts.Count(n => p.IsOff(n.Id)));
+        var off = PartNames.Count(p => (_shown & p.Group) == 0) + (_mesh?.Pieces.Count(p => _hiddenBits.Contains((p.Group, p.Name))) ?? 0) + (_fitPage ? _pieces : []).Sum(p => p.Item.Hidden.Contains(p.Key) ? 1 : p.Parts.Count(n => p.IsOff(n.Id)));
         Im.Item.SetNextWidth(MathF.Min(width, MathF.Max(1f, Im.ContentRegion.Available.X)));
         using var combo = Im.Combo.Begin("##partsMenu"u8, off == 0 ? "Show / hide" : $"Show / hide ({off} off)", ComboFlags.HeightLargest);
         if (!combo)
@@ -498,7 +567,7 @@ public sealed partial class SculptTab
             if (NeuroStyle.Button("Show everything", "showall", NeuroStyle.Choice, new Vector2(Im.ContentRegion.Available.X, 0)))
                 ShowAllParts();
             CtrlHelper.AddHoverText("Brings back everything you hid.");
-            if (_pieces.Count > 0)
+            if (_fitPage && _pieces.Count > 0)
             {
                 if (NeuroStyle.Button("Hide all clothes", "hideclothes", NeuroStyle.Choice, new Vector2(Im.ContentRegion.Available.X, 0)))
                     HideAllClothes();
@@ -513,11 +582,11 @@ public sealed partial class SculptTab
             DrawBits(PartNames[i].Group);
         }
 
-        if (_pieces.Count > 0)
+        if (_fitPage && _pieces.Count > 0)
             NeuroStyle.Note("Clothes");
         using (Im.Disabled(_fitting || _painting || _loadingItems))
         {
-            foreach (var preset in OpenClothes)
+            foreach (var preset in _fitPage ? OpenClothes : [])
             {
                 using var presetId = Im.Id.Push($"{preset.Id}");
                 foreach (var piece in _pieces.Where(p => p.Item == preset.Item))
@@ -831,6 +900,7 @@ public sealed partial class SculptTab
         }
 
         _modFits.Remove(item.Mod);
+        FindModsWithFits();
     }
 
     private void DrawPiece(ClothesPreset preset, SculptItem item, SculptPiece piece)
@@ -1054,6 +1124,7 @@ public sealed partial class SculptTab
             _modFits.Remove(item.Mod);
             _mods.Remove(item.Mod);
             LoadItems(true);
+            FindModsWithFits();
         }
         catch (Exception ex)
         {

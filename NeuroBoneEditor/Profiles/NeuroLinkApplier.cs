@@ -210,7 +210,7 @@ public sealed class NeuroLinkApplier(
             }
             else if (!_sculpts.Settings.WarningAccepted)
             {
-                results.Add("Fitted clothes: skipped, read the warning in the Sculpt tab first");
+                results.Add("Fitted clothes: skipped, read the warning in the NeuroFit tab first");
             }
             else
             {

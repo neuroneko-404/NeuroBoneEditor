@@ -354,7 +354,7 @@ public class NeuroLinkTab : ITab<MainTabType>
         var ids = preset.ClothesIds;
         var summary = ids.Count == 0 ? "(none)" : ids.Contains(NeuroPreset.NoSculpt) ? "(take all fitted clothes off)"
             : string.Join(", ", ids.Select(id => _clothes.Find(id)?.Name ?? "(not found)"));
-        DrawBar("Fitted clothes", "Saved clothes of the Sculpt tab, pick as many as you want", NeuroStyle.Clipboard, () =>
+        DrawBar("Fitted clothes", "Your refits from the NeuroFit tab, pick as many as you want", NeuroStyle.Clipboard, () =>
         {
             Im.Item.SetNextWidthFull();
             using var combo = Im.Combo.Begin("##pick"u8, $"{summary}");

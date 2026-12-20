@@ -124,8 +124,28 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         _image?.Dispose();
     }
 
+    // The same view serves two tabs: Sculpt for the body and NeuroFit for clothes. Clothes only show in NeuroFit.
+    private bool _fitPage;
+
     public void DrawContent()
+        => DrawPage(false, null);
+
+    /// <summary>The NeuroFit tab: the same view, with clothes, and its own panel on the left.</summary>
+    /// <param name="top">Drawn at the top of the panel, such as the list of saved refits.</param>
+    public void DrawFitPage(Action top)
+        => DrawPage(true, top);
+
+    private void DrawPage(bool fit, Action? top)
     {
+        if (_fitPage != fit && !_moving && !_painting && !_fitting)
+        {
+            _fitPage = fit;
+            _hiding = false;
+            // Clothes can not be shaped in the Sculpt tab, so back to the skin there.
+            if (!fit && _piece != null)
+                Pick(null);
+        }
+
         if (!Settings.WarningAccepted)
         {
             DrawWarning();
@@ -163,7 +183,12 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         using (var tools = Im.Child.Begin("sculptTools"u8, new Vector2(width, available.Y), true))
         {
             if (tools)
-                DrawTools();
+            {
+                if (_fitPage)
+                    DrawFitTools(top!);
+                else
+                    DrawTools();
+            }
         }
 
         Im.Line.Same();
@@ -180,7 +205,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         using (Im.Color.Push(ImGuiColor.Text, new Vector4(1f, 0.45f, 0.45f, 1f)))
             Im.TextWrapped("EXPERIMENTAL: be extremely careful and make a backup first!"u8);
         Im.Line.Spacing();
-        Im.TextWrapped("Sculpting is brand new and has barely been tested in the game. It can look wrong, and it could crash your game."u8);
+        Im.TextWrapped(_fitPage ? "Fitting clothes is new and not tested much in the game. It can look wrong, and it could crash your game." : "Sculpting is brand new and has barely been tested in the game. It can look wrong, and it could crash your game.");
         Im.TextWrapped("It only reads your mods and uses its own copies, unless you save a fit in a mod: that adds a new option to a mod. Still, do not rely on that and make a backup."u8);
         Im.Line.Spacing();
         Im.TextWrapped("Close the game and copy these to a safe place:"u8);
@@ -192,7 +217,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         CtrlHelper.Checkbox("I made a backup, and I know this is experimental", ref _madeBackup);
         using (Im.Disabled(!_madeBackup))
         {
-            if (NeuroStyle.Button("Open Sculpt", "acceptWarning", NeuroStyle.Selected, new Vector2(220f * ImGuiHelpers.GlobalScale, NeuroStyle.TallButton)))
+            if (NeuroStyle.Button(_fitPage ? "Open NeuroFit" : "Open Sculpt", "acceptWarning", NeuroStyle.Selected, new Vector2(220f * ImGuiHelpers.GlobalScale, NeuroStyle.TallButton)))
             {
                 Settings.WarningAccepted = true;
                 _store.SaveSettings();
@@ -205,6 +230,30 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
     private void DrawTools()
     {
+        DrawAdvanced();
+        DrawPresets();
+        DrawBrush();
+        DrawLive();
+        DrawParts();
+        _hiding = false;
+        NeuroStyle.Note("Clothes are in the NeuroFit tab now.");
+    }
+
+    private void DrawFitTools(Action top)
+    {
+        DrawAdvanced();
+        top();
+        _hidingSeen = false;
+        DrawItems();
+        _hiding &= _hidingSeen;
+
+        // Shaping a piece of clothing by hand uses the same brushes as the skin.
+        if (_piece != null && Settings.Advanced)
+            DrawBrush();
+    }
+
+    private void DrawAdvanced()
+    {
         var advanced = Settings.Advanced;
         if (CtrlHelper.Checkbox("Advanced", ref advanced))
         {
@@ -216,13 +265,6 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             _store.SaveSettings();
         }
         CtrlHelper.AddHoverText("Off: only the buttons most people need.\nOn: shows everything, such as how tight clothes sit and moving single pieces.\n\nNew here? Leave it off. You can switch at any time and nothing gets lost.");
-        DrawPresets();
-        DrawBrush();
-        DrawLive();
-        DrawParts();
-        _hidingSeen = false;
-        DrawItems();
-        _hiding &= _hidingSeen;
     }
 
     private void DrawBrush()
@@ -695,7 +737,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         if (_message.Length > 0)
             Im.Text(_message);
         else
-            Im.Text(MovesWhole ? $"Drag in the corner to move the {_piece!.Label}. Hold Shift for small steps." : Tools.First(t => t.Tool == _tool).Help);
+            Im.Text(MovesWhole ? $"Drag in the corner to move the {_piece!.Label}. Hold Shift for small steps."
+                : _fitPage && _piece == null ? "Hold the mouse still on clothes to see how well they fit." : Tools.First(t => t.Tool == _tool).Help);
         NeuroStyle.Note("Experimental, keep backups. Drag next to the body, or hold Alt, to turn it. Right-drag moves it, scroll zooms. Every stroke is saved.");
     }
 
@@ -768,8 +811,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             if (_rasterizer.DepthAt((int)place.X, (int)place.Y) is { } depth)
                 hit = Vector3.Transform(new Vector3(place, depth), back);
 
-            TellAbout(hovered && !down && !_hiding && !_painting && !_turning && !overGizmo && !_gizmo.IsDragging ? hit : null, mouse);
-            if (_hiding && _pieces.Count > 0 && !_painting)
+            TellAbout(_fitPage && hovered && !down && !_hiding && !_painting && !_turning && !overGizmo && !_gizmo.IsDragging ? hit : null, mouse);
+            if (_fitPage && _hiding && _pieces.Count > 0 && !_painting)
             {
                 PointAtPart(hovered ? hit : null, pressed && !Im.Io.KeyAlt);
                 if (_pointed.Piece != null || pressed && hit != null)
@@ -821,7 +864,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             Im.Window.DrawList.Shape.Circle(mouse, MathF.Max(3f, Settings.BrushSize * 0.001f * _scale), new Rgba32(255, 153, 204, 200), 1.5f * ImGuiHelpers.GlobalScale);
         if (brush != null && !MovesWhole)
             DrawBrushLegend(min, height);
-        DrawGearInfo(min + size);
+        if (_fitPage)
+            DrawGearInfo(min + size);
     }
 
     // Away from the blue of what is changed, so the two cannot be mixed up.
@@ -983,6 +1027,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         hash.Add(_lit);
         hash.Add(_litBit);
         hash.Add(_configuration.UISettings.PolygonLook);
+        hash.Add(_fitPage);
         foreach (var bit in _hiddenBits)
             hash.Add(bit);
         var key = hash.ToHashCode();
@@ -1042,7 +1087,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                 : SeeThrough.Split(m, mesh.Joined[i], t => t >= m.TriangleParts.Length || !_hiddenBits.Contains((of, m.PartNames[m.TriangleParts[t]].Name)))).ToArray();
         }
 
-        var replaced = _pieces.Where(ReplacesSkin).Select(p => SculptCheck.Replaces(p.Key)).ToHashSet();
+        var replaced = (_fitPage ? _pieces : []).Where(ReplacesSkin).Select(p => SculptCheck.Replaces(p.Key)).ToHashSet();
         for (var i = 0; i < mesh.Parts.Count; i++)
         {
             var (group, indices) = mesh.Parts[i];
@@ -1076,7 +1121,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             }
         }
 
-        DrawPieces(count, view, toViewer);
+        if (_fitPage)
+            DrawPieces(count, view, toViewer);
 
         while (_looks.Count < _drawn.Count)
             _looks.Add(null);
