@@ -17,7 +17,8 @@ public enum SculptTool
     Bridge,
     Move,
     Rotate,
-    Scale
+    Scale,
+    Shrinkwrap
 }
 
 /// <summary>
@@ -565,6 +566,26 @@ public sealed class SculptMesh
         Changed();
     }
 
+    /// <summary>For Shrinkwrap on clothes: where a spot should lie, just above the skin of the body. Null where there is no skin close by.</summary>
+    public Func<Vector3, Vector3?>? WrapTarget { get; set; }
+
+    /// <summary>Shrinkwrap for the whole piece at once. Can be undone like a stroke.</summary>
+    public bool WrapAll(Func<Vector3, Vector3?> target, float limit)
+    {
+        BeginStroke();
+        for (var v = 0; v < _offsets.Length; v++)
+        {
+            if (target(_current[v]) is not { } goal)
+                continue;
+
+            _offsets[v] = Limit(_offsets[v], _offsets[v] + goal - _current[v], limit);
+            _current[v] = Base[v] + _offsets[v];
+        }
+
+        Changed();
+        return EndStroke();
+    }
+
     /// <param name="amount">Distance for Pull out and Push in; for the others a share from 0 to 1.</param>
     public void Dab(SculptTool tool, Vector3 center, Vector3 facing, float radius, float amount, float limit, bool mirror, SculptGroup groups)
     {
@@ -619,6 +640,15 @@ public sealed class SculptMesh
                         sum += _current[_neighbors[i]];
                     var step = sum / (end - start) - _current[v];
                     _scratch[v] = Limit(_offsets[v], _offsets[v] + step * (weight * Math.Clamp(amount, 0f, 1f)), limit);
+                    break;
+                }
+                case SculptTool.Shrinkwrap:
+                {
+                    if (WrapTarget?.Invoke(_current[v]) is not { } goal)
+                        break;
+
+                    var step = (goal - _current[v]) * Math.Clamp(weight * amount, 0f, 1f);
+                    _scratch[v] = Limit(_offsets[v], _offsets[v] + step, limit);
                     break;
                 }
                 case SculptTool.Restore:

@@ -28,7 +28,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         (SculptTool.Smooth, "Smooth", "Softens bumps and edges. Small details of the body get softer too."),
         (SculptTool.Relax, "Relax", "Evens out skin that your sculpt stretched, without changing the shape much. Does nothing on untouched skin."),
         (SculptTool.Bridge, "Bridge", "Fills dips, so the skin goes straight across them. What sticks out stays as it is."),
-        (SculptTool.Restore, "Restore", "Paints the original shape back.")
+        (SculptTool.Restore, "Restore", "Paints the original shape back."),
+        (SculptTool.Shrinkwrap, "Shrinkwrap", "Only for clothes: lays the clothes you brush snugly onto the skin below, at the gap from Fit settings.\nGreat for tights and stockings. Skin never pokes through where you brushed.")
     ];
 
     private static readonly (SculptGroup Group, string Name)[] PartNames =
@@ -296,8 +297,17 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             return;
 
         Im.Line.Spacing();
-        NeuroStyle.Note("2. Brush on it in the view.");
         _shaping = true;
+        if (NeuroStyle.Button("Shrinkwrap this piece", "wrapall", NeuroStyle.Selected, WideButton(1)) && WrapTo(_piece) is { } wrap)
+        {
+            // Far enough to reach the skin anywhere, also when the limit for brushes is low.
+            if (_piece.Shape.WrapAll(wrap, 0.25f))
+                SaveShape();
+            _itemMessage = $"Shrinkwrapped {_piece.Label} onto your skin, {Settings.FitGap:F1} mm above it.";
+        }
+
+        CtrlHelper.AddHoverText("Lays the whole piece snugly onto your skin, at the gap from Fit settings. Skin never pokes through.\nBest for tights, stockings and bodysuits. Loose clothes such as skirts lose their shape, so use the Shrinkwrap brush on them instead.\nTake it back with the Undo button below.");
+        NeuroStyle.Note("Or brush on it in the view:");
         DrawBrush();
     }
 
@@ -327,6 +337,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             if (i % 2 == 1)
                 Im.Line.Same();
             var (tool, name, help) = Tools[i];
+            if (tool == SculptTool.Shrinkwrap && _piece == null)
+                continue;
+
             if (NeuroStyle.Button(name, $"tool{i}", tool == _tool ? NeuroStyle.Selected : NeuroStyle.Choice, half))
             {
                 _tool = tool;
@@ -980,6 +993,40 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         mesh.Transform(move, turn, _grown, Settings.Limit * 0.001f);
     }
 
+    private (SculptMesh Body, int Version, PointTree Tree, Vector3[] Places, Vector3[] Normals)? _wrapBody;
+
+    /// <summary>Where a spot of this piece lies just above the skin, in the piece's own space.</summary>
+    private Func<Vector3, Vector3?>? WrapTo(SculptPiece piece)
+    {
+        if ((_fitPage ? BodyMesh : _mesh) is not { } body)
+            return null;
+
+        if (_wrapBody is not { } known || known.Body != body || known.Version != _itemsVersion)
+        {
+            var places = body.Current.ToArray();
+            _wrapBody = known = (body, _itemsVersion, new PointTree(places), places, body.Normals.ToArray());
+        }
+
+        var (place, gap) = (piece.Place, Settings.FitGap * 0.001f);
+        return spot =>
+        {
+            var world = place.Apply(spot);
+            Span<int> near = stackalloc int[1];
+            Span<float> square = stackalloc float[1];
+            if (known.Tree.Nearest(world, 0.08f, near, square) == 0)
+                return null;
+
+            // On the skin's surface at the closest spot, then the gap out from it.
+            var (on, normal) = (known.Places[near[0]], known.Normals[near[0]]);
+            if (normal.LengthSquared() < 1e-8f)
+                return null;
+
+            normal = Vector3.Normalize(normal);
+            var goal = world - normal * Vector3.Dot(world - on, normal) + normal * gap;
+            return spot + place.Back(goal - world);
+        };
+    }
+
     private void Paint(SculptMesh mesh, Vector3? hit, Vector2 delta, in Matrix4x4 back, Vector3 toViewer, SculptGroup groups)
     {
         var limit = Settings.Limit * 0.001f;
@@ -996,6 +1043,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
         if (hit is not { } goal)
             return;
+
+        mesh.WrapTarget = _tool == SculptTool.Shrinkwrap && _shaping && _piece != null ? WrapTo(_piece) : null;
 
         // A slow frame should not make one big jump.
         var time = Math.Clamp(Im.Io.DeltaTime, 0f, 0.1f);
