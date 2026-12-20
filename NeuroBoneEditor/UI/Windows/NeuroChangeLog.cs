@@ -28,7 +28,8 @@ public class NeuroChangeLog
         Add0_1_2_6,
         Add0_1_2_7,
         Add0_1_2_8,
-        Add0_1_2_9
+        Add0_1_2_9,
+        Add0_1_3_0
     };
 
     private readonly PluginConfiguration _configuration;
@@ -315,4 +316,13 @@ public class NeuroChangeLog
             .RegisterEntry("[NeuroFit] 1 neuro whipped 5 min (213 total)"u8)
             .RegisterEntry("[Sculpt] 1 neuro whipped 3 min (23 total)"u8)
             .RegisterEntry("[Other] 1 neuro whipped 4 min (103 total)"u8);
+
+    private static void Add0_1_3_0(Changelog log)
+        => log.NextVersion("Version 0.1.3.0 - No skin through clothes that jiggle"u8)
+            .RegisterImportant("Clothes you fitted before keep their old fit. Press Fit all + save in mod again to get this one."u8)
+            .RegisterHighlight("Fabric over skin that moves by itself, such as jiggle and the crotch of body mods, keeps a little room, so skin no longer pokes through when you move or pose."u8)
+            .RegisterEntry("Everywhere else clothes stay as tight as before."u8)
+            .RegisterEntry("[NeuroFit] 1 neuro whipped 2 min (215 total)"u8)
+            .RegisterEntry("[Sculpt] 1 neuro whipped 1 min (23 total)"u8)
+            .RegisterEntry("[Other] 1 neuro whipped 3 min (106 total)"u8);
 }

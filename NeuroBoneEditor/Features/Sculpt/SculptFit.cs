@@ -268,6 +268,24 @@ public sealed class SculptFit
         _bones = _weights.SelectMany(w => w).Where(w => w.Weight > 0f).Select(w => w.Bone).ToHashSet();
     }
 
+    /// <summary>The room left over skin that moves on its own bones, such as jiggle.</summary>
+    private const float MovingRoom = 0.0015f;
+
+    /// <summary>How much the skin at this spot hangs on bones that move by themselves: jiggle and the extra bones of body mods.</summary>
+    private float Moving(in Touch touch)
+    {
+        var share = 0f;
+        foreach (var (corner, part) in (ReadOnlySpan<(int, float)>)[(touch.A, touch.Share.X), (touch.B, touch.Share.Y), (touch.C, touch.Share.Z)])
+        {
+            if (corner < _weights.Length && _weights[corner] is { } weights)
+                foreach (var (bone, weight) in weights)
+                    if (IsExtra(bone) || bone.Contains("phys", StringComparison.OrdinalIgnoreCase))
+                        share += weight * part;
+        }
+
+        return share;
+    }
+
     private static bool IsHidden(string bone)
         => bone.Contains("ochinko", StringComparison.OrdinalIgnoreCase) || bone.Contains("kougan", StringComparison.OrdinalIgnoreCase);
 
@@ -814,6 +832,10 @@ public sealed class SculptFit
             // Where this body sticks out, it has to be covered, also if the other body had a fold there.
             var open = Vector3.Dot(Vector3.Normalize(touch.Mix(_normals)), Vector3.Normalize(touch.Mix(_ways))) > 0.8f;
             var least = float.IsNaN(made[v]) || open ? gap * 0.25f : MathF.Min(made[v], gap * 0.25f);
+
+            // Skin on jiggle and body mod bones moves in the game, by physics and poses. Leave it room, so it never shows through.
+            if (Moving(touch) > 0.2f)
+                least = MathF.Max(least, MovingRoom);
             if (touch.Height < least && (least > 0f || touch.Height > -0.006f))
                 rise[v] = least - touch.Height;
 
