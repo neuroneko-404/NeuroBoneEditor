@@ -27,7 +27,8 @@ public class NeuroChangeLog
         Add0_1_2_5,
         Add0_1_2_6,
         Add0_1_2_7,
-        Add0_1_2_8
+        Add0_1_2_8,
+        Add0_1_2_9
     };
 
     private readonly PluginConfiguration _configuration;
@@ -302,4 +303,16 @@ public class NeuroChangeLog
             .RegisterEntry("Parts of the mod, top right of the view: show or hide parts, only in the view."u8)
             .RegisterEntry("Hints no longer get cut off at the edge."u8)
             .RegisterEntry("Whipped: 1 neuro, about 9 min. 6 min on sculpting and mods, 3 min on the rest."u8);
+
+    private static void Add0_1_2_9(Changelog log)
+        => log.NextVersion("Version 0.1.2.9 - Fit clothes to any body and size"u8)
+            .RegisterHighlight("NeuroFit: under Fit to, pick another body you have, such as Bibo+, Rue+, Eve+ or LavaBod+, and its size."u8)
+            .RegisterEntry("Make many sizes at once: tick sizes such as Small, Medium and Large, and get a refit for each with one click."u8)
+            .RegisterEntry("Each size is saved into the mod as its own option, so people pick their size in Penumbra."u8)
+            .RegisterEntry("Your fit for your own body is kept as its own save."u8)
+            .RegisterEntry("Clothes panel in 3 steps: body, size, fit."u8)
+            .RegisterEntry("Templates and Pose Editor: one tidy row above the view, with the look slider."u8)
+            .RegisterEntry("[NeuroFit] 1 neuro whipped 5 min (213 total)"u8)
+            .RegisterEntry("[Sculpt] 1 neuro whipped 3 min (23 total)"u8)
+            .RegisterEntry("[Other] 1 neuro whipped 4 min (103 total)"u8);
 }
