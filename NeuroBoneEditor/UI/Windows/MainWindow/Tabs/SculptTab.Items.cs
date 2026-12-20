@@ -431,6 +431,7 @@ public sealed partial class SculptTab
             using (Im.Disabled(!ready || pieces.Count == 0))
                 DrawToggleMaker(preset, item, pieces);
             DrawInMod(preset, item);
+            DrawPenumbraOptions(item);
         }
 
         if (NeuroStyle.Button("Done, put away", "putaway", NeuroStyle.Choice, WideButton(1)))
@@ -862,6 +863,93 @@ public sealed partial class SculptTab
     }
 
     /// <summary>The fits saved in the mod, to turn on, off or delete.</summary>
+    private readonly Dictionary<string, (long Until, SculptLive.ModSettings? Settings)> _penumbraSettings = new();
+
+    private SculptLive.ModSettings? PenumbraSettings(SculptItem item)
+    {
+        var now = Environment.TickCount64;
+        if (_penumbraSettings.TryGetValue(item.Mod, out var known) && now < known.Until)
+            return known.Settings;
+
+        SculptLive.ModSettings? settings = null;
+        try
+        {
+            settings = _live.SettingsOf(_sources!, item);
+        }
+        catch (Exception ex)
+        {
+            _logger.Debug($"Asking Penumbra for the options of {item.Mod} failed: {ex.Message}");
+        }
+
+        _penumbraSettings[item.Mod] = (now + 1000, settings);
+        return settings;
+    }
+
+    /// <summary>The options of the mod in Penumbra itself, to switch them from here. Like the list in Penumbra.</summary>
+    private void DrawPenumbraOptions(SculptItem item)
+    {
+        if (!Im.Tree.Header("Penumbra options###penumbraoptions"u8))
+        {
+            CtrlHelper.AddHoverText("Turn options of this mod on and off in Penumbra, without going there.\nThis changes what your character wears in the game.");
+            return;
+        }
+
+        if (PenumbraSettings(item) is not { } settings)
+        {
+            NeuroStyle.Note("Penumbra does not know this mod.");
+            return;
+        }
+
+        var enabled = settings.Enabled;
+        if (CtrlHelper.Checkbox("The mod is on###modon", ref enabled))
+            ChangePenumbra(item, () => _live.SetEnabled(_sources!, item, enabled));
+        CtrlHelper.AddHoverText("The same as the tick of this mod in Penumbra, for the collection your character uses.");
+        NeuroStyle.Note("Changes it in the game, as in Penumbra.");
+
+        foreach (var (name, options, onlyOne) in settings.Groups)
+        {
+            using var id = Im.Id.Push(name);
+            using var tree = Im.Tree.Node($"{name}###group", TreeNodeFlags.DefaultOpen);
+            if (!tree)
+                continue;
+
+            var chosen = settings.Chosen.GetValueOrDefault(name) ?? [];
+            for (var o = 0; o < options.Length; o++)
+            {
+                var option = options[o];
+                var on = chosen.Contains(option);
+                if (onlyOne)
+                {
+                    if (Im.RadioButton($"{option}###o{o}", on) && !on)
+                        ChangePenumbra(item, () => _live.SetOptions(_sources!, item, name, [option]));
+                }
+                else if (CtrlHelper.Checkbox($"{option}###o{o}", ref on))
+                {
+                    var now = on ? [.. chosen, option] : chosen.Where(c => c != option).ToList();
+                    ChangePenumbra(item, () => _live.SetOptions(_sources!, item, name, now));
+                }
+            }
+        }
+    }
+
+    private void ChangePenumbra(SculptItem item, Func<string> change)
+    {
+        try
+        {
+            var problem = change();
+            if (problem.Length > 0)
+                _itemMessage = problem;
+        }
+        catch (Exception ex)
+        {
+            _itemMessage = "Penumbra did not answer, see the log.";
+            _logger.Error($"Changing the options of {item.Mod} in Penumbra failed: {ex}");
+        }
+
+        _penumbraSettings.Remove(item.Mod);
+        _modFits.Remove(item.Mod);
+    }
+
     private void DrawInMod(ClothesPreset preset, SculptItem item)
     {
         var fits = FitsOf(item);

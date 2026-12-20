@@ -155,6 +155,51 @@ public sealed class SculptLive : IDisposable
         return answer == PenumbraApiEc.Success && settings is { } found ? found.Item3.ToDictionary(o => o.Key, o => o.Value.ToList()) : null;
     }
 
+    /// <summary>All option groups of a mod as Penumbra has them, what is chosen in them now, and whether the mod is on.</summary>
+    /// <param name="Groups">By name: the options, and whether only one of them can be on.</param>
+    public sealed record ModSettings(List<(string Name, string[] Options, bool OnlyOne)> Groups, Dictionary<string, List<string>> Chosen, bool Enabled);
+
+    /// <summary>Asks Penumbra for the options of a mod. Null if it does not know the mod.</summary>
+    public ModSettings? SettingsOf(Sources sources, SculptItem item)
+    {
+        if (new GetAvailableModSettings(_pi).Invoke(item.Mod, item.Name) is not { } groups)
+            return null;
+
+        var (answer, settings) = new GetCurrentModSettings(_pi).Invoke(Collection(sources), item.Mod, item.Name);
+        var chosen = answer == PenumbraApiEc.Success && settings is { } found ? found.Item3.ToDictionary(o => o.Key, o => o.Value.ToList()) : new Dictionary<string, List<string>>();
+        var enabled = answer == PenumbraApiEc.Success && settings is { } on && on.Item1;
+        return new ModSettings(groups.Select(g => (g.Key, g.Value.Item1, g.Value.Item2 == GroupType.Single)).ToList(), chosen, enabled);
+    }
+
+    /// <summary>Chooses options of a mod in Penumbra, for the character's collection.</summary>
+    /// <returns>Empty if it worked, else what to tell the user.</returns>
+    public string SetOptions(Sources sources, SculptItem item, string group, IReadOnlyList<string> options)
+    {
+        var answer = new TrySetModSettings(_pi).Invoke(Collection(sources), item.Mod, group, options, item.Name);
+        if (answer is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged))
+        {
+            _logger.Error($"Penumbra did not change {group} of {item.Mod}: {answer}");
+            return $"Penumbra did not change it ({answer}).";
+        }
+
+        Redraw();
+        return string.Empty;
+    }
+
+    /// <summary>Turns a mod on or off in Penumbra, for the character's collection.</summary>
+    public string SetEnabled(Sources sources, SculptItem item, bool enabled)
+    {
+        var answer = new TrySetMod(_pi).Invoke(Collection(sources), item.Mod, enabled, item.Name);
+        if (answer is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged))
+        {
+            _logger.Error($"Penumbra did not turn {item.Mod} {(enabled ? "on" : "off")}: {answer}");
+            return $"Penumbra did not do it ({answer}).";
+        }
+
+        Redraw();
+        return string.Empty;
+    }
+
     /// <summary>The fits that are saved in a mod, which of them is on, and whether the mod itself is on.</summary>
     public sealed record ModFits(List<string> Options, string On, bool Enabled);
 

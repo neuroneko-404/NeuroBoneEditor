@@ -20,6 +20,9 @@ public sealed class RefitterTab(ClothesStore clothes, SculptTab sculpt, NeuroPre
     private (Guid Id, long Until) _sure;
     private (string Key, long Until) _sureFit;
     private bool _looked;
+    private string _modSearch = string.Empty;
+    private readonly HashSet<string> _openMods = new();
+    private (string Folder, string Name, string Fit) _picked;
 
     /// <summary>Goes to the Sculpt tab. Set by the tab bar.</summary>
     public Action? GoToSculpt { get; set; }
@@ -35,8 +38,8 @@ public sealed class RefitterTab(ClothesStore clothes, SculptTab sculpt, NeuroPre
 
     private void DrawTop()
     {
-        NeuroStyle.Note("Makes clothes from your mods fit your body.");
-        NeuroStyle.Note("Your body itself is shaped in the Sculpt tab.");
+        NeuroStyle.Note("Fits clothes from your mods to your body.");
+        NeuroStyle.Note("Shaping your body is in the Sculpt tab.");
         if (_message.Length > 0)
             Im.TextWrapped($"{_message}");
 
@@ -69,13 +72,14 @@ public sealed class RefitterTab(ClothesStore clothes, SculptTab sculpt, NeuroPre
         var used = clothes.Presets.Count(p => linked.Contains(p.Id));
         _quick = NeuroList.QuickFilters([("All", clothes.Presets.Count), ("Used", used), ("Unused", clothes.Presets.Count - used)], _quick);
 
-        using (var rows = Im.Child.Begin("neuroFitRows"u8, new Vector2(0, 150f * ImGuiHelpers.GlobalScale)))
+        var found = clothes.Presets.Where(p => (_quick == 0 || _quick == 1 == linked.Contains(p.Id)) && p.Name.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase))
+            .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        var inMods = sculpt.ModsWithFits?.Select(m => m.Folder).ToHashSet() ?? [];
+        using (var rows = Im.Child.Begin("neuroFitRows"u8, new Vector2(0, ListHeight(found.Count))))
         {
             if (rows)
             {
                 using var tight = Im.Style.Push(ImStyleDouble.ItemSpacing, new Vector2(Im.Style.ItemSpacing.X, NeuroList.Gap));
-                var found = clothes.Presets.Where(p => (_quick == 0 || _quick == 1 == linked.Contains(p.Id)) && p.Name.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase))
-                    .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
                 if (found.Count == 0)
                 {
                     using var soft = Im.Color.Push(ImGuiColor.Text, NeuroList.SoftText);
@@ -86,7 +90,7 @@ public sealed class RefitterTab(ClothesStore clothes, SculptTab sculpt, NeuroPre
                 {
                     var open = sculpt.IsOpen(preset);
                     if (NeuroList.Row($"{preset.Id}", 0, FontAwesomeIcon.Tshirt, linked.Contains(preset.Id) ? NeuroStyle.Choice : NeuroList.SoftText with { W = 0.5f },
-                            preset.Name, NeuroList.BrightText, open ? "open" : string.Empty, NeuroStyle.Selected, preset.Id == _selected))
+                            preset.Name, NeuroList.BrightText, open ? "open" : inMods.Contains(preset.Item.Mod) ? "in mod" : string.Empty, open ? NeuroStyle.Selected : NeuroStyle.Choice, preset.Id == _selected))
                     {
                         (_selected, _message) = (preset.Id, string.Empty);
                         if (!sculpt.IsBusy && !open)
@@ -175,7 +179,11 @@ public sealed class RefitterTab(ClothesStore clothes, SculptTab sculpt, NeuroPre
         _message = $"Deleted \"{preset.Name}\".";
     }
 
-    /// <summary>Every mod that has refits saved in it, each with a button to delete it from the mod.</summary>
+    /// <summary>Tall enough for a few rows, and scrolls when there are more, so hundreds still fit.</summary>
+    private static float ListHeight(int rows)
+        => Math.Clamp(rows, 2, 8) * (NeuroList.RowHeight + NeuroList.Gap) + Im.Style.WindowPadding.Y * 2f;
+
+    /// <summary>Every mod that has refits saved in it, folded by mod. Pick one to delete it from the mod.</summary>
     private void DrawMods(List<(string Folder, string Name, List<string> Fits)>? mods)
     {
         if (mods == null)
@@ -184,7 +192,11 @@ public sealed class RefitterTab(ClothesStore clothes, SculptTab sculpt, NeuroPre
             return;
         }
 
-        if (Im.Button("Look again##findfits"u8, new Vector2(Im.ContentRegion.Available.X, 0)))
+        var refresh = 70f * ImGuiHelpers.GlobalScale;
+        Im.Item.SetNextWidth(MathF.Max(1f, Im.ContentRegion.Available.X - refresh - Im.Style.ItemSpacing.X));
+        Im.Input.Text("##searchmods"u8, ref _modSearch, "Search mods..."u8, maxLength: 64);
+        Im.Line.Same();
+        if (Im.Button("Refresh##findfits"u8, new Vector2(refresh, 0)))
             sculpt.FindModsWithFits();
         CtrlHelper.AddHoverText("Looks through all your mods again for refits saved in them.");
         if (mods.Count == 0)
@@ -193,28 +205,58 @@ public sealed class RefitterTab(ClothesStore clothes, SculptTab sculpt, NeuroPre
             return;
         }
 
-        NeuroStyle.Note("In Penumbra, each mod has these under the option Neuro fit.");
-        var now = Environment.TickCount64;
-        using var wait = Im.Disabled(sculpt.IsBusy);
-        foreach (var (folder, name, fits) in mods)
+        var search = _modSearch.Trim();
+        var found = mods.Select(m => (m.Folder, m.Name, Fits: m.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ? m.Fits : m.Fits.Where(f => f.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList()))
+            .Where(m => m.Fits.Count > 0).ToList();
+        bool IsOpen(string folder)
+            => search.Length > 0 || _openMods.Contains(folder);
+
+        using (var rows = Im.Child.Begin("modsWithFits"u8, new Vector2(0, ListHeight(found.Sum(m => 1 + (IsOpen(m.Folder) ? m.Fits.Count : 0))))))
         {
-            using var id = Im.Id.Push(folder);
-            Im.TextWrapped($"{name}");
-            foreach (var fit in fits)
+            if (rows)
             {
-                using var fitId = Im.Id.Push(fit);
-                var key = $"{folder}/{fit}";
-                var asking = _sureFit.Key == key && now < _sureFit.Until;
-                if (NeuroStyle.Button(asking ? "Sure?" : "Delete", "deletefit", asking ? NeuroStyle.Selected : NeuroStyle.Choice, new Vector2(70f * ImGuiHelpers.GlobalScale, 0)))
+                using var tight = Im.Style.Push(ImStyleDouble.ItemSpacing, new Vector2(Im.Style.ItemSpacing.X, NeuroList.Gap));
+                if (found.Count == 0)
+                    NeuroStyle.Note("Nothing found.");
+                foreach (var (folder, name, fits) in found)
                 {
-                    _sureFit = asking ? default : (key, now + 4000);
-                    if (asking)
-                        _message = sculpt.DeleteFitFromMod(folder, name, fit);
+                    var open = IsOpen(folder);
+                    if (NeuroList.Folder($"mod{folder}", 0, name, fits.Count, open) && search.Length == 0 && !_openMods.Remove(folder))
+                        _openMods.Add(folder);
+                    CtrlHelper.AddHoverText($"{name}\nClick to see the refits saved in this mod.");
+                    if (!open)
+                        continue;
+
+                    foreach (var fit in fits)
+                    {
+                        var picked = _picked == (folder, name, fit);
+                        if (NeuroList.Row($"fit{folder}/{fit}", 1, FontAwesomeIcon.Tshirt, NeuroStyle.Choice, fit, NeuroList.BrightText, string.Empty, NeuroStyle.Choice, picked))
+                            _picked = picked ? default : (folder, name, fit);
+                        CtrlHelper.AddHoverText($"{fit}\nIn Penumbra under the option Neuro fit of this mod.\nClick to pick it, then delete it below.");
+                    }
                 }
-                CtrlHelper.AddHoverText($"Deletes \"{fit}\" from this mod. It asks once more before it does.\nThe rest of the mod stays as it came, and your save in Your refits stays too.");
-                Im.Line.Same();
-                Im.TextWrapped($"{fit}");
             }
         }
+
+        if (_picked.Fit == null || !mods.Any(m => m.Folder == _picked.Folder && m.Fits.Contains(_picked.Fit)))
+        {
+            NeuroStyle.Note("Pick a refit to delete it from its mod.");
+            return;
+        }
+
+        var now = Environment.TickCount64;
+        var key = $"{_picked.Folder}/{_picked.Fit}";
+        var asking = _sureFit.Key == key && now < _sureFit.Until;
+        using var wait = Im.Disabled(sculpt.IsBusy);
+        if (NeuroStyle.Button(asking ? "Sure? Click again to delete" : "Delete from the mod", "deletefit", asking ? NeuroStyle.Selected : NeuroStyle.Choice, new Vector2(Im.ContentRegion.Available.X, 0)))
+        {
+            _sureFit = asking ? default : (key, now + 4000);
+            if (asking)
+            {
+                _message = sculpt.DeleteFitFromMod(_picked.Folder, _picked.Name, _picked.Fit);
+                _picked = default;
+            }
+        }
+        CtrlHelper.AddHoverText($"Deletes \"{_picked.Fit}\" from {_picked.Name}. It asks once more before it does.\nThe rest of the mod stays as it came, and your save in Your refits stays too.");
     }
 }

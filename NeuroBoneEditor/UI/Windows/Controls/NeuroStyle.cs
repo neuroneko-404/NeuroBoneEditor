@@ -97,6 +97,6 @@ public static class NeuroStyle
     public static void Note(string text)
     {
         using var color = Im.Color.Push(ImGuiColor.Text, new Vector4(0.62f, 0.60f, 0.70f, 1f));
-        Im.Text(text);
+        Im.TextWrapped(text);
     }
 }
