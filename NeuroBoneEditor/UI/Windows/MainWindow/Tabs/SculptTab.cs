@@ -661,6 +661,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         if (_shaping && _piece != null)
         {
             StoreShape(_piece);
+            // Changed by hand: the next fit keeps this work.
+            _piece.Item.FitMarks.Remove(_piece.ShapeKey);
             _itemsVersion++;
 
             // Without any shape left, such as after undoing the fit, it is the original again.

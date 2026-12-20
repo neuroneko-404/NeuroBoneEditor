@@ -268,6 +268,107 @@ public sealed class SculptFit
         _bones = _weights.SelectMany(w => w).Where(w => w.Weight > 0f).Select(w => w.Bone).ToHashSet();
     }
 
+    /// <summary>
+    /// Skin that comes with the clothes, such as legs down to the ankles or hands in gloves, goes exactly onto this body's skin.
+    /// Where it ends, it meets this body's own feet, hands or neck exactly, so there is no seam and the body keeps its own feet.
+    /// </summary>
+    private void JoinSkin(SculptMesh clothes, bool[] skin, Vector3[] places, Touch[] touches, Func<int, float> keep)
+    {
+        var count = places.Length;
+        if (!skin.Any(s => s))
+            return;
+
+        // Onto the skin of this body, all the way.
+        for (var v = 0; v < count; v++)
+        {
+            if (skin[v] && touches[v] is { Found: true } touch && MathF.Abs(touch.Height) < 0.025f)
+                places[v] += (touch.Place - places[v]) * keep(v);
+        }
+
+        // The edges of the body's own parts: where legs meet feet, arms meet hands and so on.
+        var body = _body.Parts.Where(p => p.Group == SculptGroup.Body).ToList();
+        var edges = new List<(Vector3 A, Vector3 B)>();
+        foreach (var part in body)
+        {
+            foreach (var (a, b) in OpenEdges(part.Indices, _ => true))
+                edges.Add((_sculpted ? _body.Current[a] : _body.Base[a], _sculpted ? _body.Current[b] : _body.Base[b]));
+        }
+
+        if (edges.Count == 0)
+            return;
+
+        var middles = new PointTree(edges.Select(e => (e.A + e.B) * 0.5f).ToArray());
+        var ends = clothes.Parts.SelectMany(p => OpenEdges(p.Indices, v => skin[v])).SelectMany(e => new[] { e.A, e.B }).Distinct().ToArray();
+        var steps = new Dictionary<int, Vector3>();
+        foreach (var v in ends)
+        {
+            Span<int> near = stackalloc int[12];
+            Span<float> squares = stackalloc float[12];
+            var found = middles.Nearest(places[v], 0.03f, near, squares);
+            var (best, closest) = (0.006f, Vector3.Zero);
+            for (var i = 0; i < found; i++)
+            {
+                var (a, b) = edges[near[i]];
+                var line = b - a;
+                var along = line.LengthSquared() < 1e-12f ? 0f : Math.Clamp(Vector3.Dot(places[v] - a, line) / line.LengthSquared(), 0f, 1f);
+                var point = a + line * along;
+                var distance = Vector3.Distance(point, places[v]);
+                if (distance < best)
+                    (best, closest) = (distance, point);
+            }
+
+            if (best < 0.006f)
+                steps[v] = (closest - places[v]) * keep(v);
+        }
+
+        if (steps.Count == 0)
+            return;
+
+        // The skin next to the edge goes along a little, so the edge does not get a crease.
+        var moved = new Dictionary<int, Vector3>(steps);
+        var ring = steps.Keys.ToList();
+        for (var round = 1; round <= 3 && ring.Count > 0; round++)
+        {
+            var next = new List<int>();
+            foreach (var v in ring)
+            {
+                foreach (var n in clothes.NeighborsOf(v))
+                {
+                    if (!skin[n] || moved.ContainsKey(n))
+                        continue;
+
+                    moved[n] = moved[v] * (1f - round / 4f) * keep(n);
+                    next.Add(n);
+                }
+            }
+
+            ring = next;
+        }
+
+        foreach (var (v, step) in moved)
+            places[v] += step;
+    }
+
+    /// <summary>Edges that belong to only one triangle: where a model ends.</summary>
+    private static List<(int A, int B)> OpenEdges(int[] indices, Func<int, bool> use)
+    {
+        var used = new Dictionary<(int, int), int>();
+        for (var t = 0; t + 2 < indices.Length; t += 3)
+        {
+            var (a, b, c) = (indices[t], indices[t + 1], indices[t + 2]);
+            if (!use(a) || !use(b) || !use(c))
+                continue;
+
+            foreach (var (x, y) in new[] { (a, b), (b, c), (c, a) })
+            {
+                var key = x < y ? (x, y) : (y, x);
+                used[key] = used.GetValueOrDefault(key) + 1;
+            }
+        }
+
+        return used.Where(e => e.Value == 1).Select(e => e.Key).ToList();
+    }
+
     /// <summary>The room left over skin that moves on its own bones, such as jiggle.</summary>
     private const float MovingRoom = 0.0015f;
 
@@ -867,6 +968,8 @@ public sealed class SculptFit
                 places[v] = unlayered[v] + step;
         }
 
+        Look();
+        JoinSkin(clothes, skin, places, touches, Keep);
         Look();
 
         var offsets = new Vector3[count];

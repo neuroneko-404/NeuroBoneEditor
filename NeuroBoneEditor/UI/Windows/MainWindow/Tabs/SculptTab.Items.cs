@@ -1200,7 +1200,8 @@ public sealed partial class SculptTab
         var (body, follow, gap, snug, original) = (fitBody, Settings.ClothesFollow, Settings.FitGap * 0.001f, Settings.FitSnug * 0.01f, Settings.FitOriginal * 0.01f);
 
         // Fitting a fit again would pile up, and other settings would hardly show. What was made with the brushes is kept.
-        var fresh = pieces.Where(p => !p.Shape.IsChanged || p.Item.IsJustFitted(p.ShapeKey)).ToHashSet();
+        // From how the mod came, unless it was changed by hand since the last fit. Fitting fitted clothes again makes them wrinkly.
+        var fresh = pieces.Where(p => !p.Shape.IsChanged || p.Item.FitMarks.ContainsKey(p.ShapeKey)).ToHashSet();
         Task.Run(() =>
         {
             var results = new List<(SculptPiece, SculptFitResult, bool)>();
@@ -1571,7 +1572,11 @@ public sealed partial class SculptTab
                 if (old == null)
                     continue;
 
+                // A fit that was not touched by hand stays marked as one, or the next fit would start from the fitted clothes and fit them twice.
+                var justFitted = piece.Item.IsJustFitted(piece.ShapeKey);
                 StoreShape(piece);
+                if (justFitted)
+                    piece.Item.MarkFit(piece.ShapeKey);
                 repaired |= old != piece.Item.Shapes.GetValueOrDefault(piece.ShapeKey);
             }
 
