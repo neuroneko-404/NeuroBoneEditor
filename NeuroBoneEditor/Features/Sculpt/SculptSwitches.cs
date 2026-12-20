@@ -11,7 +11,8 @@ namespace NeuroBoneEditor.Features;
 /// <param name="Name">What the tick is called.</param>
 /// <param name="Attribute">The name in the model that the part listens to.</param>
 /// <param name="Key">The item it belongs to, such as e6039_top.</param>
-public sealed record PartSwitch(string Name, string Attribute, string Key);
+/// <param name="Parts">Which of <see cref="ViewerModelPart.PartNames"/> it hides, by id.</param>
+public sealed record PartSwitch(string Name, string Attribute, string Key, string[] Parts);
 
 public static partial class ModelMeshLoader
 {
@@ -29,6 +30,7 @@ public static partial class ModelMeshLoader
         if (!mdl.Valid || ModModels.TargetOf(key) == null)
             return (original, []);
 
+        // In the order of their names, so a part has the same number in every size of the mod.
         // The same part is in every level of detail, as the same mesh with the same attributes.
         var found = new List<(string Name, int Mesh, uint Mask, long Size)>();
         for (var lod = 0; lod < Math.Min((int)mdl.LodCount, mdl.Lods.Length); lod++)
@@ -47,7 +49,7 @@ public static partial class ModelMeshLoader
             }
         }
 
-        var parts = found.GroupBy(f => f.Name).OrderByDescending(g => g.Sum(f => f.Size)).ToList();
+        var parts = found.GroupBy(f => f.Name).OrderBy(g => g.Key, StringComparer.Ordinal).ToList();
         var room = MaxAttributes - mdl.Attributes.Length;
         if (parts.Count == 0 || room < 1)
             return (original, []);
@@ -58,9 +60,10 @@ public static partial class ModelMeshLoader
         var bits = new Dictionary<(int Mesh, uint Mask), uint>();
         void Add(string name, string code, IEnumerable<(string, int Mesh, uint Mask, long)> these)
         {
+            var ids = these.Select(t => PartId(t.Mesh, t.Mask)).Distinct().ToArray();
             var bit = 1u << names.Count;
             names.Add($"atrx_neuro_{key}_{code}");
-            switches.Add(new PartSwitch(name, names[^1], key));
+            switches.Add(new PartSwitch(name, names[^1], key, ids));
             foreach (var (_, mesh, mask, _) in these.DistinctBy(t => (t.Mesh, t.Mask)))
                 bits[(mesh, mask)] = bits.GetValueOrDefault((mesh, mask)) | bit;
         }

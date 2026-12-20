@@ -138,14 +138,18 @@ public static class ModOptionWriter
         return true;
     }
 
-    /// <summary>Adds ticks that hide parts of the models made by <see cref="Add"/>. Those that are there already keep their place, so what is ticked stays ticked.</summary>
-    public static void AddSwitches(string mod, IReadOnlyList<PartSwitch> switches, string backups)
+    /// <summary>Adds ticks that hide parts of the models made by <see cref="Add"/>. Those that are there already keep their place.</summary>
+    /// <param name="dropped">Attributes that should have no tick anymore.</param>
+    public static void AddSwitches(string mod, IReadOnlyList<PartSwitch> switches, IReadOnlySet<string> dropped, string backups)
     {
-        if (switches.Count == 0)
+        if (switches.Count == 0 && dropped.Count == 0)
             return;
 
         var (meta, together, groupFiles, groups) = Open(mod);
         var (file, group) = groups.FirstOrDefault(g => (string?)g.Group["Name"] == SwitchGroup);
+        if (group == null && switches.Count == 0)
+            return;
+
         if (group == null)
         {
             group = new JObject
@@ -178,16 +182,34 @@ public static class ModOptionWriter
             group["Options"] = options = new JArray();
         static string? AttributeOf(JObject option)
             => (string?)(option["Manipulations"] as JArray)?.OfType<JObject>().FirstOrDefault()?["Manipulation"]?["Attribute"];
-        var known = options.OfType<JObject>().Select(AttributeOf).ToHashSet();
-        foreach (var part in switches.Where(s => !known.Contains(s.Attribute)))
+        foreach (var old in options.OfType<JObject>().Where(o => AttributeOf(o) is { } name && dropped.Contains(name)).ToList())
+            old.Remove();
+        if (options.Count == 0 && switches.Count == 0)
         {
+            RemoveSwitches(mod, backups);
+            return;
+        }
+
+        string Free(string wanted, JObject? self)
+        {
+            var name = wanted;
+            for (var n = 2; options.OfType<JObject>().Any(o => o != self && (string?)o["Name"] == name); n++)
+                name = $"{wanted} {n}";
+            return name;
+        }
+
+        foreach (var part in switches)
+        {
+            if (options.OfType<JObject>().FirstOrDefault(o => AttributeOf(o) == part.Attribute) is { } there)
+            {
+                there["Name"] = Free(part.Name, there);
+                continue;
+            }
+
             if (options.Count >= MaxSwitches || ModModels.TargetOf(part.Key) is not { } target)
                 continue;
 
-            var name = part.Name;
-            for (var n = 2; options.OfType<JObject>().Any(o => (string?)o["Name"] == name); n++)
-                name = $"{part.Name} {n}";
-            var option = NewOption(name, together);
+            var option = NewOption(Free(part.Name, null), together);
             option["Priority"] = 0;
             option["Manipulations"] = new JArray(new JObject
             {

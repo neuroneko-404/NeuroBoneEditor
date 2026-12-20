@@ -193,11 +193,11 @@ public sealed class SculptLive : IDisposable
 
     /// <summary>Saves pieces into their mod as a new option, and turns that option on.</summary>
     /// <returns>What to tell the user.</returns>
-    public string AddToMod(Sources sources, ClothesPreset clothes, Dictionary<string, byte[]> models, IReadOnlyList<PartSwitch> switches)
+    public string AddToMod(Sources sources, ClothesPreset clothes, Dictionary<string, byte[]> models, IReadOnlyList<PartSwitch> switches, IReadOnlySet<string> dropped)
     {
         var (item, option) = (clothes.Item, OptionName(clothes));
         ModOptionWriter.Add(Path.Combine(sources.ModFolder, item.Mod), option, models, Backups);
-        ModOptionWriter.AddSwitches(Path.Combine(sources.ModFolder, item.Mod), switches, Backups);
+        ModOptionWriter.AddSwitches(Path.Combine(sources.ModFolder, item.Mod), switches, dropped, Backups);
         var answer = Reload(item);
         return answer == PenumbraApiEc.Success
             ? $"Saved in the mod. {TurnOn(sources, item, option)}"

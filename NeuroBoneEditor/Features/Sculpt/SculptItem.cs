@@ -70,8 +70,8 @@ public sealed class SculptItem
     /// <summary>Fitted pieces hang on the same bones as the body, such as those of YAS and IVCS.</summary>
     public bool MatchBones { get; set; } = true;
 
-    /// <summary>Saving into the mod also adds ticks to Penumbra that hide the parts.</summary>
-    public bool Switches { get; set; }
+    /// <summary>The parts that get a toggle in Penumbra to hide them, by <see cref="PartSwitch.Attribute"/>, and the name the user gave each.</summary>
+    public Dictionary<string, string> SwitchParts { get; set; } = new();
 
     [Newtonsoft.Json.JsonIgnore]
     public bool IsChanged
@@ -89,7 +89,7 @@ public sealed class SculptItem
         {
             Mod = Mod, Name = Name, Options = Options.ToDictionary(o => o.Key, o => o.Value.ToList()),
             Places = new Dictionary<string, SculptPlace>(Places), Hidden = new HashSet<string>(Hidden),
-            Shapes = new Dictionary<string, string>(Shapes), Fitted = new HashSet<string>(Fitted), MatchBones = MatchBones, Switches = Switches,
+            Shapes = new Dictionary<string, string>(Shapes), Fitted = new HashSet<string>(Fitted), MatchBones = MatchBones, SwitchParts = new Dictionary<string, string>(SwitchParts),
             FitMarks = new Dictionary<string, string>(FitMarks),
             Off = Off.ToDictionary(o => o.Key, o => o.Value.ToHashSet())
         };

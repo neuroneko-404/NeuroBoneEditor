@@ -45,6 +45,7 @@ public sealed partial class SculptTab
     // Clicking a part in the view hides it.
     private bool _hiding;
     private bool _hidingSeen;
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<SculptPiece, List<PartSwitch>> _toggles = new();
 
     /// <summary>The saved clothes to look at once they are loaded.</summary>
     private Guid _focus;
@@ -142,6 +143,13 @@ public sealed partial class SculptTab
             var used = _links.Presets.Where(l => l.ClothesIds.Contains(preset.Id)).Select(l => l.Name).ToList();
             lines.Add((Short(preset.Name), title));
             lines.Add((Short(edited.Count == 0 ? "Not edited yet" : $"Edited: {string.Join(", ", edited)}"), text));
+            var fitted = _pieces.Where(p => p.Item == preset.Item && preset.Item.Fitted.Contains(p.Key)).ToList();
+            if (fitted.Count > 0)
+            {
+                var scores = fitted.Select(p => (Name: ModModels.SlotName(p.Key), Score: SureScore(p))).Where(s => s.Score != null).OrderBy(s => s.Score).ToList();
+                lines.Add((scores.Count == 0 ? "How sure it fits: checking..." : Short($"How sure it fits: {string.Join(", ", scores.Select(s => $"{s.Name} {s.Score:F0}%"))}"), text));
+            }
+
             if (used.Count == 0)
                 lines.Add(("Not used in NeuroLink", text));
             else
@@ -334,20 +342,8 @@ public sealed partial class SculptTab
 
         if (inMod)
         {
-            var switches = item.Switches;
             using (Im.Disabled(!ready || pieces.Count == 0))
-            {
-                if (CtrlHelper.Checkbox("Show / hide ticks in the mod", ref switches))
-                {
-                    item.Switches = switches;
-                    Save(preset);
-                    if (switches)
-                        AddToMod(preset, pieces);
-                    else
-                        ChangeMod(item, () => _live.RemoveSwitches(_sources!, item));
-                }
-            }
-            CtrlHelper.AddHoverText($"Adds ticks to this mod in Penumbra, such as Hide Shoes, one for every part.\nYou find them in the options of the mod, under \"{ModOptionWriter.SwitchGroup}\".\n\nThey work while your fit is on in the mod.\nUntick this to take them out of the mod again.");
+                DrawToggleMaker(preset, item, pieces);
             DrawInMod(preset, item);
         }
 
@@ -545,6 +541,11 @@ public sealed partial class SculptTab
         _itemsVersion++;
     }
 
+    /// <summary>How sure the fit is of itself, from 0 to 99, or null while that is not known.</summary>
+    private float? SureScore(SculptPiece piece)
+        => SureText(piece).Length > 0 && _checks.TryGetValue(piece, out var known) && known.Item2 is { } check && known.Item1.Item1 == _mesh && known.Item1.Item3 == piece.Shape.Version
+            ? MathF.Min(99f, check.Score) : null;
+
     /// <summary>How sure the fit is of itself, for in a tooltip. It is worked out in the background the first time it is asked for.</summary>
     private string SureText(SculptPiece piece)
     {
@@ -664,6 +665,74 @@ public sealed partial class SculptTab
         }
     }
 
+    /// <summary>The parts of a piece that can get a toggle in the mod.</summary>
+    private List<PartSwitch> TogglesOf(SculptPiece piece)
+    {
+        if (_toggles.TryGetValue(piece, out var known))
+            return known;
+
+        var found = new List<PartSwitch>();
+        try
+        {
+            if (_live.ReadFile(piece.Source.File, piece.Source.GamePath) is { Length: > 0 } bytes)
+                found = ModelMeshLoader.AddSwitches(bytes, piece.Source.GamePath).Switches;
+        }
+        catch (Exception ex)
+        {
+            _logger.Error($"Looking for the parts of {piece.Key} failed: {ex}");
+        }
+
+        _toggles.AddOrUpdate(piece, found);
+        return found;
+    }
+
+    /// <summary>Pick parts of the clothes that get a toggle of their own in the options of the mod.</summary>
+    private void DrawToggleMaker(ClothesPreset preset, SculptItem item, List<SculptPiece> pieces)
+    {
+        if (!Im.Tree.Header($"Make toggles for this mod ({item.SwitchParts.Count})###toggles"))
+            return;
+
+        NeuroStyle.Note("Tick the parts you want to be able to hide in Penumbra.");
+        foreach (var piece in pieces)
+        {
+            foreach (var toggle in TogglesOf(piece))
+            {
+                var on = item.SwitchParts.ContainsKey(toggle.Attribute);
+                if (CtrlHelper.Checkbox($"{toggle.Name["Hide ".Length..]}###{toggle.Attribute}", ref on))
+                {
+                    if (!item.SwitchParts.Remove(toggle.Attribute))
+                        item.SwitchParts[toggle.Attribute] = toggle.Name["Hide ".Length..];
+                    _clothes.Save(preset);
+                }
+
+                if (Im.Item.Hovered())
+                    _lit = (piece, toggle.Attribute.EndsWith("_all", StringComparison.Ordinal) ? -1 : Array.FindIndex(piece.Part.PartNames, p => toggle.Parts.Contains(p.Id)), SculptGroup.None);
+                CtrlHelper.AddHoverText("The part lights up pink in the view.\nTick it to make a toggle for it, then press Save toggles in mod.");
+                if (!item.SwitchParts.TryGetValue(toggle.Attribute, out var given))
+                    continue;
+
+                using var id = Im.Id.Push(toggle.Attribute);
+                Im.Text("   Hide"u8);
+                Im.Line.Same();
+                Im.Item.SetNextWidthFull();
+                if (Im.Input.Text("##toggleName"u8, ref given, "Name it, like Bow"u8, maxLength: 48))
+                    item.SwitchParts[toggle.Attribute] = given;
+                if (Im.Item.DeactivatedAfterEdit)
+                    _clothes.Save(preset);
+                CtrlHelper.AddHoverText("Type your own name. Bow becomes Hide Bow in Penumbra.");
+            }
+        }
+
+        if (NeuroStyle.Button("Save toggles in mod", "savetoggles", NeuroStyle.Selected, WideButton(1)))
+        {
+            if (item.SwitchParts.Count > 0)
+                AddToMod(preset, pieces);
+            else
+                ChangeMod(item, () => _live.RemoveSwitches(_sources!, item));
+        }
+        CtrlHelper.AddHoverText($"Puts the ticked toggles in the options of the mod in Penumbra, under \"{ModOptionWriter.SwitchGroup}\".\nOn: that part is hidden. Off: it shows again.\n\nThey work while your Neuro fit is on. No ticks here? Then this takes the toggles out again.");
+    }
+
     /// <summary>The fits saved in the mod, to turn on, off or delete.</summary>
     private void DrawInMod(ClothesPreset preset, SculptItem item)
     {
@@ -707,8 +776,8 @@ public sealed partial class SculptTab
 
     private void DrawPiece(ClothesPreset preset, SculptItem item, SculptPiece piece)
     {
-        var fitted = item.Fitted.Contains(piece.Key) ? ", fitted" : string.Empty;
-        if (NeuroStyle.Button(piece.Label + fitted, $"piece{piece.Key}", piece == _piece ? NeuroStyle.Selected : NeuroStyle.Choice, WideButton(1)))
+        var fitted = item.Fitted.Contains(piece.Key) ? SureScore(piece) is { } sure ? $", fitted {sure:F0}%" : ", fitted" : string.Empty;
+        if (NeuroStyle.Button($"{piece.Label}{fitted}", $"piece{piece.Key}", piece == _piece ? NeuroStyle.Selected : NeuroStyle.Choice, WideButton(1)))
         {
             Pick(piece == _piece ? null : piece);
             _shaping = _piece != null && !UsesGizmo;
@@ -878,7 +947,8 @@ public sealed partial class SculptTab
 
             var models = new Dictionary<string, byte[]>();
             var switches = new List<PartSwitch>();
-            foreach (var piece in pieces.Where(p => item.Switches || item.Changes(p.Key)))
+            var dropped = new HashSet<string>();
+            foreach (var piece in pieces.Where(p => item.Changes(p.Key) || TogglesOf(p).Any(t => item.SwitchParts.ContainsKey(t.Attribute))))
             {
                 if (ModOptionWriter.IsOurs(piece.Source.File) || _live.ReadFile(piece.Source.File, piece.Source.GamePath) is not { Length: > 0 } bytes)
                     continue;
@@ -888,16 +958,16 @@ public sealed partial class SculptTab
                 var steps = race == sources.Race || race == 0 || sources.Race == 0 || pbd == null ? null : ModelMeshLoader.GetDeformers(pbd, sources.Race, race);
                 var shape = item.Shapes.GetValueOrDefault(piece.ShapeKey) is { } saved ? new SculptField(SculptField.Unpack(saved), SculptGroup.Body) : null;
                 if ((ModelMeshLoader.Reshape(hidden ?? bytes, null, steps, sources.BoneParents, true, item.Places.GetValueOrDefault(piece.Key), shape,
-                        shape != null && item.Fitted.Contains(piece.Key) ? bones : null) ?? hidden ?? (item.Switches ? bytes : null)) is not { } changed)
+                        shape != null && item.Fitted.Contains(piece.Key) ? bones : null) ?? hidden ?? (item.SwitchParts.Count > 0 ? bytes : null)) is not { } changed)
                     continue;
 
-                if (item.Switches)
-                {
-                    (changed, var parts) = ModelMeshLoader.AddSwitches(changed, piece.Source.GamePath);
-                    switches.AddRange(parts);
-                    if (parts.Count == 0 && !item.Changes(piece.Key))
-                        continue;
-                }
+                var (listening, parts) = ModelMeshLoader.AddSwitches(changed, piece.Source.GamePath);
+                var picked = parts.Where(t => item.SwitchParts.ContainsKey(t.Attribute))
+                    .Select(t => item.SwitchParts[t.Attribute].Trim() is { Length: > 0 } given ? t with { Name = $"Hide {given}" } : t).ToList();
+                switches.AddRange(picked);
+                dropped.UnionWith(parts.Select(t => t.Attribute).Except(picked.Select(t => t.Attribute)));
+                if (picked.Count > 0)
+                    changed = listening;
 
                 models[piece.Source.GamePath] = changed;
             }
@@ -908,7 +978,7 @@ public sealed partial class SculptTab
                 return;
             }
 
-            _itemMessage = before + _live.AddToMod(sources, preset, models, switches);
+            _itemMessage = before + _live.AddToMod(sources, preset, models, switches, dropped);
             _modFits.Remove(item.Mod);
             _mods.Remove(item.Mod);
             LoadItems(true);
