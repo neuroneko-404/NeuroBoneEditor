@@ -52,7 +52,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
     private bool _positions = true;
     private bool _scales = true;
     private bool _mirror = true;
-    private bool _showHair = true;
+    private readonly ViewerPartsMenu _partsMenu = new();
     private int _actor = -1;
     private string _name = "My expression";
     private string _message = string.Empty;
@@ -66,6 +66,8 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
     private volatile Tuple<Loaded?, string>? _finished;
     private bool _loading;
     private nint _loadedFor;
+    private nint _bodySeen;
+    private long _bodySince;
     private long _nextTry;
 
     private float _yaw;
@@ -81,6 +83,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
     private readonly List<(string Name, Vector2 Screen)> _dots = new();
     private readonly List<(Vector3[], int[])> _drawn = new();
     private readonly List<ViewerModelPart> _looks = new();
+    private readonly List<Vector3> _tints = new();
     private IDalamudTextureWrap? _image;
     private int _imageKey;
     private bool _drawFailed;
@@ -144,7 +147,12 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
 
         var actor = Actor();
         ReadSkeleton(actor);
-        if (actor != null && _nodes.Count > 0 && !_loading && actor.Address != _loadedFor && Environment.TickCount64 >= _nextTry)
+        var body = BoneSkeletonReader.DrawnBody(actor?.Address ?? 0);
+        if (body != _bodySeen)
+            (_bodySeen, _bodySince) = (body, Environment.TickCount64);
+
+        // A new body, such as after a sculpt, means other models and other places for the dots. It is not complete right away.
+        if (actor != null && body != 0 && _nodes.Count > 0 && !_loading && body != _loadedFor && (_loadedFor == 0 || Environment.TickCount64 - _bodySince > 500) && Environment.TickCount64 >= _nextTry)
             LoadModels(actor);
 
         using var style = Im.Style.Push(ImStyleSingle.FrameRounding, 6f * ImGuiHelpers.GlobalScale)
@@ -485,13 +493,14 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
             }
 
             _loading = true;
-            _loadedFor = actor.Address;
+            _loadedFor = BoneSkeletonReader.DrawnBody(actor.Address);
             Task.Run(() =>
             {
                 try
                 {
                     var (parts, _) = ModelMeshLoader.Load(sources.Worn, sources.Body, _models.ReadFile, sources.Deformer, sources.Race, sources.BoneParents, sources.Files);
-                    parts.RemoveAll(p => p.Group is "Gear" or "Other");
+                    // Weapons have bones of their own, so they would float around.
+                    parts.RemoveAll(p => p.Group == "Other" || p.Group == "Gear" && p.Label.StartsWith('w'));
                     var dots = ModelMeshLoader.FindFaceDots(parts, sources.BoneParents);
                     foreach (var (bone, dot) in ModelMeshLoader.FindChestDots(parts))
                         dots.TryAdd(bone, dot);
@@ -535,8 +544,19 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
             _yaw += MathF.PI;
         CtrlHelper.AddHoverText("Turns the view to look from the other side. Only the view changes, not the pose.");
         Im.Line.Same();
-        CtrlHelper.Checkbox("Show hair", ref _showHair);
+        var hairShown = _partsMenu.HairShown;
+        if (CtrlHelper.Checkbox("Show hair", ref hairShown))
+            _partsMenu.HairShown = hairShown;
         CtrlHelper.AddHoverText("Hide the hair if it covers the spot you want to edit.\nIt stays on in the game, and nothing is removed from the pose.");
+
+        // At the top right, or on its own line if the window is too narrow.
+        var menu = 190f * scale;
+        Im.Line.Same();
+        if (Im.ContentRegion.Available.X is var room && room < menu)
+            Im.Line.New();
+        else
+            Im.Cursor.X += room - menu;
+        _partsMenu.Draw(_configuration, _shown?.Parts ?? [], menu);
 
         var available = Im.ContentRegion.Available;
         var size = new Vector2(MathF.Max(160f * scale, available.X), MathF.Max(200f * scale, available.Y - Im.Font.CalculateSize("X"u8).Y - 2 * Im.Style.ItemSpacing.Y));
@@ -768,7 +788,8 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
         hash.Add(view);
         hash.Add(width);
         hash.Add(height);
-        hash.Add(_showHair);
+        hash.Add(_partsMenu.Key);
+        hash.Add(_configuration.UISettings.PolygonLook);
         hash.Add(_live);
         if (_live)
         {
@@ -786,9 +807,10 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
         {
             _drawn.Clear();
             _looks.Clear();
+            _tints.Clear();
             foreach (var part in _shown.Parts)
             {
-                if (part.Group == "Hair" && !_showHair)
+                if (!_partsMenu.IsShown(part, _shown.Parts))
                     continue;
 
                 var palette = new Matrix4x4[part.BoneNames.Length];
@@ -807,12 +829,11 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
                     for (var v = block * 2048; v < Math.Min(part.Positions.Length, (block + 1) * 2048); v++)
                         part.Screen[v] = part.Skin(v, palette, available, fallback);
                 });
-                _drawn.Add((part.Screen, part.Indices));
-                _looks.Add(part);
+                _partsMenu.AddTo(part, _drawn, _looks, _tints, _configuration.UISettings.PolygonLook);
             }
 
-            Parallel.ForEach(_looks, part => part.UpdateShades());
-            _rasterizer.Render(width, height, _drawn, null, _looks);
+            Parallel.ForEach(_looks.Distinct(), part => part.UpdateShades());
+            _rasterizer.Render(width, height, _drawn, null, _looks, _tints, _configuration.UISettings.PolygonLook > 0);
             var image = _textures.CreateFromRaw(RawImageSpecification.Rgba32(width, height), _rasterizer.Pixels, "PoseViewer");
             _image?.Dispose();
             (_image, _imageKey) = (image, key);

@@ -5,6 +5,7 @@ using System.Numerics;
 using System.Threading.Tasks;
 using NeuroBoneEditor.Core.Helpers;
 using NeuroBoneEditor.Features;
+using NeuroBoneEditor.UI.Windows.Controls;
 using Dalamud.Interface.Textures;
 using Dalamud.Interface.Textures.TextureWraps;
 using Dalamud.Plugin;
@@ -27,90 +28,34 @@ public partial class BoneEditorPanel
     private volatile HashSet<string> _usedBones = new();
     private string _modelStatus = "Models not loaded yet.";
     private nint _modelsFor;
+    private nint _bodySeen;
+    private long _bodySince;
     private volatile bool _modelLoading;
     private bool _showMeshes = true;
     private bool _showSkeleton = true;
     private bool _meshKeyValid;
     private int _meshKey;
 
-    private static readonly string[] MeshGroups = { "Body", "Face", "Hair", "Ear", "Tail", "Gear", "Other" };
-
-    // Only the bare character is shown at first. "Other" is for creatures that are not built like a player.
-    private readonly HashSet<string> _meshGroupsShown = new() { "Body", "Face", "Hair", "Ear", "Tail", "Other" };
-
-    private bool MeshShown(ViewerModelPart part, List<ViewerModelPart> parts)
-    {
-        if (!part.Visible || !_meshGroupsShown.Contains(part.Group))
-            return false;
-
-        // Clothing brings its own skin. Leave out the bare body underneath, or it would poke through.
-        return part.Group != "Body" || !_meshGroupsShown.Contains("Gear")
-            || !parts.Any(p => p.Group == "Gear" && p.Visible && p.Slot == part.Slot);
-    }
-
-    private void DrawMeshControls()
-    {
-        if (!_showMeshes)
-            return;
-
-        var parts = _modelParts;
-        Im.Text(_modelStatus);
-        if (parts.Count == 0 || !Im.Tree.Header("View options##viewoptions"u8))
-            return;
-
-        var first = true;
-        foreach (var group in MeshGroups)
-        {
-            if (!parts.Any(p => p.Group == group))
-                continue;
-
-            if (!first)
-                Im.Line.Same();
-
-            first = false;
-            var shown = _meshGroupsShown.Contains(group);
-
-            // Many Miqo'te mods keep the ears in the tail file, so this box then controls both.
-            var label = group == "Tail" && parts.Any(p => p.Group == "Tail" && p.BoneNames.Any(b => b.StartsWith("j_mimi", StringComparison.Ordinal)))
-                ? "Tail + ears"
-                : group;
-            if (CtrlHelper.Checkbox($"{label}##group{group}", ref shown))
-            {
-                if (shown)
-                    _meshGroupsShown.Add(group);
-                else
-                    _meshGroupsShown.Remove(group);
-            }
-            CtrlHelper.AddHoverText(group switch
-            {
-                "Gear" => "Shows the clothes your character wears. Leave this off to see the bare body.\nOnly this view changes, not the game.",
-                "Other" => "Everything that fits none of the other boxes.\nOnly this view changes, not the game.",
-                _ => "Shows or hides this part here. Only this view changes, not the game."
-            });
-        }
-
-        if (!Im.Tree.Header("Model parts##modelparts"u8))
-            return;
-
-        for (var i = 0; i < parts.Count; i++)
-        {
-            var visible = parts[i].Visible;
-            if (CtrlHelper.Checkbox($"{parts[i].Group}: {parts[i].Label} ({parts[i].TriangleCount} triangles)##part{i}", ref visible))
-                parts[i].Visible = visible;
-            CtrlHelper.AddHoverText("Shows or hides this one piece here. Only this view changes, not the game.\nTriangles are the tiny flat pieces a model is made of. The number only tells you how detailed it is.");
-        }
-    }
+    private readonly ViewerPartsMenu _partsMenu = new();
+    private readonly List<Vector3> _meshTints = new();
 
     private void LoadModelsIfNeeded()
     {
         var address = GetEditedCharacterAddress();
-        if (_showMeshes && address != 0 && address != _modelsFor && !_modelLoading)
+        var body = BoneSkeletonReader.DrawnBody(address);
+        if (body != _bodySeen)
+            (_bodySeen, _bodySince) = (body, Environment.TickCount64);
+
+        // A new body means other models, so the dots have to be placed again too. Wait a moment, as it is not complete right away.
+        if (_showMeshes && body != 0 && (body != _modelsFor && (_modelsFor == 0 || Environment.TickCount64 - _bodySince > 500)) && !_modelLoading)
+        {
             StartModelLoad(address);
+            _modelsFor = body;
+        }
     }
 
     private void StartModelLoad(nint address)
     {
-        _modelsFor = address;
         _modelStatus = "Finding the models your character is wearing...";
         try
         {
@@ -228,13 +173,15 @@ public partial class BoneEditorPanel
         hash.Add(_viewCenter);
         hash.Add(width);
         hash.Add(height);
+        hash.Add(_partsMenu.Key);
+        hash.Add(_configuration.UISettings.PolygonLook);
         foreach (var node in _viewNodes)
             hash.Add(node.Skin);
 
         var any = false;
         foreach (var part in parts)
         {
-            var shown = MeshShown(part, parts);
+            var shown = _partsMenu.IsShown(part, parts);
             hash.Add(part.GetHashCode());
             hash.Add(shown);
             any |= shown;
@@ -283,9 +230,10 @@ public partial class BoneEditorPanel
 
         _meshDrawn.Clear();
         _meshLooks.Clear();
+        _meshTints.Clear();
         foreach (var part in parts)
         {
-            if (!MeshShown(part, parts))
+            if (!_partsMenu.IsShown(part, parts))
                 continue;
 
             var palette = new Matrix4x4[part.BoneNames.Length];
@@ -307,12 +255,11 @@ public partial class BoneEditorPanel
                 for (var v = b * block; v < end; v++)
                     part.Screen[v] = part.Skin(v, palette, available, fallback);
             });
-            _meshDrawn.Add((part.Screen, part.Indices));
-            _meshLooks.Add(part);
+            _partsMenu.AddTo(part, _meshDrawn, _meshLooks, _meshTints, _configuration.UISettings.PolygonLook);
         }
 
-        Parallel.ForEach(_meshLooks, part => part.UpdateShades());
-        _meshRasterizer.Render(width, height, _meshDrawn, null, _meshLooks);
+        Parallel.ForEach(_meshLooks.Distinct(), part => part.UpdateShades());
+        _meshRasterizer.Render(width, height, _meshDrawn, null, _meshLooks, _meshTints, _configuration.UISettings.PolygonLook > 0);
 
         var textures = (ITextureProvider?)((IServiceProvider?)_modelPi)?.GetService(typeof(ITextureProvider))
             ?? throw new InvalidOperationException("no texture service");

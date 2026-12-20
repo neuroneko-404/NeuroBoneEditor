@@ -62,6 +62,9 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
 
         /// <summary>The parts of a page that are folded away.</summary>
         public HashSet<string> FoldedSections { get; set; } = new();
+
+        /// <summary>How the 3D views show models: 0 is smooth, and every step more has fewer triangles.</summary>
+        public int PolygonLook { get; set; }
     }
 
     public UISettingsEntries UISettings { get; set; } = new();

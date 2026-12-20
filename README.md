@@ -18,7 +18,7 @@ Questions are answered in the [FAQ](docs/FAQ.md).
 ## What it can do
 - 3D Bone Editor: click a dot on your character and move, rotate or scale it
 - Sculpt: shape your body, face, ears and tail with brushes
-- NeuroFit: fits clothing mods to your own body
+- NeuroFit: fits clothing mods to your own body (start with the size closest to yours)
 - Save fitted clothes as a new option in the mod
 - Make your own Hide toggles for parts of a mod
 - Pose Editor: grab, edit and save poses and expressions

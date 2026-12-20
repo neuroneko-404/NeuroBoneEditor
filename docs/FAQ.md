@@ -11,6 +11,9 @@ Type `/neuro` in the game chat.
 ### Can I use my Customize+ profiles and templates?
 Yes. The first time it starts, Neuro Bone Editor copies them into a folder called "Customize+", switched off. Your originals are not changed.
 
+### How do I get the best fit?
+Pick the size closest to your body under Mod options first, then fit. It is not magic: the bigger the difference, the more the clothes stretch.
+
 ### Where are the backups?
 Close the game and look in the XIVLauncher folder under `backups/NeuroBoneEditor`. On Windows that is `%appdata%\XIVLauncher\backups\NeuroBoneEditor`.
 

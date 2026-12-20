@@ -112,20 +112,23 @@ public sealed class SeeThrough
     }
 
     /// <summary>
-    /// Splits a model for a view that draws joined spots: the triangles with eyes or a see-through texture, which need the corners of the model itself, and all others.
+    /// Splits a model for a view that draws joined spots: those that need the corners of the model itself, and all others.
+    /// The first are eyes, see-through textures, and horns, ears and tails. Those often have a front and a back in the same place, which would cancel out each other's light when joined.
     /// </summary>
     /// <param name="joined">Which spot every corner of the model became.</param>
-    public static (int[] Own, int[] Joined) Split(ViewerModelPart part, int[] joined)
+    /// <param name="shown">Which triangles to keep, or null for all.</param>
+    public static (int[] Own, int[] Joined) Split(ViewerModelPart part, int[] joined, Func<int, bool>? shown = null)
     {
         var (eyes, thin) = (part.Eyes, part.SeeThrough);
         var (own, rest) = (new List<int>(), new List<int>());
+        var loose = part.Materials.Where(m => part.Group != "Face" || !m.Value.Contains("_fac_a", StringComparison.OrdinalIgnoreCase)).Select(m => m.Key).ToHashSet();
         for (var i = 0; i + 2 < part.Indices.Length; i += 3)
         {
             var (a, b, c) = (part.Indices[i], part.Indices[i + 1], part.Indices[i + 2]);
-            if (joined[a] == joined[b] || joined[b] == joined[c] || joined[a] == joined[c])
+            if (joined[a] == joined[b] || joined[b] == joined[c] || joined[a] == joined[c] || shown?.Invoke(i / 3) == false)
                 continue;
 
-            if (thin?[a] != null && !float.IsNaN(part.Texture[a].X + part.Texture[b].X + part.Texture[c].X) || eyes != null && !float.IsNaN(eyes[a].X + eyes[b].X + eyes[c].X))
+            if (loose.Contains(part.Meshes[a]) || thin?[a] != null && !float.IsNaN(part.Texture[a].X + part.Texture[b].X + part.Texture[c].X) || eyes != null && !float.IsNaN(eyes[a].X + eyes[b].X + eyes[c].X))
                 own.AddRange([a, b, c]);
             else
                 rest.AddRange([joined[a], joined[b], joined[c]]);

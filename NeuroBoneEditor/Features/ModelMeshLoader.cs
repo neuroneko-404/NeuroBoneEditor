@@ -18,7 +18,6 @@ public sealed class ViewerModelPart
     public string Group = "Other";
     public Vector3[] Positions = Array.Empty<Vector3>();
     public int[] Indices = Array.Empty<int>();
-    public bool Visible = true;
 
     /// <summary>Which body slot this fills, such as "top" or "dwn". Taken from the end of the file name.</summary>
     public string Slot = string.Empty;
@@ -39,6 +38,9 @@ public sealed class ViewerModelPart
 
     /// <summary>How bright every corner is in the viewer image, from 0 to 1. See <see cref="UpdateShades"/>.</summary>
     public float[] Shades = Array.Empty<float>();
+
+    /// <summary>A color (0 to 1) for every corner, without light, for views that color their models. Empty for plain grey.</summary>
+    public Vector3[] Tones = Array.Empty<Vector3>();
 
     private int[]? _smooth;
 

@@ -77,6 +77,10 @@ public static unsafe class BoneSkeletonReader
         return nodes.Count > 0;
     }
 
+    /// <summary>The body the game shows for a character now, or 0. The game makes a new one when it is redrawn, such as with another body mod or sculpt.</summary>
+    public static nint DrawnBody(nint address)
+        => address == 0 ? 0 : (nint)((Character*)address)->GameObject.DrawObject;
+
     public static ushort ObjectIndex(nint address)
         => ((Character*)address)->GameObject.ObjectIndex;
 

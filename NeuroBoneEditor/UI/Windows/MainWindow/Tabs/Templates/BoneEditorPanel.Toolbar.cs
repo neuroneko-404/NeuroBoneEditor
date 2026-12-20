@@ -170,11 +170,17 @@ public partial class BoneEditorPanel
         var meshes = box + Im.Font.CalculateSize("Show meshes"u8).X + gap;
         var hair = box + Im.Font.CalculateSize("Show hair"u8).X + gap;
         var skeleton = box + Im.Font.CalculateSize("Show skeleton"u8).X + gap;
-        var width = meshes + hair + skeleton + Im.Font.CalculateSize("Reload models"u8).X + 2 * Im.Style.FramePadding.X;
+        var reload = Im.Font.CalculateSize("Reload models"u8).X + 2 * Im.Style.FramePadding.X + gap;
+        var menu = 190f * ImGuiHelpers.GlobalScale;
+        var width = meshes + hair + skeleton + reload + menu;
         if (Im.Item.Bounds.Maximum.X + Im.Style.ItemSpacing.X + width <= right)
             Im.Line.Same();
 
         var position = Im.Cursor.ScreenPosition;
+        // In a narrow window the list gets smaller before anything falls off the edge.
+        var smallest = 110f * ImGuiHelpers.GlobalScale;
+        menu = Math.Clamp(menu + right - position.X - width, smallest, menu);
+        width = meshes + hair + skeleton + reload + menu;
         position = new Vector2(MathF.Round(MathF.Max(position.X, right - width)), MathF.Round(position.Y + (BarHeight - Im.Style.FrameHeight) * 0.5f));
 
         // Each one gets its place by hand, as "same line" would go back to the height of the taller tabs.
@@ -185,15 +191,10 @@ public partial class BoneEditorPanel
         Im.Cursor.ScreenPosition = position with { X = position.X + meshes };
         using (Im.Disabled(!_showMeshes))
         {
-            // The same setting as the Hair box in the view options.
-            var hairShown = _meshGroupsShown.Contains("Hair");
+            // The same setting as the Hair box in the Show / hide list.
+            var hairShown = _partsMenu.HairShown;
             if (CtrlHelper.Checkbox("Show hair", ref hairShown))
-            {
-                if (hairShown)
-                    _meshGroupsShown.Add("Hair");
-                else
-                    _meshGroupsShown.Remove("Hair");
-            }
+                _partsMenu.HairShown = hairShown;
             CtrlHelper.AddHoverText("Hide the hair if it covers the spot you want to edit.\nOnly this view changes. It stays on in the game.");
         }
 
@@ -206,6 +207,10 @@ public partial class BoneEditorPanel
         if (Im.Button("Reload models##reloadmodels"))
             _modelsFor = 0;
         CtrlHelper.AddHoverText("Loads the body in this view again.\nPress this if you changed clothes or mods and still see the old ones here. Your edits stay.");
+        Im.Line.Same();
+        Im.Cursor.ScreenPosition = position with { X = position.X + meshes + hair + skeleton + reload };
+        using (Im.Disabled(!_showMeshes))
+            _partsMenu.Draw(_configuration, _modelParts, menu);
     }
 
     private void CopyCreatorPart()
@@ -248,7 +253,8 @@ public partial class BoneEditorPanel
         if (!_creatorShowViewer)
             return;
 
-        DrawMeshControls();
+        if (_showMeshes)
+            Im.Text(_modelStatus);
         DrawBoneFilter();
     }
 }

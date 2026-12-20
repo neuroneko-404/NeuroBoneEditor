@@ -24,7 +24,8 @@ public class NeuroChangeLog
         Add0_1_2_2,
         Add0_1_2_3,
         Add0_1_2_4,
-        Add0_1_2_5
+        Add0_1_2_5,
+        Add0_1_2_6
     };
 
     private readonly PluginConfiguration _configuration;
@@ -266,4 +267,17 @@ public class NeuroChangeLog
             .RegisterEntry("The Sculpt tab shows real lashes, brows and eyes too."u8)
             .RegisterEntry("The fitting was tested on 77 more mods and stays as it is. Stronger settings were slower or opened up gaps."u8)
             .RegisterEntry("Whipped: 6 neuros, about 15 min. 12 min on clothes fitting, 1 min on eyes, lashes and the 3D look, 1 min on the rest. Over 4,200 fits simulated so far."u8);
+
+    private static void Add0_1_2_6(Changelog log)
+        => log.NextVersion("Version 0.1.2.6 - Clothes closer to the original"u8)
+            .RegisterImportant("Clothes you fitted before keep their old fit. Press Refit this to use the better one."u8)
+            .RegisterImportant("Always pick the size closest to your body under Mod options before you fit. It is not magic: big differences stretch the clothes."u8)
+            .RegisterEntry("Boots and ankle straps no longer swell up when fitted."u8)
+            .RegisterEntry("Buttons, belts and clothes over tights stay on top of each other better."u8)
+            .RegisterEntry("Show / hide is now in Templates and the Pose Editor too, with your clothes in it."u8)
+            .RegisterEntry("New slider in the 3D views: from smooth to fewer and larger triangles. Only the view changes."u8)
+            .RegisterEntry("Tails and ears show real fur in the Sculpt tab."u8)
+            .RegisterEntry("The dots follow by themselves when you get another body or sculpt."u8)
+            .RegisterEntry("Tested with one click on 633 clothing mods: 95% show almost no extra skin. RUEXB+ is the hardest, so start from Rue L or URS there if the mod has it."u8)
+            .RegisterEntry("Whipped: 5 neuros, about 75 min. 43 min on clothes fitting, 7 min on sculpting and mods, 4 min on eyes, lashes and the 3D look, 1 min on poses, 21 min on the rest."u8);
 }

@@ -89,9 +89,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private float[] _glowMirror = [];
     private readonly List<(Vector3[], int[])> _drawn = new();
 
-    // Lashes and eyes are drawn with their textures. For each model which triangles those are, and all others.
+    // Lashes, eyes and fur are drawn with their textures. For each model which triangles those are, and all others.
     private readonly List<ViewerModelPart?> _looks = new();
-    private SculptMesh? _splitFor;
+    private (SculptMesh?, int) _splitFor;
     private (int[] Own, int[] Joined)[] _split = [];
     private IDalamudTextureWrap? _image;
     private int _imageKey;
@@ -334,7 +334,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             if (piece.Group != group)
                 continue;
 
-            var name = BitName(piece.Name);
+            var name = ViewerPartsMenu.PieceName(piece.Name);
             var number = used[name] = used.GetValueOrDefault(name) + 1;
             var shown = !_hiddenBits.Contains((group, piece.Name));
             if (CtrlHelper.Checkbox($"{(number > 1 ? $"{name} {number}" : name)}##bit{i}", ref shown))
@@ -348,22 +348,6 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                 _litBit = i;
             CtrlHelper.AddHoverText($"Show or hide this piece here in the view, such as horns or ears.\nNothing changes in the game.\n\nNot sure which one it is? Point at it and look for the pink piece.\nName in the file: {piece.Name}");
         }
-    }
-
-    /// <summary>The names in the files are short codes, so say what they mean where that is known.</summary>
-    private static string BitName(string name)
-    {
-        var words = name.ToLowerInvariant().Split(' ');
-        bool Has(params string[] any) => words.Any(any.Contains);
-        return Has("hrn") ? "Horns"
-            : Has("mim") || words.Any(w => w.StartsWith("ears") || w.EndsWith("ears") || w is "ear" or "ear2") ? "Ears"
-            : Has("iri") ? "Eyes"
-            : Has("teeth") ? "Teeth"
-            : Has("kao") && !Has("fv") || Has("fac") && Has("a") ? "Face"
-            : Has("etc") ? "Lashes and brows"
-            : Has("fv") ? "Extra"
-            : words.Any(w => w.Contains("tail")) ? "Tail"
-            : "Part";
     }
 
     private void DrawParts()
@@ -619,6 +603,30 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             _live.Show(preset);
     }
 
+    /// <summary>With fewer triangles in the view, the picture is a bit in front of or behind the model. Finds the spot on the model itself.</summary>
+    private Vector3 OnRealSkin(Vector3 seen, Vector3 toViewer)
+    {
+        if (_mesh is not { } mesh || _shaping || !PolygonLook.IsCoarse(_configuration.UISettings.PolygonLook))
+            return seen;
+
+        var (best, depth) = (0.03f * 0.03f, 0f);
+        var current = mesh.Current;
+        for (var v = 0; v < current.Count; v++)
+        {
+            if ((mesh.Groups[v] & _shown) == 0)
+                continue;
+
+            // What lies right under the mouse counts most, how deep it is only a little.
+            var away = current[v] - seen;
+            var deep = Vector3.Dot(away, toViewer);
+            var distance = away.LengthSquared() - 0.8f * deep * deep;
+            if (distance < best)
+                (best, depth) = (distance, deep);
+        }
+
+        return seen + toViewer * depth;
+    }
+
     private void FinishStroke()
     {
         FinishMove();
@@ -646,6 +654,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         if (NeuroStyle.Button("Re-center view", "center", NeuroStyle.View, Vector2.Zero))
             _frame = true;
         CtrlHelper.AddHoverText("Lost your character? This puts it back in the middle of the view.");
+        Im.Line.Same();
+        ViewerPartsMenu.DrawPolygonSlider(_configuration, MathF.Min(150f * scale, MathF.Max(60f * scale, Im.ContentRegion.Available.X)));
         DrawPartsMenu();
 
         var available = Im.ContentRegion.Available;
@@ -770,6 +780,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             // A piece is shaped as it was before it was moved, so find the same spot there.
             if (hit is { } seen && _shaping && _piece != null)
                 hit = _piece.SpotAt(seen, toViewer, MathF.Max(0.03f, Settings.BrushSize * 0.001f), out var there) >= 0 ? there : null;
+            else if (hit is { } onPicture)
+                hit = OnRealSkin(onPicture, toViewer);
             if (_shaping && _piece != null)
                 toViewer = Vector3.Normalize(_piece.Place.Back(toViewer));
 
@@ -970,6 +982,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         hash.Add(target.Version);
         hash.Add(_lit);
         hash.Add(_litBit);
+        hash.Add(_configuration.UISettings.PolygonLook);
         foreach (var bit in _hiddenBits)
             hash.Add(bit);
         var key = hash.ToHashCode();
@@ -1018,13 +1031,17 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             }
         });
 
+        var look = _configuration.UISettings.PolygonLook;
         _drawn.Clear();
         _looks.Clear();
-        if (_splitFor != mesh)
-            (_splitFor, _split) = (mesh, mesh.Models.Select((m, i) => m.Group == "Face" ? SeeThrough.Split(m, mesh.Joined[i]) : ([], [])).ToArray());
+        var hiddenNow = _hiddenBits.Aggregate(_hiddenBits.Count, (sum, bit) => sum ^ bit.GetHashCode());
+        if (_splitFor != (mesh, hiddenNow))
+        {
+            _splitFor = (mesh, hiddenNow);
+            _split = mesh.Models.Select((m, i) => SculptMesh.GroupOf(m.Group) is var of && of == SculptGroup.Body ? ([], [])
+                : SeeThrough.Split(m, mesh.Joined[i], t => t >= m.TriangleParts.Length || !_hiddenBits.Contains((of, m.PartNames[m.TriangleParts[t]].Name)))).ToArray();
+        }
 
-        // Only while nothing else has to be colored there.
-        var textured = _lit == default && lit == null && _hiddenBits.Count == 0;
         var replaced = _pieces.Where(ReplacesSkin).Select(p => SculptCheck.Replaces(p.Key)).ToHashSet();
         for (var i = 0; i < mesh.Parts.Count; i++)
         {
@@ -1032,33 +1049,38 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             if (group == SculptGroup.Body && replaced.Contains(mesh.Models[i].Slot))
                 continue;
 
-            if ((group & _shown) != 0 && (group == SculptGroup.Body || _hiddenBits.Count == 0))
+            if ((group & _shown) != 0)
             {
-                if (textured && group == SculptGroup.Face && _split[i].Own.Length > 0)
+                if (group != SculptGroup.Body)
+                    indices = _split[i].Joined;
+                if (_split[i].Own.Length > 0)
                 {
                     var (model, joined) = (mesh.Models[i], mesh.Joined[i]);
                     if (model.Screen.Length != joined.Length)
-                        model.Screen = new Vector3[joined.Length];
+                        (model.Screen, model.Tones) = (new Vector3[joined.Length], new Vector3[joined.Length]);
                     for (var v = 0; v < joined.Length; v++)
-                        model.Screen[v] = _corners[joined[v]];
-                    _drawn.Add((model.Screen, _split[i].Own));
+                    {
+                        // The color without its light, as the light on fur comes from the cards themselves.
+                        var place = joined[v];
+                        model.Screen[v] = _corners[place];
+                        model.Tones[v] = _colors[place] / (60f + 165f * MathF.Abs(Vector3.Dot(normals[place], toViewer)));
+                    }
+
+                    model.UpdateShades();
+                    _drawn.Add((model.Screen, PolygonLook.Simplify(_split[i].Own, v => model.Positions[v], look, group == SculptGroup.Face)));
                     _looks.Add(model);
-                    indices = _split[i].Joined;
                 }
 
-                _drawn.Add((_corners, indices));
+                _drawn.Add((_corners, PolygonLook.Simplify(indices, v => mesh.Base[v], look, group == SculptGroup.Face)));
                 _looks.Add(null);
             }
         }
-
-        if (_hiddenBits.Count > 0)
-            _drawn.AddRange(mesh.Pieces.Where(p => (p.Group & _shown) != 0 && !_hiddenBits.Contains((p.Group, p.Name))).Select(p => (_corners, p.Indices)));
 
         DrawPieces(count, view, toViewer);
 
         while (_looks.Count < _drawn.Count)
             _looks.Add(null);
-        _rasterizer.Render(width, height, _drawn, _colors, _looks);
+        _rasterizer.Render(width, height, _drawn, _colors, _looks, facets: look > 0);
         var image = _textures.CreateFromRaw(RawImageSpecification.Rgba32(width, height), _rasterizer.Pixels, "SculptViewer");
         _image?.Dispose();
         (_image, _imageKey, _imageView) = (image, key, view);

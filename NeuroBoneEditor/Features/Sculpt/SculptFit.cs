@@ -91,6 +91,9 @@ public sealed class SculptFit
     /// <summary>How far evening out reaches along the fabric, in meters. Further bends boots away from the shoe.</summary>
     private const float CalmReach = 0.04f;
 
+    /// <summary>How close two parts of a garment have to lie to move together, in meters.</summary>
+    private const float BridgeReach = 0.01f;
+
     private readonly SculptMesh _body;
     private readonly bool _sculpted;
     private readonly Vector3[] _places;
@@ -591,6 +594,8 @@ public sealed class SculptFit
             => (onBody == null ? 1f : 1f - Fade(onBody[v], 0.2f, 0.8f)) * (1f - Math.Clamp(clothes.Limbs[v].Hand * 2f, 0f, 1f)) * (keepBelow <= 0f ? 1f : 1f - Fade(clothes.Base[v].Y, keepBelow, keepBelow + 0.06f));
 
         var links = Links(clothes, drawn);
+        // Not for shoes: the laces and straps would pull the stiff shoe out of shape.
+        var together = keepBelow > 0f ? links : Bridge(clothes, skin, drawn, links, BridgeReach);
         var made = AsMade(clothes, skin, drawn, gap * 0.25f, Math.Clamp(snug * 2f - 1f, 0f, 1f), gap);
 
         // How high a spot is, counted so that the gap is where it should be.
@@ -662,7 +667,7 @@ public sealed class SculptFit
         {
             Look();
 
-            var (amount, lowest) = Amounts(touches, skin, gap, round == 0 ? snug : 0f, round == 0, made);
+            var (amount, lowest) = Amounts(touches, skin, gap, round == 0 ? snug : 0f, round == 0, made, Keep);
             var steps = new Vector3[count];
             Parallel.For(0, count, v =>
             {
@@ -703,8 +708,8 @@ public sealed class SculptFit
         }
 
         if (original > 0f)
-            Calm(clothes, skin, links, places, original);
-        Settle(clothes, links, places, original);
+            Calm(clothes, skin, together, places, original);
+        Settle(clothes, together, places, original);
         Pin();
 
         // Evening out can press a few spots back into the body, so lift those gently.
@@ -715,7 +720,7 @@ public sealed class SculptFit
             if (round > 2 && sunk == 0 && Inside() == 0)
                 break;
 
-            var (amount, _) = Amounts(touches, skin, gap * 0.6f, 0f, false, made);
+            var (amount, _) = Amounts(touches, skin, gap * 0.6f, 0f, false, made, Keep);
             var steps = new Vector3[count];
             Parallel.For(0, count, v =>
             {
@@ -732,7 +737,7 @@ public sealed class SculptFit
 
             for (var v = 0; v < count; v++)
                 places[v] += steps[v] * Keep(v);
-            Settle(clothes, links, places, original);
+            Settle(clothes, together, places, original);
             Pin();
         }
 
@@ -1129,6 +1134,59 @@ public sealed class SculptFit
         return links;
     }
 
+    /// <summary>The same links, and for every spot also the closest ones of other parts of the garment, so parts that lie on each other move together.</summary>
+    private static int[][] Bridge(SculptMesh clothes, bool[] skin, bool[] drawn, int[][] links, float reach)
+    {
+        var count = clothes.Base.Length;
+        var owner = new int[count];
+        Array.Fill(owner, -1);
+        var open = new Stack<int>();
+        for (var first = 0; first < count; first++)
+        {
+            if (owner[first] >= 0 || skin[first] || !drawn[first])
+                continue;
+
+            owner[first] = first;
+            open.Push(first);
+            while (open.TryPop(out var v))
+            {
+                foreach (var n in clothes.NeighborsOf(v))
+                {
+                    if (skin[n] || !drawn[n] || owner[n] >= 0)
+                        continue;
+
+                    owner[n] = first;
+                    open.Push(n);
+                }
+            }
+        }
+
+        var fabric = Enumerable.Range(0, count).Where(v => owner[v] >= 0).ToArray();
+        var tree = new PointTree(fabric.Select(v => clothes.Base[v]).ToArray());
+        var bridged = new int[count][];
+        Parallel.For(0, count, v =>
+        {
+            bridged[v] = links[v];
+            if (owner[v] < 0 || links[v].Length == 0)
+                return;
+
+            Span<int> near = stackalloc int[64];
+            Span<float> squares = stackalloc float[64];
+            var there = tree.Nearest(clothes.Base[v], reach, near, squares);
+            var others = new List<int>();
+            for (var i = 0; i < there && others.Count < 3; i++)
+            {
+                var n = fabric[near[i]];
+                if (owner[n] != owner[v] && !links[v].Contains(n) && clothes.Limbs[v].Matches(clothes.Limbs[n]))
+                    others.Add(n);
+            }
+
+            if (others.Count > 0)
+                bridged[v] = [.. links[v], .. others];
+        });
+        return bridged;
+    }
+
     /// <summary>Lets the fabric move in wide, calm waves only, so its own folds and lines come along as they are.</summary>
     private static void Calm(SculptMesh clothes, bool[] skin, int[][] links, Vector3[] places, float original)
     {
@@ -1247,7 +1305,7 @@ public sealed class SculptFit
     }
 
     /// <summary>How far the clothes have to move outwards at every spot of the body, and how high the innermost layer is there.</summary>
-    private (float[] Amount, float[] Lowest) Amounts(Touch[] touches, bool[] skin, float gap, float snug, bool useSkin, float[] made)
+    private (float[] Amount, float[] Lowest) Amounts(Touch[] touches, bool[] skin, float gap, float snug, bool useSkin, float[] made, Func<int, float> keep)
     {
         var size = _places.Length;
         var found = new float[size];
@@ -1270,6 +1328,10 @@ public sealed class SculptFit
                     // How the maker laid it on the skin is how it should lie here as well.
                     var high = float.IsNaN(made[v]) ? touch.Height : touch.Height - made[v] + gap;
                     fromMaker[corner] |= !float.IsNaN(made[v]);
+
+                    // What stays where it is, such as the lower part of a shoe, would push the fabric around it further out every round.
+                    if (high < gap)
+                        high = gap - (gap - high) * keep(v);
                     found[corner] = MathF.Min(found[corner], high);
                 }
                 else if (useSkin && MathF.Abs(touch.Height) < SkinReach)

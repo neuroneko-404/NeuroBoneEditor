@@ -84,7 +84,7 @@ public sealed partial class SculptTab
         {
             if (NeuroStyle.Button(_choosing ? "Close list" : "Load a mod", "loadmod", NeuroStyle.Clipboard, half))
                 ToggleList();
-            CtrlHelper.AddHoverText("Start here to make clothes from a mod fit your body.\n\n1. Pick a mod from the list. You do not have to wear it.\n2. It is fitted to your body right away, so you can see how it looks.\n3. Happy with it? Press Fit all + save in mod.\n\nThe more your body differs from the one the mod was made for, the more the clothes stretch.\nSo pick the size closest to yours under Mod options.\n\nNothing in the mod changes before step 3.");
+            CtrlHelper.AddHoverText("Start here to make clothes from a mod fit your body.\n\n1. Pick a mod from the list. You do not have to wear it.\n2. It is fitted to your body right away, so you can see how it looks.\n3. Happy with it? Press Fit all + save in mod.\n\nAlways pick the size closest to your body under Mod options first.\nIt is not magic: the bigger the difference, the more the clothes stretch.\n\nNothing in the mod changes before step 3.");
             Im.Line.Same();
             if (NeuroStyle.Button("What I wear", "loadworn", NeuroStyle.Clipboard, half))
                 AddItem(string.Empty, "What I wear");
@@ -306,6 +306,8 @@ public sealed partial class SculptTab
         var tall = WideButton(1) with { Y = NeuroStyle.TallButton };
         if (fittable.Count > 0)
             DrawOriginalLook();
+        if (inMod && fittable.Count > 0)
+            NeuroStyle.Note("Pick the size closest to your body first.");
         using (Im.Disabled(fittable.Count == 0 || !ready))
         {
             if (NeuroStyle.Button(inMod ? "Fit all + save in mod" : "Fit to my body", "fitmain", NeuroStyle.Selected, tall))
@@ -1343,7 +1345,7 @@ public sealed partial class SculptTab
                     _colors[from + v] = own * (60f + 165f * MathF.Abs(Vector3.Dot(piece.Normals[v], toViewer)));
                 }
             });
-            _drawn.Add((_corners, _pieceIndices[i]));
+            _drawn.Add((_corners, PolygonLook.Simplify(_pieceIndices[i], v => piece.Places[v - from], _configuration.UISettings.PolygonLook, false)));
         }
 
         // Shoes bring feet of their own, such as bent ones for high heels, and gloves bring hands.
@@ -1361,7 +1363,7 @@ public sealed partial class SculptTab
                 _colors[from + v] = new Vector3(0.95f, 0.95f, 1f) * shade * (60f + 165f * MathF.Abs(Vector3.Dot(normals[v], toViewer)));
             }
 
-            _drawn.Add((_corners, piece.Shape.Parts[1].Indices.Select(s => s + from).ToArray()));
+            _drawn.Add((_corners, PolygonLook.Simplify(piece.Shape.Parts[1].Indices, v => piece.Shape.Base[v], _configuration.UISettings.PolygonLook, false).Select(s => s + from).ToArray()));
             at += current.Count;
         }
     }
