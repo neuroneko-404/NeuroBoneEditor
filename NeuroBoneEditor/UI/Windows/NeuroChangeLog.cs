@@ -19,7 +19,8 @@ public class NeuroChangeLog
         Add0_1_1_7,
         Add0_1_1_8,
         Add0_1_1_9,
-        Add0_1_2_0
+        Add0_1_2_0,
+        Add0_1_2_1
     };
 
     private readonly PluginConfiguration _configuration;
@@ -203,4 +204,10 @@ public class NeuroChangeLog
             .RegisterEntry("Skin can still poke through some tops, legs and shoes. Raise Gap under Fit settings (turn on Advanced) and fit again."u8, 1)
             .RegisterEntry("Hats, earrings and hair are not fitted."u8, 1)
             .RegisterEntry("Did you save a fit into a mod before? Fit and save it again to get the better one."u8, 1);
+
+    private static void Add0_1_2_1(Changelog log)
+        => log.NextVersion("Version 0.1.2.1 - See how good a fit is"u8)
+            .RegisterHighlight("Sculpt"u8)
+            .RegisterEntry("Hold the mouse still on clothes in the 3D view to see how sure the plugin is that they fit, and how close they still are to the original mod."u8, 1)
+            .RegisterEntry("The same is shown when you point at a fitted piece in the lists."u8, 1);
 }

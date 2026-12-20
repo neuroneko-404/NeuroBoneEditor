@@ -45,6 +45,10 @@ public sealed partial class SculptTab
     // Clicking a part in the view hides it.
     private bool _hiding;
     private bool _hidingSeen;
+
+    /// <summary>How long the mouse has to stand still on clothes before something is told about them, in ms.</summary>
+    private const int TellAfter = 400;
+    private (Vector2 Mouse, long Since, bool Looked, SculptPiece? Piece) _rest;
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<SculptPiece, List<PartSwitch>> _toggles = new();
 
     /// <summary>The saved clothes to look at once they are loaded.</summary>
@@ -559,7 +563,7 @@ public sealed partial class SculptTab
                 return string.Empty;
 
             var words = check.Score >= 95f ? "very sure" : check.Score >= 88f ? "quite sure" : "not so sure, have a look at it";
-            return $"\n\nHow sure am I this fits well? {MathF.Min(99f, check.Score):F0}%, {words}.\nSkin that pokes through: {check.ExtraSkin:F1}%\nStretched to fit you: {check.Stretch:F1}%";
+            return $"\n\nHow sure am I this fits well? {MathF.Min(99f, check.Score):F0}%, {words}.\nHow close to the original mod? {MathF.Min(99f, check.LikeOriginal):F0}%\n\nSkin that pokes through: {check.ExtraSkin:F1}%\nStretched to fit you: {check.Stretch:F1}%";
         }
 
         if (!_checking && !_fitting && !_painting)
@@ -595,6 +599,39 @@ public sealed partial class SculptTab
         _itemsVersion++;
         _pointed = default;
         Save(preset);
+    }
+
+    /// <summary>When the mouse rests on clothes in the view, tells how sure the fit is and how close it is to the original.</summary>
+    private void TellAbout(Vector3? seen, Vector2 mouse)
+    {
+        var now = Environment.TickCount64;
+        if (seen is not { } place || mouse != _rest.Mouse || _fitting || _loadingItems)
+        {
+            _rest = (mouse, now, false, null);
+            return;
+        }
+
+        if (now - _rest.Since < TellAfter)
+            return;
+
+        // Looking for the piece takes a moment, so only once for every time the mouse stands still.
+        if (!_rest.Looked)
+        {
+            var (piece, best) = ((SculptPiece?)null, 0.004f);
+            foreach (var other in _pieces.Where(p => !p.Item.Hidden.Contains(p.Key)))
+            {
+                if (other.PartAt(place) is { Part: >= 0 } found && found.Distance < best)
+                    (piece, best) = (other, found.Distance);
+            }
+
+            _rest = _rest with { Looked = true, Piece = piece };
+        }
+
+        if (_rest.Piece is not { } target)
+            return;
+
+        var sure = SureText(target);
+        Im.Tooltip.Set($"{ModModels.SlotName(target.Key)}{(sure.Length > 0 ? sure : "\n\nNot fitted yet, so this is how the mod made it.")}");
     }
 
     /// <summary>Shows which part is under the mouse, and hides it on a click.</summary>

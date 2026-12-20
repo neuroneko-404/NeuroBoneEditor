@@ -23,6 +23,10 @@ public sealed record SculptCheck(float Skin, float? MadeSkin, float Stretch)
     public float ExtraSkin
         => MathF.Max(0f, Skin - (MadeSkin ?? 0f));
 
+    /// <summary>How close the fabric still is to what its maker made, from 0 to 100.</summary>
+    public float LikeOriginal
+        => Math.Clamp(100f - Stretch, 0f, 100f);
+
     /// <summary>How well it fits, from 0 to 100. Clothes for another body have to stretch a bit, so only a lot of it counts.</summary>
     public float Score
         => Math.Clamp(100f - ExtraSkin - MathF.Max(0f, Stretch - FreeStretch) * 0.5f, 0f, 100f);

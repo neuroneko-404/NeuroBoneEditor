@@ -753,6 +753,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             if (_rasterizer.DepthAt((int)place.X, (int)place.Y) is { } depth)
                 hit = Vector3.Transform(new Vector3(place, depth), back);
 
+            TellAbout(hovered && !down && !_hiding && !_painting && !_turning && !overGizmo && !_gizmo.IsDragging ? hit : null, mouse);
             if (_hiding && _pieces.Count > 0 && !_painting)
             {
                 PointAtPart(hovered ? hit : null, pressed && !Im.Io.KeyAlt);
