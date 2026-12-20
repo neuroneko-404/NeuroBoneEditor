@@ -141,6 +141,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         {
             _fitPage = fit;
             _hiding = false;
+            // Clothes can have changed in the game meanwhile.
+            if (fit && _mesh != null && OpenClothes.Count > 0)
+                LoadItems(true);
             // Clothes can not be shaped in the Sculpt tab, so back to the skin there.
             if (!fit && _piece != null)
                 Pick(null);
@@ -239,17 +242,63 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         NeuroStyle.Note("Clothes are in the NeuroFit tab now.");
     }
 
+    private bool _brushTab;
+
     private void DrawFitTools(Action top)
     {
-        DrawAdvanced();
-        top();
-        _hidingSeen = false;
-        DrawItems();
-        _hiding &= _hidingSeen;
+        // Two tabs at the top: fitting clothes, and shaping a piece by hand with the brushes.
+        var half = WideButton(2) with { Y = NeuroStyle.TallButton };
+        if (NeuroStyle.Button("Clothes", "fittab", _brushTab ? NeuroStyle.Choice : NeuroStyle.Selected, half))
+            _brushTab = false;
+        CtrlHelper.AddHoverText("Load clothes from your mods and fit them to your body.");
+        Im.Line.Same();
+        if (NeuroStyle.Button("Brush", "brushtab", _brushTab ? NeuroStyle.Selected : NeuroStyle.Choice, half))
+            _brushTab = true;
+        CtrlHelper.AddHoverText("Shape a piece of the clothes by hand, such as a fold or a strap.");
+        Im.Line.Spacing();
 
-        // Shaping a piece of clothing by hand uses the same brushes as the skin.
-        if (_piece != null && Settings.Advanced)
-            DrawBrush();
+        _hidingSeen = false;
+        if (_brushTab)
+            DrawBrushTab();
+        else
+        {
+            DrawAdvanced();
+            top();
+            DrawItems();
+        }
+
+        _hiding &= _hidingSeen;
+    }
+
+    /// <summary>Pick a piece of the open clothes, then shape it with the brushes.</summary>
+    private void DrawBrushTab()
+    {
+        var pieces = _pieces.Where(p => p.CanFit && !p.Item.Hidden.Contains(p.Key)).ToList();
+        if (pieces.Count == 0)
+        {
+            NeuroStyle.Note("Open clothes in the Clothes tab first.");
+            return;
+        }
+
+        NeuroStyle.Note(_piece == null ? "1. Pick the piece to shape:" : "Shaping this piece. Click it again to stop.");
+        foreach (var piece in pieces)
+        {
+            if (NeuroStyle.Button(piece.Label, $"brushpiece{piece.Key}{piece.Item.GetHashCode()}", piece == _piece ? NeuroStyle.Selected : NeuroStyle.Choice, WideButton(1)))
+            {
+                Pick(piece == _piece ? null : piece);
+                _shaping = _piece != null;
+            }
+            if (Im.Item.Hovered())
+                _lit = (piece, -1, SculptGroup.None);
+        }
+
+        if (_piece == null)
+            return;
+
+        Im.Line.Spacing();
+        NeuroStyle.Note("2. Brush on it in the view.");
+        _shaping = true;
+        DrawBrush();
     }
 
     private void DrawAdvanced()

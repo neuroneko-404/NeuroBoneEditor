@@ -352,6 +352,49 @@ public sealed partial class SculptTab
         Open(added, true);
     }
 
+    /// <summary>Parts of open mods as chosen in Penumbra now, so the view shows what is worn. Sizes stay as picked for the body.</summary>
+    private void SyncParts()
+    {
+        if (_sources == null)
+            return;
+
+        foreach (var preset in OpenClothes.Where(c => c.Item.Mod.Length > 0 && c.Body == null))
+        {
+            if (!_mods.TryGetValue(preset.Item.Mod, out var mod) || PenumbraOptions(preset.Item) is not { } game)
+                continue;
+
+            var changed = false;
+            foreach (var group in mod.Groups.Where(g => !SculptSize.IsSizeGroup(g.Name, g.Options, g.OnlyOne)))
+            {
+                if (!game.TryGetValue(group.Name, out var chosen) || preset.Item.Options.TryGetValue(group.Name, out var now) && now.Count == chosen.Count && now.All(chosen.Contains))
+                    continue;
+
+                preset.Item.Options[group.Name] = chosen;
+                changed = true;
+            }
+
+            if (changed)
+                _clothes.Save(preset);
+        }
+    }
+
+    /// <summary>Asks the game again what the character wears now, so What I wear never shows old clothes.</summary>
+    private void RefreshWorn()
+    {
+        if (_sources == null || _loading)
+            return;
+
+        try
+        {
+            if (_live.FindSources(out _) is { } fresh)
+                _sources = fresh;
+        }
+        catch (Exception ex)
+        {
+            _logger.Debug($"Asking what the character wears failed: {ex.Message}");
+        }
+    }
+
     private Dictionary<string, List<string>>? PenumbraOptions(SculptItem item)
     {
         try
@@ -1307,12 +1350,12 @@ public sealed partial class SculptTab
         using var combo = Im.Combo.Begin("##modOptions"u8, "Parts of the mod"u8, ComboFlags.HeightLargest);
         if (!combo)
         {
-            CtrlHelper.AddHoverText("Show or hide every part of the mod, here in the view and for fitting.\nNothing changes in the game.\n\nThe size is under Size, on the left.");
+            CtrlHelper.AddHoverText("Show or hide every part of the mod, here and in the game, the same as in Penumbra.\n\nThe size is under Size, on the left.");
             return;
         }
 
         Im.Dummy(new Vector2(320f * ImGuiHelpers.GlobalScale, 0f));
-        NeuroStyle.Note("Only for the view and fitting. The size is under Size, on the left.");
+        NeuroStyle.Note("Shows or hides parts here and in the game, as in Penumbra. The size is under Size, on the left.");
         using var wait = Im.Disabled(_fitting || _painting || _loadingItems);
         foreach (var preset in OpenClothes.Where(c => c.Item.Mod.Length > 0))
         {
@@ -1343,7 +1386,7 @@ public sealed partial class SculptTab
     {
         if (Im.Button("Same as in the game##sync"u8, WideButton(1)))
             UseGameOptions(preset, item);
-        CtrlHelper.AddHoverText("Shows the parts your character wears in the game, as chosen in Penumbra.\n\nParts you change below only count here, for the view and for fitting.\nNothing changes in Penumbra.");
+        CtrlHelper.AddHoverText("Shows the parts your character wears in the game, as chosen in Penumbra.\nParts you change below are changed in Penumbra too.");
 
         var defaults = mod.Defaults();
         for (var g = 0; g < mod.Groups.Count; g++)
@@ -1383,6 +1426,10 @@ public sealed partial class SculptTab
             if (changed == null)
                 continue;
 
+            // The same in the game, so the view, Penumbra and what you wear always agree.
+            var groupName = group.Name;
+            var now = changed;
+            ChangePenumbra(item, () => _live.SetOptions(_sources!, item, groupName, now));
             _foundSizes.Remove(preset.Id);
             item.Options[group.Name] = changed;
             Save(preset);
@@ -1396,6 +1443,8 @@ public sealed partial class SculptTab
     {
         var run = ++_itemRun;
         var message = keepMessage ? _itemMessage : string.Empty;
+        RefreshWorn();
+        SyncParts();
         var items = OpenClothes.Select(c => (c.Item, Copy: c.Item.Copy())).ToList();
         var (wanted, mesh, sculpted) = (OpenClothes.FirstOrDefault(c => c.Id == _findSize && c.Item.Mod.Length > 0), BodyMesh, !Settings.ClothesFollow);
         if (items.Count == 0 || _sources is not { } sources)
