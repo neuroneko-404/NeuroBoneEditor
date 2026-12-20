@@ -23,7 +23,8 @@ public class NeuroChangeLog
         Add0_1_2_1,
         Add0_1_2_2,
         Add0_1_2_3,
-        Add0_1_2_4
+        Add0_1_2_4,
+        Add0_1_2_5
     };
 
     private readonly PluginConfiguration _configuration;
@@ -68,12 +69,14 @@ public class NeuroChangeLog
             .RegisterHighlight("New look"u8)
             .RegisterEntry("Redesigned Profiles page that explains in words what is active and why."u8, 1)
             .RegisterEntry("Color-coded buttons: pink is selected, blue is a choice."u8, 1)
-            .RegisterEntry("Cleaner Settings page, now the last tab."u8, 1);
+            .RegisterEntry("Cleaner Settings page, now the last tab."u8, 1)
+            .RegisterEntry("Whipped: nobody kept the time back then."u8);
 
     private static void Add0_1_1_2(Changelog log)
         => log.NextVersion("Version 0.1.1.2 - Early build"u8)
             .RegisterEntry("Bone editing now always starts on the character you are playing."u8)
-            .RegisterEntry("Turn this off under Change preview character, or in Settings, to keep the last character you picked."u8, 1);
+            .RegisterEntry("Turn this off under Change preview character, or in Settings, to keep the last character you picked."u8, 1)
+            .RegisterEntry("Whipped: nobody kept the time back then."u8);
 
     private static void Add0_1_1_3(Changelog log)
         => log.NextVersion("Version 0.1.1.3 - Early build"u8)
@@ -86,7 +89,8 @@ public class NeuroChangeLog
             .RegisterEntry("Paste puts them into the template you are editing now. It replaces those bones and leaves all others alone."u8, 1)
             .RegisterEntry("Bones always go back to where they came from. Copied face bones stay face bones, whichever category you paste in."u8, 1)
             .RegisterEntry("The two kinds do not mix: use Paste for a category, and the import button for a whole template."u8, 1)
-            .RegisterEntry("Pasted something wrong? One undo takes the whole paste back."u8, 1);
+            .RegisterEntry("Pasted something wrong? One undo takes the whole paste back."u8, 1)
+            .RegisterEntry("Whipped: nobody kept the time back then."u8);
 
     private static void Add0_1_1_4(Changelog log)
         => log.NextVersion("Version 0.1.1.4 - Experimental sculpting"u8)
@@ -98,7 +102,8 @@ public class NeuroChangeLog
             .RegisterEntry("Shape the skin of your body, face, ears and tail with brushes: Pull out, Push in, Grab, Smooth, Relax and Restore."u8, 1)
             .RegisterEntry("Sculpts have their own presets. They are separate from your bone templates and profiles."u8, 1)
             .RegisterEntry("Your mods are not edited. The plugin makes its own copies, and Penumbra loads those for as long as the sculpt is on."u8, 1)
-            .RegisterEntry("Other characters that use the same Penumbra collection as you can get the sculpt too."u8, 1);
+            .RegisterEntry("Other characters that use the same Penumbra collection as you can get the sculpt too."u8, 1)
+            .RegisterEntry("Whipped: nobody kept the time back then."u8);
 
     private static void Add0_1_1_5(Changelog log)
         => log.NextVersion("Version 0.1.1.5 - Pose Editor"u8)
@@ -111,7 +116,8 @@ public class NeuroChangeLog
             .RegisterEntry("Expression templates are added on top of the game's own expressions. Body poses only look right while standing still."u8, 1)
             .RegisterEntry("For a pose made on another race or face, turn off \"Take positions of the face\"."u8, 1)
             .RegisterHighlight("NeuroLink: sculpts"u8)
-            .RegisterEntry("Presets can now also put on a sculpt, or take it off. Sculpting is still experimental, so make a backup first."u8, 1);
+            .RegisterEntry("Presets can now also put on a sculpt, or take it off. Sculpting is still experimental, so make a backup first."u8, 1)
+            .RegisterEntry("Whipped: nobody kept the time back then."u8);
 
     private static void Add0_1_1_6(Changelog log)
         => log.NextVersion("Version 0.1.1.6 - More sculpting"u8)
@@ -123,7 +129,8 @@ public class NeuroChangeLog
             .RegisterHighlight("Sculpt: clothes and hats (optional)"u8)
             .RegisterEntry("Load any mod next to your body, with the options you chose in Penumbra, or show what you wear."u8, 1)
             .RegisterEntry("Move, turn or scale each piece, such as a hat. It is saved in your sculpt preset, and your mods are not edited."u8, 1)
-            .RegisterEntry("Use Show on my character to see it in the game. You have to wear the item with its mod turned on."u8, 1);
+            .RegisterEntry("Use Show on my character to see it in the game. You have to wear the item with its mod turned on."u8, 1)
+            .RegisterEntry("Whipped: nobody kept the time back then."u8);
 
     private static void Add0_1_1_7(Changelog log)
         => log.NextVersion("Version 0.1.1.7 - Clothes that fit"u8)
@@ -140,7 +147,8 @@ public class NeuroChangeLog
             .RegisterEntry("Clothes are no longer part of a sculpt preset, and are put on and taken off by themselves. Pieces you moved before get their own file."u8, 1)
             .RegisterEntry("Save into the mod adds your version to the mod as a new option in Penumbra, under Neuro fit. The files of the mod stay as they are, and its list of options is backed up first."u8, 1)
             .RegisterHighlight("NeuroLink: fitted clothes"u8)
-            .RegisterEntry("A preset can put on as many saved clothes as you want, next to a sculpt."u8, 1);
+            .RegisterEntry("A preset can put on as many saved clothes as you want, next to a sculpt."u8, 1)
+            .RegisterEntry("Whipped: 1 neuro, about 27 min. 11 min on clothes fitting, 2 min on sculpting and mods, 13 min on the rest. The counting only started halfway."u8);
 
     private static void Add0_1_1_8(Changelog log)
         => log.NextVersion("Version 0.1.1.8 - Fixes for clothes"u8)
@@ -158,7 +166,8 @@ public class NeuroChangeLog
             .RegisterEntry("Click a title on the left in Sculpt or the Pose Editor to fold that part away, also every clothes save. It stays that way after a restart."u8, 1)
             .RegisterHighlight("Known problems"u8)
             .RegisterEntry("RUEXB+ users are shit out of luck this patch: tops do not fit well on it yet."u8, 1)
-            .RegisterEntry("Some garters and tops still clip or stretch in spots. Hats, hair and rings are not fitted."u8, 1);
+            .RegisterEntry("Some garters and tops still clip or stretch in spots. Hats, hair and rings are not fitted."u8, 1)
+            .RegisterEntry("Whipped: 1 neuro, about 17 min. 6 min on sculpting and mods, 4 min on clothes fitting, 1 min on NeuroLink, 6 min on the rest."u8);
 
     private static void Add0_1_1_9(Changelog log)
         => log.NextVersion("Version 0.1.1.9 - One click fitting"u8)
@@ -177,7 +186,8 @@ public class NeuroChangeLog
             .RegisterHighlight("Known problems"u8)
             .RegisterEntry("Skin can still poke through the underwear of tights in a jewelry slot, mostly on bodies with a lot of detail there."u8, 1)
             .RegisterEntry("Some tops do not fit well on RUEXB+ yet, and some garters can still stretch."u8, 1)
-            .RegisterEntry("Did you save a fit into a mod before? Fit and save it again to get the better one."u8, 1);
+            .RegisterEntry("Did you save a fit into a mod before? Fit and save it again to get the better one."u8, 1)
+            .RegisterEntry("Whipped: 3 neuros, about 55 min. 25 min on clothes fitting, 12 min on sculpting and mods, 18 min on the rest."u8);
 
     private static void Add0_1_2_0(Changelog log)
         => log.NextVersion("Version 0.1.2.0 - NeuroFit"u8)
@@ -206,13 +216,15 @@ public class NeuroChangeLog
             .RegisterHighlight("Known problems"u8)
             .RegisterEntry("Skin can still poke through some tops, legs and shoes. Raise Gap under Fit settings (turn on Advanced) and fit again."u8, 1)
             .RegisterEntry("Hats, earrings and hair are not fitted."u8, 1)
-            .RegisterEntry("Did you save a fit into a mod before? Fit and save it again to get the better one."u8, 1);
+            .RegisterEntry("Did you save a fit into a mod before? Fit and save it again to get the better one."u8, 1)
+            .RegisterEntry("Whipped: 3 neuros, about 46 min. 21 min on clothes fitting, 11 min on sculpting and mods, 4 min on NeuroLink, 10 min on the rest."u8);
 
     private static void Add0_1_2_1(Changelog log)
         => log.NextVersion("Version 0.1.2.1 - See how good a fit is"u8)
             .RegisterHighlight("Sculpt"u8)
             .RegisterEntry("Hold the mouse still on clothes in the 3D view to see how sure the plugin is that they fit, and how close they still are to the original mod."u8, 1)
-            .RegisterEntry("The same is shown when you point at a fitted piece in the lists."u8, 1);
+            .RegisterEntry("The same is shown when you point at a fitted piece in the lists."u8, 1)
+            .RegisterEntry("Whipped: 1 neuro, about 1 min. 1 min on sculpting and mods."u8);
 
     private static void Add0_1_2_2(Changelog log)
         => log.NextVersion("Version 0.1.2.2 - Better refits and a calmer look"u8)
@@ -230,7 +242,8 @@ public class NeuroChangeLog
             .RegisterEntry("Hide toggles could end up on another part, or disappear when you saved a second fit of the same mod. Made toggles before? Press Save toggles in mod once for each of those mods."u8, 1)
             .RegisterEntry("Two fits with the same name could overwrite each other in the mod."u8, 1)
             .RegisterHighlight("Known problems"u8)
-            .RegisterEntry("Skin can still poke through some clothes. Raise Gap under Fit settings (turn on Advanced) and fit again."u8, 1);
+            .RegisterEntry("Skin can still poke through some clothes. Raise Gap under Fit settings (turn on Advanced) and fit again."u8, 1)
+            .RegisterEntry("Whipped: 3 neuros, about 19 min. 8 min on clothes fitting, 5 min on sculpting and mods, 2 min on poses, 2 min on NeuroLink, 2 min on the rest."u8);
 
     private static void Add0_1_2_3(Changelog log)
         => log.NextVersion("Version 0.1.2.3 - Eyes and better fits"u8)
@@ -238,11 +251,19 @@ public class NeuroChangeLog
             .RegisterEntry("The 3D view shows the iris and pupil, with the iris dot right on it."u8)
             .RegisterEntry("Face dots sit in better places, the same left and right."u8)
             .RegisterEntry("Less skin pokes through fitted clothes."u8)
-            .RegisterEntry("Ears and horns are at the top of Show / hide in the Sculpt tab."u8);
+            .RegisterEntry("Ears and horns are at the top of Show / hide in the Sculpt tab."u8)
+            .RegisterEntry("Whipped: 2 neuros, about 25 min. 14 min on clothes fitting, 8 min on eyes, lashes and the 3D look, 1 min on sculpting and mods, 1 min on NeuroLink, 1 min on the rest."u8);
 
     private static void Add0_1_2_4(Changelog log)
         => log.NextVersion("Version 0.1.2.4 - Real lashes and hair, calmer fits"u8)
             .RegisterEntry("Lashes, brows, hair and fur look like in your mods now, not like solid blocks. In the Templates and Pose views."u8)
             .RegisterEntry("Fitted clothes keep their folds better. On 87 mods it had never seen, 12 stretch less and none stretch more."u8)
-            .RegisterEntry("The AI was whipped through about 20 minutes of fitting simulations for this."u8);
+            .RegisterEntry("Whipped: 1 neuro, about 15 min. 10 min on clothes fitting, 2 min on eyes, lashes and the 3D look, 3 min on the rest."u8);
+
+    private static void Add0_1_2_5(Changelog log)
+        => log.NextVersion("Version 0.1.2.5 - Smooth skin in the 3D views"u8)
+            .RegisterEntry("Skin, hair and clothes look smooth in the Templates and Pose views, not like flat little triangles."u8)
+            .RegisterEntry("The Sculpt tab shows real lashes, brows and eyes too."u8)
+            .RegisterEntry("The fitting was tested on 77 more mods and stays as it is. Stronger settings were slower or opened up gaps."u8)
+            .RegisterEntry("Whipped: 6 neuros, about 15 min. 12 min on clothes fitting, 1 min on eyes, lashes and the 3D look, 1 min on the rest. Over 4,200 fits simulated so far."u8);
 }

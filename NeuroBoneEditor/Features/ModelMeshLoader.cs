@@ -37,6 +37,73 @@ public sealed class ViewerModelPart
     /// <summary>Where each vertex is on the texture.</summary>
     public Vector2[] Texture = Array.Empty<Vector2>();
 
+    /// <summary>How bright every corner is in the viewer image, from 0 to 1. See <see cref="UpdateShades"/>.</summary>
+    public float[] Shades = Array.Empty<float>();
+
+    private int[]? _smooth;
+
+    /// <summary>
+    /// Finds how much every corner of <see cref="Screen"/> faces the viewer, so the surface looks round and not like flat facets.
+    /// Corners in the same place count as one, also where the texture is cut, unless they face another way, such as the back of a strand of hair.
+    /// </summary>
+    public void UpdateShades()
+    {
+        PrepareShades();
+        var smooth = _smooth!;
+        var normals = new Vector3[Positions.Length];
+        for (var i = 0; i + 2 < Indices.Length; i += 3)
+        {
+            var (a, b, c) = (Indices[i], Indices[i + 1], Indices[i + 2]);
+            var normal = Vector3.Cross(Screen[b] - Screen[a], Screen[c] - Screen[a]);
+            if (!float.IsFinite(normal.X + normal.Y + normal.Z))
+                continue;
+
+            normals[smooth[a]] += normal;
+            normals[smooth[b]] += normal;
+            normals[smooth[c]] += normal;
+        }
+
+        if (Shades.Length != Positions.Length)
+            Shades = new float[Positions.Length];
+        for (var v = 0; v < Shades.Length; v++)
+        {
+            var normal = normals[smooth[v]];
+            Shades[v] = normal.Length() is > 1e-9f and var length ? MathF.Abs(normal.Z) / length : 1f;
+        }
+    }
+
+    /// <summary>The slow part of <see cref="UpdateShades"/>, which is only needed once.</summary>
+    public void PrepareShades()
+        => _smooth ??= FindSmooth();
+
+    private int[] FindSmooth()
+    {
+        var normals = new Vector3[Positions.Length];
+        for (var i = 0; i + 2 < Indices.Length; i += 3)
+        {
+            var (a, b, c) = (Indices[i], Indices[i + 1], Indices[i + 2]);
+            var normal = Vector3.Cross(Positions[b] - Positions[a], Positions[c] - Positions[a]);
+            normals[a] += normal;
+            normals[b] += normal;
+            normals[c] += normal;
+        }
+
+        var smooth = new int[Positions.Length];
+        var places = new Dictionary<Vector3, List<int>>();
+        for (var v = 0; v < smooth.Length; v++)
+        {
+            if (!places.TryGetValue(Positions[v], out var there))
+                places[Positions[v]] = there = new List<int>(1);
+
+            var same = there.FindIndex(o => Vector3.Dot(normals[o], normals[v]) > 0.4f * normals[o].Length() * normals[v].Length());
+            smooth[v] = same >= 0 ? there[same] : v;
+            if (same < 0)
+                there.Add(v);
+        }
+
+        return smooth;
+    }
+
     private Vector2[]? _eyes;
 
     /// <summary>Where the iris is painted, for models with eyes. See <see cref="ModelMeshLoader.EyeTexture"/>.</summary>
@@ -239,6 +306,8 @@ public static partial class ModelMeshLoader
             }
         }
 
+        if (files != null)
+            System.Threading.Tasks.Parallel.ForEach(parts, p => p.PrepareShades());
         parts = parts.OrderBy(p => p.Group).ThenBy(p => p.Label).ToList();
         var status = $"{parts.Count} models, {parts.Sum(p => p.TriangleCount)} triangles.";
         if (refitted > 0)

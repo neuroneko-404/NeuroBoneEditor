@@ -811,6 +811,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
                 _looks.Add(part);
             }
 
+            Parallel.ForEach(_looks, part => part.UpdateShades());
             _rasterizer.Render(width, height, _drawn, null, _looks);
             var image = _textures.CreateFromRaw(RawImageSpecification.Rgba32(width, height), _rasterizer.Pixels, "PoseViewer");
             _image?.Dispose();

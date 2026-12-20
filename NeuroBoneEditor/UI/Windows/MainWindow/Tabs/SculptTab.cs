@@ -88,6 +88,11 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private float[] _glow = [];
     private float[] _glowMirror = [];
     private readonly List<(Vector3[], int[])> _drawn = new();
+
+    // Lashes and eyes are drawn with their textures. For each model which triangles those are, and all others.
+    private readonly List<ViewerModelPart?> _looks = new();
+    private SculptMesh? _splitFor;
+    private (int[] Own, int[] Joined)[] _split = [];
     private IDalamudTextureWrap? _image;
     private int _imageKey;
     private Matrix4x4 _imageView;
@@ -532,7 +537,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             {
                 try
                 {
-                    var (parts, status) = ModelMeshLoader.Load(sources.Worn, sources.Body, _live.ReadFile, sources.Deformer, sources.Race, sources.BoneParents);
+                    var (parts, status) = ModelMeshLoader.Load(sources.Worn, sources.Body, _live.ReadFile, sources.Deformer, sources.Race, sources.BoneParents, sources.Files);
                     var mesh = new SculptMesh(parts);
                     _loaded = mesh.Base.Length == 0
                         ? Tuple.Create<SculptMesh?, string>(null, $"No body was found. {status}")
@@ -1014,6 +1019,12 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         });
 
         _drawn.Clear();
+        _looks.Clear();
+        if (_splitFor != mesh)
+            (_splitFor, _split) = (mesh, mesh.Models.Select((m, i) => m.Group == "Face" ? SeeThrough.Split(m, mesh.Joined[i]) : ([], [])).ToArray());
+
+        // Only while nothing else has to be colored there.
+        var textured = _lit == default && lit == null && _hiddenBits.Count == 0;
         var replaced = _pieces.Where(ReplacesSkin).Select(p => SculptCheck.Replaces(p.Key)).ToHashSet();
         for (var i = 0; i < mesh.Parts.Count; i++)
         {
@@ -1022,7 +1033,22 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                 continue;
 
             if ((group & _shown) != 0 && (group == SculptGroup.Body || _hiddenBits.Count == 0))
+            {
+                if (textured && group == SculptGroup.Face && _split[i].Own.Length > 0)
+                {
+                    var (model, joined) = (mesh.Models[i], mesh.Joined[i]);
+                    if (model.Screen.Length != joined.Length)
+                        model.Screen = new Vector3[joined.Length];
+                    for (var v = 0; v < joined.Length; v++)
+                        model.Screen[v] = _corners[joined[v]];
+                    _drawn.Add((model.Screen, _split[i].Own));
+                    _looks.Add(model);
+                    indices = _split[i].Joined;
+                }
+
                 _drawn.Add((_corners, indices));
+                _looks.Add(null);
+            }
         }
 
         if (_hiddenBits.Count > 0)
@@ -1030,7 +1056,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
         DrawPieces(count, view, toViewer);
 
-        _rasterizer.Render(width, height, _drawn, _colors);
+        while (_looks.Count < _drawn.Count)
+            _looks.Add(null);
+        _rasterizer.Render(width, height, _drawn, _colors, _looks);
         var image = _textures.CreateFromRaw(RawImageSpecification.Rgba32(width, height), _rasterizer.Pixels, "SculptViewer");
         _image?.Dispose();
         (_image, _imageKey, _imageView) = (image, key, view);

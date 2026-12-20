@@ -311,6 +311,7 @@ public partial class BoneEditorPanel
             _meshLooks.Add(part);
         }
 
+        Parallel.ForEach(_meshLooks, part => part.UpdateShades());
         _meshRasterizer.Render(width, height, _meshDrawn, null, _meshLooks);
 
         var textures = (ITextureProvider?)((IServiceProvider?)_modelPi)?.GetService(typeof(ITextureProvider))

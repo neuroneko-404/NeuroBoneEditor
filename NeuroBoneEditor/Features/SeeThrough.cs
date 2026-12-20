@@ -111,6 +111,29 @@ public sealed class SeeThrough
         return shown.Any(s => s < Least) && shown.Any(s => s >= Least) ? new SeeThrough(width, height, shown) : null;
     }
 
+    /// <summary>
+    /// Splits a model for a view that draws joined spots: the triangles with eyes or a see-through texture, which need the corners of the model itself, and all others.
+    /// </summary>
+    /// <param name="joined">Which spot every corner of the model became.</param>
+    public static (int[] Own, int[] Joined) Split(ViewerModelPart part, int[] joined)
+    {
+        var (eyes, thin) = (part.Eyes, part.SeeThrough);
+        var (own, rest) = (new List<int>(), new List<int>());
+        for (var i = 0; i + 2 < part.Indices.Length; i += 3)
+        {
+            var (a, b, c) = (part.Indices[i], part.Indices[i + 1], part.Indices[i + 2]);
+            if (joined[a] == joined[b] || joined[b] == joined[c] || joined[a] == joined[c])
+                continue;
+
+            if (thin?[a] != null && !float.IsNaN(part.Texture[a].X + part.Texture[b].X + part.Texture[c].X) || eyes != null && !float.IsNaN(eyes[a].X + eyes[b].X + eyes[c].X))
+                own.AddRange([a, b, c]);
+            else
+                rest.AddRange([joined[a], joined[b], joined[c]]);
+        }
+
+        return (own.ToArray(), rest.ToArray());
+    }
+
     /// <summary>Races share hair, and the game then takes the material of another race: c0201 in the name instead of c0801.</summary>
     private static string WithoutRace(string path)
         => Path.GetFileName(path).ToLowerInvariant() is var name && name.StartsWith("mt_c", StringComparison.Ordinal) && name.Length > 8 ? name[8..] : name;
