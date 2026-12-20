@@ -139,6 +139,13 @@ public sealed partial class SculptTab
         return null;
     }
 
+    /// <summary>A step title in pink, so the order is clear at a glance.</summary>
+    private static void Step(string title)
+    {
+        using var color = Im.Color.Push(ImGuiColor.Text, NeuroStyle.Selected);
+        Im.TextWrapped(title);
+    }
+
     /// <summary>The name without the body it was for, such as "SOLNA" for "SOLNA (Bibo+ Large)".</summary>
     private static string BaseName(ClothesPreset preset)
         => preset.Body is { Label.Length: > 0 } body && preset.Name.EndsWith($" ({body.Label})") ? preset.Name[..^(body.Label.Length + 3)] : preset.Name;
@@ -147,7 +154,7 @@ public sealed partial class SculptTab
     private void DrawFitTo(ClothesPreset preset)
     {
         var body = preset.Body;
-        Im.TextWrapped("Fit to"u8);
+        Step("1. Body to fit to");
         CtrlHelper.AddHoverText("Fit these clothes to your own body, or to any body mod you have in Penumbra, in any of its sizes.\nThe body mods hold the same shapes as the devkits of their makers, so no Blender is needed.");
         Im.Item.SetNextWidthFull();
         using (var combo = Im.Combo.Begin("##fitto"u8, body?.Name is { Length: > 0 } name ? name : "My body", ComboFlags.HeightLarge))
@@ -176,7 +183,10 @@ public sealed partial class SculptTab
         }
 
         if (body == null)
+        {
+            NeuroStyle.Note("Click to pick another body and size instead, such as Bibo+ or Rue+.");
             return;
+        }
 
         if (BodyLoading(body))
             NeuroStyle.Note($"Loading {body.Label}...");

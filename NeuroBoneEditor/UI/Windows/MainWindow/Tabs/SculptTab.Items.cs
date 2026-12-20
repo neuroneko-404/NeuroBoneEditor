@@ -375,22 +375,26 @@ public sealed partial class SculptTab
         var pieces = _pieces.Where(p => p.Item == item).ToList();
         var fittable = pieces.Where(p => p.CanFit).ToList();
         var inMod = item.Mod.Length > 0 && _sources != null;
+        // Three steps, top to bottom: which body, which size, then fit.
         DrawFitTo(preset);
+        if (inMod)
+        {
+            Im.Line.Spacing();
+            DrawPenumbraOptions(preset, item);
+            if (fittable.Count > 0 && _foundSizes.TryGetValue(preset.Id, out var found))
+                Im.TextWrapped($"{found}");
+        }
+
+        Im.Line.Spacing();
+        Step("3. Fit");
         var ready = !_loadingItems && BodyMesh != null;
         var half = WideButton(2);
         var tall = WideButton(1) with { Y = NeuroStyle.TallButton };
         if (fittable.Count > 0)
             DrawOriginalLook();
-        if (inMod && fittable.Count > 0)
-        {
-            if (_foundSizes.TryGetValue(preset.Id, out var found))
-                Im.TextWrapped($"{found}");
-            else
-                NeuroStyle.Note("Pick the size closest to your body first, under Size on the left.");
-        }
         using (Im.Disabled(fittable.Count == 0 || !ready))
         {
-            if (NeuroStyle.Button(inMod ? "Fit all + save in mod" : "Fit to my body", "fitmain", NeuroStyle.Selected, tall))
+            if (NeuroStyle.Button(inMod ? "Fit all + save in mod" : preset.Body is { } fitFor ? $"Fit to {fitFor.Label}" : "Fit to my body", "fitmain", NeuroStyle.Selected, tall))
                 Fit(fittable, inMod ? preset : null);
         }
         CtrlHelper.AddHoverText(inMod
@@ -432,7 +436,6 @@ public sealed partial class SculptTab
             using (Im.Disabled(!ready || pieces.Count == 0))
                 DrawToggleMaker(preset, item, pieces);
             DrawInMod(preset, item);
-            DrawPenumbraOptions(preset, item);
         }
 
         if (NeuroStyle.Button("Done, put away", "putaway", NeuroStyle.Choice, WideButton(1)))
@@ -891,10 +894,9 @@ public sealed partial class SculptTab
     /// <summary>The options of the mod in Penumbra itself, to switch them from here. Like the list in Penumbra.</summary>
     private void DrawPenumbraOptions(ClothesPreset preset, SculptItem item)
     {
-        if (!Im.Tree.Header("Size###penumbraoptions"u8))
+        Step("2. Size of the clothes");
         {
             CtrlHelper.AddHoverText("Two places, two jobs:\n1. Size, here: the size of the mod. It is set in Penumbra too, so you wear it in the game.\n2. Parts of the mod, at the top right of the view: which parts are shown, only in the view.\n\nChanging the size also changes the view, and the clothes are fitted again.");
-            return;
         }
 
         if (PenumbraSettings(item) is not { } settings)
