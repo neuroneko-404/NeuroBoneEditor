@@ -1307,15 +1307,16 @@ public sealed partial class SculptTab
     /// <summary>A model of a piece as it is saved: its hidden parts taken out, moved, fitted and brushed. Null if that changes nothing.</summary>
     /// <param name="bones">The body, to hang fitted pieces on the same bones. Null to leave the bones as the mod made them.</param>
     /// <param name="pbd">To make a model of another race fit this one.</param>
-    private static byte[]? Reshaped(SculptPiece piece, byte[] bytes, SculptLive.Sources sources, SculptFit? bones, PbdFile? pbd)
+    private byte[]? Reshaped(SculptPiece piece, byte[] bytes, SculptLive.Sources sources, SculptFit? bones, PbdFile? pbd)
     {
         var item = piece.Item;
         var hidden = item.Off.GetValueOrDefault(piece.ShapeKey) is { } off ? ModelMeshLoader.Hide(bytes, off) : null;
         var race = ModelMeshLoader.ModelRace(piece.Source.GamePath);
         var steps = race == sources.Race || race == 0 || sources.Race == 0 || pbd == null ? null : ModelMeshLoader.GetDeformers(pbd, sources.Race, race);
         var shape = item.Shapes.GetValueOrDefault(piece.ShapeKey) is { } saved ? new SculptField(SculptField.Unpack(saved), SculptGroup.Body) : null;
-        return ModelMeshLoader.Reshape(hidden ?? bytes, null, steps, sources.BoneParents, true, item.Places.GetValueOrDefault(piece.Key), shape,
-            shape != null && item.Fitted.Contains(piece.Key) ? bones : null) ?? hidden;
+        var body = shape != null && item.Fitted.Contains(piece.Key) ? bones : null;
+        var changed = ModelMeshLoader.Reshape(hidden ?? bytes, null, steps, sources.BoneParents, true, item.Places.GetValueOrDefault(piece.Key), shape, body) ?? hidden;
+        return changed == null || body == null || item.Places.ContainsKey(piece.Key) ? changed : _live.WithRealSkin(changed, piece.Source.GamePath, sources, pbd);
     }
 
     private void AddToMod(ClothesPreset preset, List<SculptPiece> pieces, string before = "")

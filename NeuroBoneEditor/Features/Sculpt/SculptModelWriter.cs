@@ -287,7 +287,7 @@ public static partial class ModelMeshLoader
 
         // Skin that comes with fitted clothes becomes the skin of the body itself. The hands in gloves are not: those stay as they were made.
         var sameTexture = false;
-        var bodySkin = ownSkin && rig != null && shape != null ? OnBody(rig.Body.Skin, out sameTexture) : null;
+        var bodySkin = ownSkin && rig != null && shape != null && !IsSkinCard(mdl.Materials[mesh.MaterialIndex]) ? OnBody(rig.Body.Skin, out sameTexture) : null;
         var uv = FindElement(mdl, meshIndex, MdlFile.VertexUsage.UV, lod) is { } u && u.Fits(data, count) ? u : (Element?)null;
         var tangents = FindElement(mdl, meshIndex, MdlFile.VertexUsage.Tangent1, lod) is { Type: MdlFile.VertexType.NByte4 } t1 && t1.Fits(data, count) ? t1 : (Element?)null;
 

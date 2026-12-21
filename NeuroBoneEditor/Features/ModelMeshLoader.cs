@@ -730,6 +730,10 @@ public static partial class ModelMeshLoader
     [GeneratedRegex(@"^chara/human/c\d{4}/obj/body/b000[235678]/", RegexOptions.IgnoreCase)]
     private static partial Regex HelperModelRegex();
 
+    /// <summary>Flat see-through cards that lie on the skin, such as body hair.</summary>
+    internal static bool IsSkinCard(string material)
+        => SkinRegex().IsMatch(material) && SeeThroughRegex().IsMatch(material);
+
     [GeneratedRegex(@"mt_c\d{4}b\d{4}", RegexOptions.IgnoreCase)]
     private static partial Regex SkinRegex();
 

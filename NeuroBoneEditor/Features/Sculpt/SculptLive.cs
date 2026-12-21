@@ -815,7 +815,17 @@ public sealed class SculptLive : IDisposable
                 }
 
                 var hidden = item?.Off.GetValueOrDefault(SculptItem.ShapeKey(key, ModelMeshLoader.ContentHash(bytes))) is { } off ? ModelMeshLoader.Hide(bytes, off) : null;
-                if ((ModelMeshLoader.Reshape(hidden ?? bytes, field, deformers, sources.BoneParents, isClothes, item?.Places.GetValueOrDefault(key), own, match ? bones : null) ?? hidden) is not { } changed)
+                byte[]? changed;
+                if (match && !item!.Places.ContainsKey(key))
+                {
+                    // The skin of the body goes in first, then the sculpt changes it just like the bare body.
+                    var fitted = WithRealSkin(ModelMeshLoader.Reshape(hidden ?? bytes, null, deformers, sources.BoneParents, isClothes, null, own, bones) ?? hidden ?? bytes, gamePath, sources, pbd);
+                    changed = field == null ? fitted : ModelMeshLoader.Reshape(fitted, field, deformers, sources.BoneParents, isClothes) ?? fitted;
+                }
+                else
+                    changed = ModelMeshLoader.Reshape(hidden ?? bytes, field, deformers, sources.BoneParents, isClothes, item?.Places.GetValueOrDefault(key), own, match ? bones : null) ?? hidden;
+
+                if (changed == null)
                     continue;
 
                 // Named after what is in it: the game keeps files it knows by name, so a new shape needs a new name.
@@ -836,6 +846,23 @@ public sealed class SculptLive : IDisposable
         }
 
         return paths;
+    }
+
+    /// <summary>Fitted clothes with the skin of the character's own body in them, instead of the copy the clothes came with.</summary>
+    public byte[] WithRealSkin(byte[] model, string gamePath, Sources sources, PbdFile? pbd)
+    {
+        try
+        {
+            var body = sources.Body.Select(b => (Bytes: ReadFile(b.Resolved, b.GamePath), b.GamePath)).Where(b => b.Bytes is { Length: > 0 }).Select(b => (b.Bytes!, b.GamePath)).ToList();
+            return RealSkin.Apply(model, gamePath, body, sources.BoneParents,
+                race => race == sources.Race || race == 0 || sources.Race == 0 || pbd == null ? null : ModelMeshLoader.GetDeformers(pbd, sources.Race, race),
+                (file, from, to) => pbd == null ? null : ModelMeshLoader.BetweenRaces(file, pbd, from, to, sources.BoneParents));
+        }
+        catch (Exception ex)
+        {
+            _logger.Error($"The skin of the body could not go into {gamePath}: {ex}");
+            return model;
+        }
     }
 
     private string FolderIn(string mods)

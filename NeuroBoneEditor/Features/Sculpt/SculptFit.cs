@@ -394,7 +394,7 @@ public sealed class SculptFit
         return share;
     }
 
-    private static bool IsHidden(string bone)
+    internal static bool IsHidden(string bone)
         => bone.Contains("ochinko", StringComparison.OrdinalIgnoreCase) || bone.Contains("kougan", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Extra bones of body mods. Every body has its own set of them.</summary>
@@ -861,9 +861,10 @@ public sealed class SculptFit
         float Keep(int v)
             => (onBody == null ? 1f : 1f - Fade(onBody[v], 0.2f, 0.8f)) * (1f - Math.Clamp(clothes.Limbs[v].Hand * 2f, 0f, 1f)) * (keepBelow <= 0f ? 1f : 1f - Fade(clothes.Base[v].Y, keepBelow, keepBelow + 0.06f));
 
-        // Around the wrist the hand of a glove was moved onto the arm, so the fabric there may have to rise. Fingers stay as they were made.
+        // The arm of this body meets the hand of a glove at the wrist, so the fabric there may have to rise, also where the hand did not have to move.
+        // Fingers stay as they were made.
         float Rises(int v)
-            => hands == null ? Keep(v) : MathF.Max(Keep(v), Math.Clamp(hands[v].Length() / 0.0002f, 0f, 1f));
+            => hands == null ? Keep(v) : MathF.Max(MathF.Max(Keep(v), Fade(clothes.Limbs[v].Hand, 0.4f, 0.7f)), Math.Clamp(hands[v].Length() / 0.0002f, 0f, 1f));
 
         var links = Links(clothes, drawn);
         // Not for shoes: the laces and straps would pull the stiff shoe out of shape.

@@ -25,6 +25,7 @@ public sealed class BodySkin
 
     private readonly List<(Vector3 Place, Vector2 Texture, Vector3 Normal, Vector4 Tangent)> _corners = [];
     private readonly List<(int A, int B, int C)> _triangles = [];
+    private readonly List<(int Model, int Triangle)> _from = [];
     private readonly PointTree _tree;
 
     public BodySkin(SculptMesh body)
@@ -41,12 +42,38 @@ public sealed class BodySkin
             for (var i = 0; i + 2 < model.Indices.Length; i += 3)
             {
                 var (a, b, c) = (model.Indices[i], model.Indices[i + 1], model.Indices[i + 2]);
-                if (model.IsSkin[a])
-                    _triangles.Add((start + a, start + b, start + c));
+                if (!model.IsSkin[a] || a == b || b == c || a == c)
+                    continue;
+
+                _triangles.Add((start + a, start + b, start + c));
+                _from.Add((m, i / 3));
             }
         }
 
         _tree = new PointTree(_triangles.Select(t => (_corners[t.A].Place + _corners[t.B].Place + _corners[t.C].Place) / 3f).ToArray());
+    }
+
+    /// <summary>How far a place is from this skin, in meters. Infinite when it is further than a few millimeters.</summary>
+    public float Near(Vector3 place)
+        => Closest(place, Vector2.Zero, false)?.Distance ?? float.PositiveInfinity;
+
+    /// <summary>The triangle a place lies on: the number of its model, and its own number there. Null if there is none this close.</summary>
+    public (int Model, int Triangle)? Below(Vector3 place, float reach)
+    {
+        Span<int> near = stackalloc int[32];
+        Span<float> squares = stackalloc float[32];
+        var there = _tree.Nearest(place, 0.03f, near, squares);
+        ((int, int)? found, var best) = (null, reach);
+        for (var i = 0; i < there; i++)
+        {
+            var (a, b, c) = _triangles[near[i]];
+            var share = SculptFit.ClosestShare(place, _corners[a].Place, _corners[b].Place, _corners[c].Place);
+            var distance = Vector3.Distance(place, _corners[a].Place * share.X + _corners[b].Place * share.Y + _corners[c].Place * share.Z);
+            if (distance <= best)
+                (best, found) = (distance, _from[near[i]]);
+        }
+
+        return found;
     }
 
     /// <summary>Where every spot of a mesh with skin belongs on the body. Null for spots that are no part of it.</summary>
@@ -71,6 +98,17 @@ public sealed class BodySkin
             if (best is { } on)
                 spots[v] = on.Spot with { Texture = same ? on.Spot.Texture : texture[v] };
         });
+
+        // Where the texture has a seam, more spots are in one place. They have to stay together, or there are tiny holes along the seam.
+        foreach (var together in Enumerable.Range(0, places.Length).GroupBy(v => places[v]).Where(g => g.Count() > 1))
+        {
+            if (together.Where(v => spots[v] != null).OrderBy(v => Vector3.DistanceSquared(spots[v]!.Value.Place, places[v])).Select(v => spots[v]).FirstOrDefault() is not { } one)
+                continue;
+
+            foreach (var v in together)
+                spots[v] = (spots[v] ?? one with { Texture = texture[v] }) with { Place = one.Place, Normal = one.Normal };
+        }
+
         return spots;
     }
 
