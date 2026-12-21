@@ -1701,15 +1701,25 @@ public sealed partial class SculptTab
             var color = piece == _piece && !shaping ? new Vector3(1f, 0.6f, 0.8f) : new Vector3(0.95f, 0.82f, 0.6f);
             var lit = piece == _lit.Piece ? piece.PlacesOf(_lit.Part) : null;
             var other = _lit != default;
+            // In a still pose, the piece moves with the bones it was made for.
+            var (places, ways) = ((IReadOnlyList<Vector3>)piece.Places, (IReadOnlyList<Vector3>)piece.Normals);
+            if (_viewPose != null && _still is { } still && piece.Part.Positions.Length == piece.Places.Length && piece.Normals.Length == piece.Places.Length)
+            {
+                var (posed, turned) = (new Vector3[piece.Places.Length], new Vector3[piece.Places.Length]);
+                for (var v = 0; v < posed.Length; v++)
+                    (posed[v], turned[v]) = still.Move(piece.Part, v, piece.Places[v], piece.Normals[v]);
+                (places, ways) = (posed, turned);
+            }
+
             Parallel.For(0, (piece.Places.Length + 4095) / 4096, block =>
             {
                 for (var v = block * 4096; v < Math.Min(piece.Places.Length, (block + 1) * 4096); v++)
                 {
-                    _corners[from + v] = Vector3.Transform(piece.Places[v], view);
+                    _corners[from + v] = Vector3.Transform(places[v], view);
                     var own = shaping ? BrushColor(color, MathF.Max(_glow[piece.Spots[v]], _glowMirror[piece.Spots[v]])) : color;
                     if (other)
                         own = lit?[v] == true ? LitColor : own * Dimmed;
-                    _colors[from + v] = own * (60f + 165f * MathF.Abs(Vector3.Dot(piece.Normals[v], toViewer)));
+                    _colors[from + v] = own * (60f + 165f * MathF.Abs(Vector3.Dot(ways[v], toViewer)));
                 }
             });
             if (piece.Part.SeeThrough != null && piece != _piece && _lit == default)
@@ -1744,9 +1754,18 @@ public sealed partial class SculptTab
             var from = at;
             var (current, normals, place) = (piece.Shape.Current, piece.Shape.Normals, piece.Place);
             var shade = _lit != default || _litBit >= 0 ? Dimmed : 1f;
+            var placed = current.Select(place.Apply).ToArray();
+            if (_viewPose != null && _still is { } still)
+            {
+                // The feet of shoes and hands of gloves move along with the legs and arms.
+                var turned = new Vector3[placed.Length];
+                still.Move(piece.Shape, placed, normals, placed, turned);
+                normals = turned;
+            }
+
             for (var v = 0; v < current.Count; v++)
             {
-                _corners[from + v] = Vector3.Transform(place.Apply(current[v]), view);
+                _corners[from + v] = Vector3.Transform(placed[v], view);
                 _colors[from + v] = new Vector3(0.95f, 0.95f, 1f) * shade * (60f + 165f * MathF.Abs(Vector3.Dot(normals[v], toViewer)));
             }
 

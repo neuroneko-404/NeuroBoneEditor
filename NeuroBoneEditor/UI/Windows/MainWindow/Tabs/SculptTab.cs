@@ -793,6 +793,11 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         }
 
         CtrlHelper.AddHoverText("The studio box around your character. Click for dark, black or white.\nWhite shows dark clothes best, black shows light clothes best.");
+        Im.Line.Same();
+        if (NeuroStyle.Button(_viewPose == null ? "Pose: as made" : $"Pose: {_viewPose.Name}", "stillpose", _viewPose != null ? NeuroStyle.Selected : NeuroStyle.View, Vector2.Zero))
+            Im.Popup.Open("##stillpose"u8);
+        CtrlHelper.AddHoverText("Shows your character standing still in another pose, such as a T-pose or the two poses of the Vitruvian Man.\nOnly this view changes: your sculpt and clothes stay as they are.\nBrushes work in the pose as made, so pick that one again to brush.");
+        DrawStillPoseMenu();
         DrawPartsMenu();
 
         var available = Im.ContentRegion.Available;
@@ -854,13 +859,15 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
         var target = Target ?? mesh;
         var groups = target == mesh ? _shown : SculptGroup.All;
-        if (UsesGizmo)
+        // In a still pose the gizmo would not sit on what it moves, so it waits.
+        var gizmo = UsesGizmo && _viewPose == null;
+        if (gizmo)
         {
             _gizmo.Mode = _tool == SculptTool.Move ? PoseGizmoMode.Position : _tool == SculptTool.Rotate ? PoseGizmoMode.Rotation : PoseGizmoMode.Scale;
             _gizmo.Place(min, max, MovesWhole ? _piece!.Place.Turn : Quaternion.Identity, BoneEditorPanel.MeshViewMatrix(Vector3.Zero, _yaw, _pitch));
         }
 
-        var overGizmo = UsesGizmo && _gizmo.IsOver(mouse);
+        var overGizmo = gizmo && _gizmo.IsOver(mouse);
         if (pressed && overGizmo)
         {
             _gizmo.Press(mouse, (MovesWhole || _spot >= 0) && !_loading && !_fitting);
@@ -903,7 +910,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         Vector3? hit = null;
         if ((hovered || _painting) && _image != null && Matrix4x4.Invert(_imageView, out var back))
         {
-            if (_rasterizer.DepthAt((int)place.X, (int)place.Y) is { } depth)
+            // In a still pose the picture does not match the shape that is brushed, so the mouse only turns the view.
+            if (_viewPose == null && _rasterizer.DepthAt((int)place.X, (int)place.Y) is { } depth)
                 hit = Vector3.Transform(new Vector3(place, depth), back);
 
             TellAbout(_fitPage && hovered && !down && !_hiding && !_painting && !_turning && !overGizmo && !_gizmo.IsDragging ? hit : null, mouse);
@@ -945,7 +953,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         var brush = _painting && _tool == SculptTool.Grab ? _lastHit + _grabMove : hit;
         if (MovesWhole || _fitPage && !(_shaping && _piece != null))
             brush = null;
-        else if (UsesGizmo && _spot >= 0)
+        else if (gizmo && _spot >= 0)
             brush = target.Current[_spot];
         else if (_turning || overGizmo)
             brush = null;
@@ -954,7 +962,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         if (_image != null)
             Im.Window.DrawList.Image(_image.Id, min, min + new Vector2(width, height));
 
-        if (UsesGizmo)
+        if (gizmo)
             _gizmo.Draw(mouse, hovered, MovesWhole || _spot >= 0);
         if (hit != null && !_turning && !overGizmo && !_gizmo.IsDragging && !MovesWhole && (!_fitPage || _shaping && _piece != null))
             Im.Window.DrawList.Shape.Circle(mouse, MathF.Max(3f, Settings.BrushSize * 0.001f * _scale), new Rgba32(255, 153, 204, 200), 1.5f * ImGuiHelpers.GlobalScale);
@@ -1028,6 +1036,40 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     }
 
     private static readonly string[] StudioNames = ["Studio: dark", "Studio: black", "Studio: white"];
+
+    // The still pose shown in the view, or null for the pose the models were made in. Only the view changes.
+    private ViewerPose? _viewPose;
+    private StillPose? _still;
+    private readonly List<BoneNode> _poseNodes = new();
+    private Vector3[] _posedPlaces = [];
+    private Vector3[] _posedNormals = [];
+
+    /// <summary>Main thread: the still pose to show now, or null to show the pose the models were made in.</summary>
+    private StillPose? StillNow()
+    {
+        if (_viewPose == null)
+            return null;
+        if (_still?.Pose != _viewPose)
+            _still = _live.ReadSkeleton(_poseNodes) ? StillPose.Of(_poseNodes, _viewPose) : null;
+        return _still;
+    }
+
+    private void DrawStillPoseMenu()
+    {
+        using var menu = Im.Popup.Begin("##stillpose"u8);
+        if (!menu)
+            return;
+
+        if (Im.Selectable("As made: for brushing"u8, _viewPose == null))
+            _viewPose = null;
+        CtrlHelper.AddHoverText("The pose the models were made in. Brushes work in this pose.");
+        foreach (var pose in ViewerPose.All)
+        {
+            if (Im.Selectable(pose.Name, pose == _viewPose))
+                _viewPose = pose;
+            CtrlHelper.AddHoverText(pose.Help);
+        }
+    }
 
     private (SculptMesh Body, int Version, PointTree Tree, Vector3[] Places, Vector3[] Normals)? _wrapBody;
 
@@ -1166,6 +1208,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         hash.Add(_litBit);
         hash.Add(_configuration.UISettings.PolygonLook);
         hash.Add(_fitPage);
+        var still = StillNow();
+        hash.Add(still);
         foreach (var bit in _hiddenBits)
             hash.Add(bit);
         var key = hash.ToHashCode();
@@ -1198,6 +1242,14 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
         var lit = _litBit >= 0 && _litBit < mesh.Pieces.Count ? mesh.Pieces[_litBit].Indices.ToHashSet() : null;
         var (current, normals, offsets) = (mesh.Current, mesh.Normals, mesh.Offsets);
+        if (still != null)
+        {
+            if (_posedPlaces.Length != count)
+                (_posedPlaces, _posedNormals) = (new Vector3[count], new Vector3[count]);
+            still.Move(mesh, current, normals, _posedPlaces, _posedNormals);
+            (current, normals) = (_posedPlaces, _posedNormals);
+        }
+
         Parallel.For(0, (count + 4095) / 4096, block =>
         {
             for (var v = block * 4096; v < Math.Min(count, (block + 1) * 4096); v++)
