@@ -178,7 +178,8 @@ public sealed class SculptPiece
     public bool NeedsSkin
         => (IsLoose || IsBulky || Slot is "wrs") && !Skin.Any(s => s);
 
-    private string Slot
+    /// <summary>The slot in the name of the model, such as "top", "til" for a tail or "zer" for ears.</summary>
+    public string Slot
         => Key.Split('_')[^1];
 
     public bool IsHair

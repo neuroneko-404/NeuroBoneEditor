@@ -403,10 +403,95 @@ public sealed class SculptLive : IDisposable
         return $"Deleted \"{option}\" from the mod. Your save here is still there.";
     }
 
+    private readonly Dictionary<string, List<(string Name, string Id)>> _items = new();
+
+    /// <summary>
+    /// The items of the game that use a slot, such as "top" or "ear", by name, for NeuroStitch to put a piece on.
+    /// Items that share a model are listed together, because a mod changes all of them.
+    /// </summary>
+    public List<(string Name, string Id)> ItemsFor(string slot)
+    {
+        lock (_items)
+        {
+            if (_items.TryGetValue(slot, out var known))
+                return known;
+
+            var found = new List<(string Name, string Id)>();
+            try
+            {
+                var letter = slot is "ear" or "nek" or "wrs" or "rir" or "ril" ? 'a' : 'e';
+                foreach (var item in _data.GetExcelSheet<Lumina.Excel.Sheets.Item>())
+                {
+                    var model = (ushort)item.ModelMain;
+                    if (model == 0 || item.EquipSlotCategory.ValueNullable is not { } category)
+                        continue;
+
+                    var fits = slot switch
+                    {
+                        "met" => category.Head > 0, "top" => category.Body > 0, "glv" => category.Gloves > 0, "dwn" => category.Legs > 0, "sho" => category.Feet > 0,
+                        "ear" => category.Ears > 0, "nek" => category.Neck > 0, "wrs" => category.Wrists > 0, "rir" or "ril" => category.FingerR > 0 || category.FingerL > 0,
+                        _ => false,
+                    };
+                    var name = item.Name.ExtractText();
+                    if (fits && name.Length > 0)
+                        found.Add((name, $"{letter}{model:D4}"));
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.Warning($"Could not read the items of the game: {ex.Message}");
+            }
+
+            known = found.GroupBy(f => f.Id).Select(g => (Name: string.Join(", ", g.Select(f => f.Name).Distinct().Order().Take(3)) + (g.Select(f => f.Name).Distinct().Count() > 3 ? " and more" : string.Empty), Id: g.Key))
+                .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            _items[slot] = known;
+            return known;
+        }
+    }
+
     public byte[]? ReadFile(string resolved, string gamePath)
-        => Path.IsPathRooted(resolved) && File.Exists(resolved)
-            ? File.ReadAllBytes(resolved)
+        => Path.IsPathRooted(resolved)
+            ? AnyCase(resolved) is { } file ? File.ReadAllBytes(file) : null
             : _data.GetFile(_data.FileExists(resolved) ? resolved : gamePath)?.Data;
+
+    /// <summary>
+    /// The file, even when its name has other capitals than the mod says. Windows does not mind those, so mods are full of them,
+    /// but on Linux the file would not be found.
+    /// </summary>
+    public static string? AnyCase(string path)
+    {
+        if (File.Exists(path))
+            return path;
+
+        try
+        {
+            var folder = Path.GetDirectoryName(path);
+            var names = new List<string> { Path.GetFileName(path) };
+            while (folder is { Length: > 0 } && !Directory.Exists(folder))
+            {
+                names.Insert(0, Path.GetFileName(folder));
+                folder = Path.GetDirectoryName(folder);
+            }
+
+            if (folder is not { Length: > 0 })
+                return null;
+
+            foreach (var name in names)
+            {
+                var next = Directory.EnumerateFileSystemEntries(folder).FirstOrDefault(e => string.Equals(Path.GetFileName(e), name, StringComparison.OrdinalIgnoreCase));
+                if (next == null)
+                    return null;
+
+                folder = next;
+            }
+
+            return File.Exists(folder) ? folder : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
 
     /// <summary>Puts a sculpt on the character, or brings it up to date.</summary>
     public void Show(SculptPreset preset)
