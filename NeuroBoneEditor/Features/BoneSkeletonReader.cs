@@ -114,15 +114,11 @@ public static unsafe class BoneSkeletonReader
             // Penumbra puts its own marks in front of files from mods: |...|path
             if (name.StartsWith('|') && name.IndexOf('|', 1) is > 0 and var end)
                 name = name[(end + 1)..];
-            found[Key(name)] = model->EnabledAttributeIndexMask;
+            found[ModelMeshLoader.FileKey(name)] = model->EnabledAttributeIndexMask;
         }
 
         return found;
     }
-
-    /// <summary>The same for a file on disk and for one in the game.</summary>
-    public static string Key(string path)
-        => path.Replace('\\', '/').TrimStart('/').ToLowerInvariant();
 
     /// <summary>The skin and hair colors of the character as the game draws them, or null.</summary>
     public static LookColors? Colors(nint address)

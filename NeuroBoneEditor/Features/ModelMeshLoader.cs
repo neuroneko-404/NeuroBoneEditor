@@ -805,10 +805,14 @@ public static partial class ModelMeshLoader
     /// <summary>Which parts of each model the game shows now, by file. Set on the main thread before loading; see <see cref="BoneSkeletonReader.ShownParts"/>.</summary>
     public static Dictionary<string, uint> Shown = new();
 
+    /// <summary>The same for a file on disk and for one in the game.</summary>
+    public static string FileKey(string path)
+        => path.Replace('\\', '/').TrimStart('/').ToLowerInvariant();
+
     public static uint? ShownNow(string resolved)
     {
         var shown = Shown;
-        var key = BoneSkeletonReader.Key(resolved);
+        var key = FileKey(resolved);
         if (shown.TryGetValue(key, out var mask))
             return mask;
 
