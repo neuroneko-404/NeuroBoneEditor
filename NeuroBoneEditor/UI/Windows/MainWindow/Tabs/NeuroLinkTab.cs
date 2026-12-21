@@ -300,11 +300,13 @@ public class NeuroLinkTab : ITab<MainTabType>
         var asking = _sure.Id == preset.Id && now < _sure.Until;
         if (Im.Button($"{(asking ? "Sure?" : "Delete")}###delete"))
         {
-            _sure = asking ? default : (preset.Id, now + 4000);
-            if (asking)
+            // Ctrl+click deletes at once, a plain click asks once more.
+            var sure = asking || Im.Io.KeyControl;
+            _sure = sure ? default : (preset.Id, now + 4000);
+            if (sure)
                 _store.Remove(preset);
         }
-        CtrlHelper.AddHoverText("Deletes this preset. It asks once more before it does.\nWhat it links to, such as templates and Glamourer designs, stays.");
+        CtrlHelper.AddHoverText("Deletes this preset: click twice, or Ctrl+click.\nWhat it links to, such as templates and Glamourer designs, stays.");
     }
 
     /// <summary>The designs in the order they are put on, and a list below them to add one more.</summary>

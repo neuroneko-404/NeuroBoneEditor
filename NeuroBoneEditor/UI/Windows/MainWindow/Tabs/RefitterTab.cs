@@ -153,11 +153,13 @@ public sealed class RefitterTab(ClothesStore clothes, SculptTab sculpt, NeuroPre
         var asking = _sure.Id == preset.Id && now < _sure.Until;
         if (Im.Button($"{(asking ? "Sure?" : "Delete")}###delete", half))
         {
-            _sure = asking ? default : (preset.Id, now + 4000);
-            if (asking)
+            // Ctrl+click deletes at once, a plain click asks once more.
+            var sure = asking || Im.Io.KeyControl;
+            _sure = sure ? default : (preset.Id, now + 4000);
+            if (sure)
                 Delete(preset);
         }
-        CtrlHelper.AddHoverText("Deletes this save here. It asks once more before it does.\nThe mod is not touched: to take a fit out of the mod, use Saved in your mods below."
+        CtrlHelper.AddHoverText("Deletes this save here: click twice, or Ctrl+click.\nThe mod is not touched: to take a fit out of the mod, use Saved in your mods below."
             + (used.Count > 0 ? "\n\nIt is also taken out of the NeuroLink presets that use it." : string.Empty));
         if (sculpt.IsBusy)
             NeuroStyle.Note("Still fitting, one moment.");
@@ -250,13 +252,14 @@ public sealed class RefitterTab(ClothesStore clothes, SculptTab sculpt, NeuroPre
         using var wait = Im.Disabled(sculpt.IsBusy);
         if (NeuroStyle.Button(asking ? "Sure? Click again to delete" : "Delete from the mod", "deletefit", asking ? NeuroStyle.Selected : NeuroStyle.Choice, new Vector2(Im.ContentRegion.Available.X, 0)))
         {
-            _sureFit = asking ? default : (key, now + 4000);
-            if (asking)
+            var sure = asking || Im.Io.KeyControl;
+            _sureFit = sure ? default : (key, now + 4000);
+            if (sure)
             {
                 _message = sculpt.DeleteFitFromMod(_picked.Folder, _picked.Name, _picked.Fit);
                 _picked = default;
             }
         }
-        CtrlHelper.AddHoverText($"Deletes \"{_picked.Fit}\" from {_picked.Name}. It asks once more before it does.\nThe rest of the mod stays as it came, and your save in Your refits stays too.");
+        CtrlHelper.AddHoverText($"Deletes \"{_picked.Fit}\" from {_picked.Name}: click twice, or Ctrl+click.\nThe rest of the mod stays as it came, and your save in Your refits stays too.");
     }
 }
