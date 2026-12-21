@@ -368,6 +368,8 @@ public sealed partial class SculptTab
             return;
 
         var both = PartsOfTail(piece);
+        if (NoRoom(piece) is { Length: > 0 } why)
+            NeuroStyle.Problem(why);
         // Also for a mod with only a tail or only ears: then the tick of the piece itself is the one to take away.
         if (Double(piece) is { Length: > 0 } twice)
             NeuroStyle.Problem($"Two {twice}! Your character can only have 1 tail and 1 pair of ears. Take the tick away at the ones you do not want.");
@@ -393,6 +395,13 @@ public sealed partial class SculptTab
         }
     }
 
+    /// <summary>Why a tail or ears can not be worn by this race, or empty if they can.</summary>
+    private string NoRoom(SculptPiece piece)
+        => piece.Slot is "til" or "zer" && _sources is { Race: not 0 } && HostOf(piece) == null && StitchWriter.IdOf(piece.Source.GamePath) is { } own
+            && (!_stitchOnto.TryGetValue((piece.Item, piece.Key), out var onto) || onto.Id[0] == own[0]) && Spots(piece, own).Count == 0
+                ? piece.Slot == "til" ? "Your race has no tail in the game, so you would not see this one." : "Your race has no ears of this kind in the game, so you would not see these."
+                : string.Empty;
+
     /// <summary>The parts of a tail model that are ears, and those that are the tail. Parts the mod itself hides do not count.</summary>
     private (List<string> Ears, List<string> Tail) PartsOfTail(SculptPiece piece)
     {
@@ -409,8 +418,7 @@ public sealed partial class SculptTab
     {
         string? Spot(SculptPiece p)
             => _stitchOnto.TryGetValue((p.Item, p.Key), out var onto) ? onto.Id : StitchWriter.IdOf(p.Source.GamePath);
-        return StitchPieces().Where(p => p != piece && p.Slot == piece.Slot && HostOf(p) == null && Spot(p) == Spot(piece)
-            && ModelMeshLoader.ModelRace(p.Source.GamePath) == ModelMeshLoader.ModelRace(piece.Source.GamePath)).ToList();
+        return StitchPieces().Where(p => p != piece && p.Slot == piece.Slot && HostOf(p) == null && Spot(p) == Spot(piece)).ToList();
     }
 
     /// <summary>What this tail and another one in the same spot both have: "tails", "pairs of ears" or both. Empty if there is one of each.</summary>
@@ -451,20 +459,19 @@ public sealed partial class SculptTab
             + "Handy when two pieces would take the same spot.\nAll colors of that item show this piece. Best is an item that looks a bit alike, such as a top without sleeves for a top without sleeves.");
     }
 
-    /// <summary>The tail or ears the character has now, such as t0003, for a piece of the same kind and race.</summary>
+    /// <summary>The tail or ears the character has now, such as t0003, for a piece of the same kind.</summary>
     private string? WornSpot(SculptPiece piece)
-        => _sources?.Worn.Concat(_sources.Body).Select(w => w.GamePath).FirstOrDefault(p => p.EndsWith($"_{piece.Slot}.mdl", StringComparison.OrdinalIgnoreCase)
-            && ModelMeshLoader.ModelRace(p) == ModelMeshLoader.ModelRace(piece.Source.GamePath)) is { } path ? StitchWriter.IdOf(path) : null;
+        => _sources?.Worn.Concat(_sources.Body).Select(w => w.GamePath).FirstOrDefault(p => p.EndsWith($"_{piece.Slot}.mdl", StringComparison.OrdinalIgnoreCase)) is { } path ? StitchWriter.IdOf(path) : null;
 
-    /// <summary>The tails or ears the game has for the race of a piece. Au Ra also have some from 101.</summary>
+    /// <summary>The tails or ears the game has for the race of the character. Au Ra also have some from 101.</summary>
     private List<string> Spots(SculptPiece piece, string own)
     {
-        var race = ModelMeshLoader.ModelRace(piece.Source.GamePath);
+        var race = StitchWriter.RaceFor(piece.Source.GamePath, _sources?.Race ?? 0);
         if (_spots.TryGetValue((race, own[0]), out var known))
             return known;
 
         return _spots[(race, own[0])] = Enumerable.Range(1, 20).Concat(Enumerable.Range(101, 20)).Select(n => $"{own[0]}{n:D4}")
-            .Where(id => StitchWriter.MoveTo(piece.Source.GamePath, own, id) is var path && _live.ReadFile(path, path) is { Length: > 0 }).ToList();
+            .Where(id => StitchWriter.ForRace(StitchWriter.MoveTo(piece.Source.GamePath, own, id), race) is var path && _live.ReadFile(path, path) is { Length: > 0 }).ToList();
     }
 
     private readonly Dictionary<(ushort Race, char Kind), List<string>> _spots = new();
@@ -700,6 +707,12 @@ public sealed partial class SculptTab
                 return;
             }
 
+            if (pieces.Select(NoRoom).FirstOrDefault(r => r.Length > 0) is { } noRoom)
+            {
+                _stitchMessage = $"Not stitched, nothing was made. {noRoom} Take its tick away.";
+                return;
+            }
+
             // Pieces that hold others go first, so there is something to sew onto.
             foreach (var piece in pieces.OrderBy(p => hosts[p] == null ? 0 : 1))
             {
@@ -714,6 +727,19 @@ public sealed partial class SculptTab
                 {
                     failed = $"{name} could not be read.";
                     break;
+                }
+
+                // Made for a race this one does not borrow from: changed first, then all that was done to it here comes on top.
+                var (race, borrowed) = (ModelMeshLoader.ModelRace(piece.Source.GamePath), true);
+                if (StitchWriter.RaceFor(piece.Source.GamePath, sources.Race) != race && Steps(race) == null)
+                {
+                    if (pbd == null || ModelMeshLoader.BetweenRaces(bytes, pbd, race, sources.Race, sources.BoneParents) is not { } changed)
+                    {
+                        failed = $"{name} is made for another race, and could not be changed to yours.";
+                        break;
+                    }
+
+                    (bytes, borrowed) = (changed, false);
                 }
 
                 // A fit saved in its mod is fitted already: only the parts hidden since are taken out.
@@ -735,7 +761,7 @@ public sealed partial class SculptTab
                         break;
                     }
 
-                    var (from, to) = (ModelMeshLoader.ModelRace(piece.Source.GamePath), ModelMeshLoader.ModelRace(onto));
+                    var (from, to) = (borrowed ? race : sources.Race, ModelMeshLoader.ModelRace(onto));
                     if (from != to)
                     {
                         if (pbd == null)
@@ -758,6 +784,15 @@ public sealed partial class SculptTab
 
                 var target = _stitchOnto.TryGetValue((piece.Item, piece.Key), out var spot)
                     ? StitchWriter.TargetPath(piece.Source.GamePath, spot.Id, spot.Slot) : piece.Source.GamePath.Replace('\\', '/').ToLowerInvariant();
+                // Made for another race: the game would not look for it on this character, so it is reshaped, the same as it is shown here.
+                var (made, wanted) = (ModelMeshLoader.ModelRace(target), StitchWriter.RaceFor(target, sources.Race));
+                if (made != wanted)
+                {
+                    if (borrowed)
+                        model = ModelMeshLoader.ToRace(model, Steps(made), Steps(wanted), sources.BoneParents);
+                    target = StitchWriter.ForRace(target, wanted);
+                }
+
                 var sameSlot = StitchWriter.SameSlot(piece.Source.GamePath, target);
                 if (!sameSlot)
                 {
@@ -798,7 +833,7 @@ public sealed partial class SculptTab
                 {
                     if (StitchWriter.Move(piece.Source.GamePath, model, target, ++number, piece.Files, Read, files, owner, name, problems) == null)
                     {
-                        failed = $"{name} could not be put on {spot.Name}.";
+                        failed = $"{name} could not be put on {spot.Name ?? "your race"}.";
                         break;
                     }
 

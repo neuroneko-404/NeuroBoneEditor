@@ -6,6 +6,7 @@ using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
 using Penumbra.GameData.Data;
+using Penumbra.GameData.Enums;
 using Penumbra.GameData.Files;
 
 namespace NeuroBoneEditor.Features;
@@ -56,6 +57,28 @@ public static partial class ModelMeshLoader
     /// <param name="to">The same for the race it has to be made for.</param>
     public static byte[] ToRace(byte[] original, List<RacialDeformer>? from, List<RacialDeformer>? to, IReadOnlyDictionary<string, string> boneParents)
         => Reshape(original, null, from, boneParents, true, onto: new OtherRace(to)) ?? original;
+
+    /// <summary>
+    /// Makes a model of any race fit another one. The game only knows the way from a basic race to those that borrow from it,
+    /// so between two others, such as Au Ra and Miqo'te, it goes over the race both borrow from.
+    /// </summary>
+    /// <returns>Null if there is no way.</returns>
+    public static byte[]? BetweenRaces(byte[] original, PbdFile pbd, ushort from, ushort to, IReadOnlyDictionary<string, string> boneParents)
+    {
+        if (from == to)
+            return original;
+
+        foreach (var shared in ((GenderRace)from).Dependencies().Intersect(((GenderRace)to).Dependencies()).Select(r => (ushort)r))
+        {
+            if (GetDeformers(pbd, from, shared) is not { } back || GetDeformers(pbd, to, shared) is not { } there)
+                continue;
+
+            var basic = back.Count == 0 ? original : ToRace(original, null, back, boneParents);
+            return there.Count == 0 ? basic : ToRace(basic, there, null, boneParents);
+        }
+
+        return null;
+    }
 
     private sealed record OtherRace(List<RacialDeformer>? Steps);
 
@@ -373,7 +396,17 @@ public static partial class ModelMeshLoader
                 .OrderBy(m => ModelRace(m.Model.GamePath) == race ? -1 : m.Steps?.Count ?? int.MaxValue).First();
             try
             {
-                if (read(model) is not { Length: > 0 } bytes || ReadModel(bytes, model.GamePath, false, true, model.Attributes, shown: ShownNow(model.File)) is not { } part)
+                if (read(model) is not { Length: > 0 } bytes)
+                {
+                    problems.Add($"{versions.Key} could not be read");
+                    continue;
+                }
+
+                // Tails and ears of any race are shown the way NeuroStitch makes them for yours.
+                var content = ContentHash(bytes);
+                if (steps == null && pbd != null && versions.Key.Split('_')[^1] is "til" or "zer" && BetweenRaces(bytes, pbd, ModelRace(model.GamePath), race, boneParents) is { } changed)
+                    (bytes, steps) = (changed, []);
+                if (ReadModel(bytes, model.GamePath, false, true, model.Attributes, shown: ShownNow(model.File)) is not { } part)
                 {
                     problems.Add($"{versions.Key} could not be read");
                     continue;
@@ -389,7 +422,6 @@ public static partial class ModelMeshLoader
                         Refit(skin, steps, boneParents);
                 }
 
-                var content = ContentHash(bytes);
                 pieces.Add(new Sculpt.SculptPiece(item, versions.Key, part, skin, model, content, shapes.GetValueOrDefault(Sculpt.SculptItem.ShapeKey(versions.Key, content), string.Empty)));
             }
             catch (Exception ex)

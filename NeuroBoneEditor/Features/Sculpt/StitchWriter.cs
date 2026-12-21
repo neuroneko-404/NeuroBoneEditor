@@ -245,6 +245,24 @@ public static partial class StitchWriter
         return $"chara/{(id[0] == 'a' ? "accessory" : "equipment")}/{id}/model/c{ModelMeshLoader.ModelRace(gamePath):D4}{id}_{slot}.mdl";
     }
 
+    /// <summary>
+    /// The race a model has to be made for, or this character would not see it: tails, ears and hair always for the very race,
+    /// clothes and jewelry for one of those the game borrows from.
+    /// </summary>
+    /// <param name="character">The race of the character, such as 801. Zero if it is not known.</param>
+    public static ushort RaceFor(string gamePath, ushort character)
+    {
+        var made = ModelMeshLoader.ModelRace(gamePath);
+        if (character == 0 || made == 0 || made == character)
+            return made;
+
+        return IdOf(gamePath) is ['e' or 'a', ..] && ((GenderRace)character).Dependencies().Contains((GenderRace)made) ? made : character;
+    }
+
+    /// <summary>The same path for another race.</summary>
+    public static string ForRace(string gamePath, ushort race)
+        => gamePath.Replace('\\', '/').ToLowerInvariant().Replace($"c{ModelMeshLoader.ModelRace(gamePath):D4}", $"c{race:D4}");
+
     /// <summary>Whether two models are in the same slot. Hats and glasses are not, although they are named the same.</summary>
     public static bool SameSlot(string one, string other)
     {
