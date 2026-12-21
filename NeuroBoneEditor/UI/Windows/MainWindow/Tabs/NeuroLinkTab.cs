@@ -17,6 +17,9 @@ public class NeuroLinkTab : ITab<MainTabType>
     private readonly NeuroLinkPlugins _plugins;
     private readonly SculptPresetStore _sculpts;
     private readonly ClothesStore _clothes;
+
+    // Delete asks once more, the same as everywhere else: which preset, and until when.
+    private (Guid Id, long Until) _sure;
     private readonly NeuroLinkApplier _applier;
     private readonly IPlayerState _playerState;
     private readonly IObjectTable _objectTable;
@@ -293,11 +296,15 @@ public class NeuroLinkTab : ITab<MainTabType>
         CtrlHelper.AddHoverText("Look for new things made in the other plugins.");
 
         Im.Line.Same();
-        using (Im.Disabled(!Im.Io.KeyControl))
+        var now = Environment.TickCount64;
+        var asking = _sure.Id == preset.Id && now < _sure.Until;
+        if (Im.Button($"{(asking ? "Sure?" : "Delete")}###delete"))
         {
-            if (Im.Button("Delete (hold Ctrl)##delete"u8))
+            _sure = asking ? default : (preset.Id, now + 4000);
+            if (asking)
                 _store.Remove(preset);
         }
+        CtrlHelper.AddHoverText("Deletes this preset. It asks once more before it does.\nWhat it links to, such as templates and Glamourer designs, stays.");
     }
 
     /// <summary>The designs in the order they are put on, and a list below them to add one more.</summary>
