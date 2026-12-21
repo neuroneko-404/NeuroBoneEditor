@@ -509,7 +509,7 @@ public sealed class SculptLive : IDisposable
             TurnOn(sources, item, on == option ? ModOptionWriter.Off : on);
         else
             Redraw();
-        return $"Deleted \"{option}\" from the mod. Your save here is still there.";
+        return $"Deleted \"{option}\" from the mod.";
     }
 
     private readonly Dictionary<string, List<(string Name, string Id)>> _items = new();

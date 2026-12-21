@@ -38,7 +38,6 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private readonly PluginConfiguration _configuration;
     private readonly SculptPresetStore _store;
     private readonly ClothesStore _clothes;
-    private readonly NeuroPresetStore _links;
     private readonly SculptLive _live;
     private readonly ITextureProvider _textures;
     private readonly Logger _logger;
@@ -96,9 +95,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private const float StrokeDetail = 0.6f;
     private bool _drawFailed;
 
-    public SculptTab(PluginConfiguration configuration, SculptPresetStore store, ClothesStore clothes, SculptLive live, NeuroPresetStore links, ITextureProvider textures, Logger logger)
+    public SculptTab(PluginConfiguration configuration, SculptPresetStore store, ClothesStore clothes, SculptLive live, ITextureProvider textures, Logger logger)
     {
-        _links = links;
         _configuration = configuration;
         _store = store;
         _clothes = clothes;
@@ -645,7 +643,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                     ChangeMod(clothes.Item, () => _live.TurnOn(_sources!, clothes.Item, ModOptionWriter.Off));
             }
         }
-        CtrlHelper.AddHoverText("Puts your normal body and clothes back. Use this if something looks wrong.\n\nNothing is deleted: your sculpts and saved clothes stay here.\nFits you saved into the mods of the open clothes are turned off too. You can turn them on again.");
+        CtrlHelper.AddHoverText("Puts your normal body and clothes back. Use this if something looks wrong.\n\nNothing is deleted: your sculpts and open clothes stay here.\nFits you saved into the mods of the open clothes are turned off too. You can turn them on again.");
 
         if (preset != null && Settings.Shown == preset.Id && _live.IsBehind(preset))
             NeuroStyle.Note("You changed your sculpt. Press Update to see it in the game.");

@@ -11,7 +11,6 @@ public sealed class NeuroLinkApplier(
     NeuroPresetStore _store,
     NeuroLinkPlugins _plugins,
     SculptPresetStore _sculpts,
-    ClothesStore _clothes,
     SculptLive _sculptLive,
     ActorManager _actors,
     IObjectTable _objectTable,
@@ -209,32 +208,11 @@ public sealed class NeuroLinkApplier(
             }
         }
 
-        if (preset.ClothesIds.Count == 0)
+        // Clothes that were only tried on belong to the look before this one. Fits saved in a mod stay as they are in Penumbra.
+        if (_sculpts.Settings.ShownClothes.Count > 0)
         {
-            if (_sculpts.Settings.ShownClothes.Count > 0)
-            {
-                _sculptLive.ShowClothes([]);
-                results.Add("NeuroFit: taken off");
-            }
-        }
-        else
-        {
-            var found = preset.ClothesIds.Where(id => _clothes.Find(id) != null).ToList();
-            if (preset.ClothesIds.Contains(NeuroPreset.NoSculpt))
-            {
-                _sculptLive.ShowClothes([]);
-                results.Add("NeuroFit: taken off");
-            }
-            else if (!_sculpts.Settings.WarningAccepted)
-            {
-                results.Add("NeuroFit: skipped, read the warning in the NeuroFit tab first");
-            }
-            else
-            {
-                _sculptLive.ShowClothes(found);
-                var lost = preset.ClothesIds.Count - found.Count;
-                results.Add(lost == 0 ? $"NeuroFit: {found.Count} put on" : $"NeuroFit: {found.Count} put on, {lost} no longer exist");
-            }
+            _sculptLive.ShowClothes([]);
+            results.Add("NeuroFit: try-on taken off");
         }
 
         void Step(string plugin, bool linked, Func<string> run)

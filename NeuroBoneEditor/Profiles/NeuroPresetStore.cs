@@ -47,8 +47,6 @@ public sealed class NeuroPreset
     /// <summary>A preset of the Sculpt tab, or <see cref="NoSculpt"/> to take the sculpt off.</summary>
     public Guid SculptId { get; set; }
 
-    /// <summary>Saved clothes of the Sculpt tab, or only <see cref="NoSculpt"/> to take them off.</summary>
-    public List<Guid> ClothesIds { get; set; } = new();
 
     /// <summary>What could not be copied from another plugin.</summary>
     public string Note { get; set; } = string.Empty;
@@ -65,13 +63,12 @@ public sealed class NeuroPreset
     public int LinkCount
         => new[] { ProfileId, MoodleId, LociId, SculptId }.Count(id => id != Guid.Empty)
             + (CollectionId != Guid.Empty || !string.IsNullOrEmpty(WantedCollection) ? 1 : 0)
-            + (string.IsNullOrEmpty(TitleData) && string.IsNullOrEmpty(WantedTitle) ? 0 : 1) + ClothesIds.Count + DesignIds.Count;
+            + (string.IsNullOrEmpty(TitleData) && string.IsNullOrEmpty(WantedTitle) ? 0 : 1) + DesignIds.Count;
 
     public NeuroPreset Copy()
     {
         var copy = (NeuroPreset)MemberwiseClone();
         copy.Id = Guid.NewGuid();
-        copy.ClothesIds = ClothesIds.ToList();
         copy.DesignIds = DesignIds.ToList();
         copy.Name += " (copy)";
         return copy;

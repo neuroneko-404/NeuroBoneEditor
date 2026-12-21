@@ -39,7 +39,8 @@ public class NeuroChangeLog
         Add0_2_0_6,
         Add0_2_0_7,
         Add0_2_0_8,
-        Add0_2_0_9
+        Add0_2_0_9,
+        Add0_2_1_0
     };
 
     private readonly PluginConfiguration _configuration;
@@ -471,4 +472,16 @@ public class NeuroChangeLog
             .RegisterEntry("[NeuroFit] 1 neuro whipped 2 min (295 total)"u8)
             .RegisterEntry("[Sculpt] 1 neuro whipped 1 min (106 total)"u8)
             .RegisterEntry("[Other] 1 neuro whipped 4 min (238 total)"u8);
+
+    private static void Add0_2_1_0(Changelog log)
+        => log.NextVersion("Version 0.2.1.0 - A tidier NeuroFit"u8)
+            .RegisterEntry("Removed: the Your refits list in NeuroFit. Save your fits in the mod, that is where they live now."u8)
+            .RegisterEntry("Removed: the NeuroFit row in NeuroLink. Fits and toggles are options of the mod in Penumbra."u8)
+            .RegisterEntry("Old saved refits are not deleted: they are moved to the folder clothes_old of the plugin."u8)
+            .RegisterEntry("New: pick a refit under Saved in your mods and press Open this mod."u8)
+            .RegisterEntry("Opening a mod again now remembers the toggles you made in it."u8)
+            .RegisterEntry("Done, put away asks first when something is not saved in the mod yet."u8)
+            .RegisterEntry("[NeuroFit] 1 neuro whipped 2 min (297 total)"u8)
+            .RegisterEntry("[Sculpt] 1 neuro whipped 1 min (107 total)"u8)
+            .RegisterEntry("[Other] 1 neuro whipped 1 min (239 total)"u8);
 }

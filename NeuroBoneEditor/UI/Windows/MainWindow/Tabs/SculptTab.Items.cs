@@ -55,7 +55,7 @@ public sealed partial class SculptTab
     private (Vector2 Mouse, long Since, bool Looked, SculptPiece? Piece) _rest;
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<SculptPiece, List<PartSwitch>> _toggles = new();
 
-    /// <summary>The saved clothes to look at once they are loaded.</summary>
+    /// <summary>The clothes to look at once they are loaded.</summary>
     private Guid _focus;
     private volatile bool _checking;
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<SculptPiece, Tuple<(SculptMesh, int, int, bool), SculptCheck?>> _checks = new();
@@ -120,10 +120,7 @@ public sealed partial class SculptTab
     public bool IsBusy
         => _painting || _fitting || _storing != null;
 
-    public bool IsOpen(ClothesPreset preset)
-        => Settings.OpenClothes.Contains(preset.Id);
-
-    public void OpenSaved(ClothesPreset preset)
+    private void OpenOnly(ClothesPreset preset)
     {
         Unfold();
         if (_configuration.UISettings.FoldedSections.Remove($"clothes.{preset.Id}"))
@@ -134,13 +131,13 @@ public sealed partial class SculptTab
             _clothes.Save(preset);
         }
 
-        // Only this one, so it is clear what it is about. The others stay saved.
+        // Only this one, so it is clear what it is about.
         Settings.OpenClothes.Clear();
         _focus = preset.Id;
         Open(preset, true);
     }
 
-    /// <summary>In the bottom right corner of the view: what was changed, and which NeuroLink presets wear it.</summary>
+    /// <summary>In the bottom right corner of the view: what was changed.</summary>
     private void DrawGearInfo(Vector2 corner)
     {
         var scale = ImGuiHelpers.GlobalScale;
@@ -149,7 +146,6 @@ public sealed partial class SculptTab
         foreach (var preset in OpenClothes.Take(3))
         {
             var edited = _pieces.Where(p => p.Item == preset.Item && preset.Item.Changes(p.Key)).Select(p => ModModels.SlotName(p.Key)).Distinct().ToList();
-            var used = _links.Presets.Where(l => l.ClothesIds.Contains(preset.Id)).Select(l => l.Name).ToList();
             lines.Add((Short(preset.Name), title));
             lines.Add((Short(edited.Count == 0 ? "Not edited yet" : $"Edited: {string.Join(", ", edited)}"), text));
             var fitted = _pieces.Where(p => p.Item == preset.Item && preset.Item.Fitted.Contains(p.Key)).ToList();
@@ -159,13 +155,6 @@ public sealed partial class SculptTab
                 if (scores.Count > 0 || fitted.Any(p => SureText(p).Length > 0))
                     lines.Add((scores.Count == 0 ? "How sure it fits: checking..." : Short($"How sure it fits: {string.Join(", ", scores.Select(s => $"{s.Name} {s.Score:F0}%"))}"), text));
             }
-
-            if (used.Count == 0)
-                lines.Add(("Not used in NeuroLink", text));
-            else
-                lines.AddRange(used.Take(3).Select(n => (Short($"NeuroLink: {n}"), text)));
-            if (used.Count > 3)
-                lines.Add(($"and {used.Count - 3} more", text));
         }
 
         if (lines.Count == 0)
@@ -280,28 +269,20 @@ public sealed partial class SculptTab
         }
     }
 
-    public bool DeleteSaved(ClothesPreset preset)
-    {
-        if (!_clothes.Remove(preset))
-            return false;
-
-        if (_configuration.UISettings.FoldedSections.Remove($"clothes.{preset.Id}"))
-            _configuration.Save();
-        Settings.OpenClothes.Remove(preset.Id);
-        if (Settings.ShownClothes.Contains(preset.Id))
-            _live.ShowClothes(Settings.ShownClothes.Where(c => c != preset.Id));
-        _store.SaveSettings();
-        LoadItems();
-        return true;
-    }
-
     private void Open(ClothesPreset preset, bool open)
     {
         Settings.OpenClothes.Remove(preset.Id);
         if (open)
             Settings.OpenClothes.Add(preset.Id);
+        else if (Settings.ShownClothes.Contains(preset.Id))
+            _live.ShowClothes(Settings.ShownClothes.Where(c => c != preset.Id));
         _store.SaveSettings();
         LoadItems();
+
+        // Nothing is kept here once it is put away: what is finished is in the mod.
+        _clothes.Tidy(Settings);
+        if (!open && _configuration.UISettings.FoldedSections.Remove($"clothes.{preset.Id}"))
+            _configuration.Save();
     }
 
     private void ToggleList()
@@ -352,7 +333,7 @@ public sealed partial class SculptTab
         // Also looks whether the body in the view is still the one you have now.
         _watch.Reset();
 
-        // Something that was saved before is opened again. With Copy there can be more than one for a mod.
+        // Open already.
         if (_clothes.Presets.FirstOrDefault(c => c.Item.Mod == folder) is { } saved)
         {
             Open(saved, true);
@@ -363,9 +344,43 @@ public sealed partial class SculptTab
         if (folder.Length > 0)
             item.Options = PenumbraOptions(item) ?? new();
         var added = _clothes.Add(name, item);
+        if (folder.Length > 0)
+            TakeFromMod(added);
         _fitAfterLoad = folder.Length > 0 ? added : null;
         _findSize = folder.Length > 0 ? added.Id : Guid.Empty;
         Open(added, true);
+    }
+
+    /// <summary>What was saved in the mod before: its toggles are ticked again, and a fit that was given another name is updated instead of adding one more.</summary>
+    private void TakeFromMod(ClothesPreset preset)
+    {
+        try
+        {
+            foreach (var (attribute, name) in _live.SwitchesIn(_sources!, preset.Item))
+                preset.Item.SwitchParts[attribute] = name.StartsWith("Hide ", StringComparison.Ordinal) ? name["Hide ".Length..] : name;
+
+            // One for another body has that body behind its name.
+            if (_live.FindFits(_sources!, preset.Item).Options is [var only] && !only.StartsWith($"{preset.Name} (", StringComparison.OrdinalIgnoreCase))
+                preset.FitName = only;
+        }
+        catch (Exception ex)
+        {
+            _logger.Error($"Reading what is saved in {preset.Item.Mod} failed: {ex}");
+        }
+
+        _clothes.Save(preset);
+    }
+
+    /// <summary>Opens a mod in the view, as Load a mod does.</summary>
+    public void OpenMod(string folder, string name)
+    {
+        if (_sources == null || IsBusy)
+            return;
+
+        Unfold();
+        _choosing = false;
+        AddItem(folder, name);
+        _focus = _clothes.Presets.FirstOrDefault(c => c.Item.Mod == folder)?.Id ?? Guid.Empty;
     }
 
     /// <summary>Parts of open mods as chosen in Penumbra now, so the view shows what is worn. Sizes stay as picked for the body.</summary>
@@ -500,12 +515,20 @@ public sealed partial class SculptTab
             DrawInMod(preset, item, pieces, ready);
         }
 
-        if (NeuroStyle.Button("Done, put away", "putaway", NeuroStyle.Choice, WideButton(1)))
+        var unsaved = item.IsChanged && (!inMod || FitsOf(item)?.Options.Contains(SculptLive.OptionName(preset)) != true);
+        var askingAway = _sure.Id == $"away{preset.Id}" && Environment.TickCount64 < _sure.Until;
+        if (NeuroStyle.Button($"{(askingAway ? "Not saved in the mod. Sure?" : "Done, put away")}", "putaway", askingAway ? NeuroStyle.Selected : NeuroStyle.Choice, WideButton(1)))
         {
-            Open(preset, false);
-            return;
+            if (!unsaved || NeuroStyle.SureToDelete(askingAway))
+            {
+                _sure = default;
+                Open(preset, false);
+                return;
+            }
+
+            _sure = ($"away{preset.Id}", Environment.TickCount64 + 4000);
         }
-        CtrlHelper.AddHoverText("Clears these clothes from this window.\nNothing is deleted: what you saved stays in the mod, and you can open or delete it in the NeuroFit tab.");
+        CtrlHelper.AddHoverText("Clears these clothes from this window.\nWhat you saved in the mod stays there. Changes that are not saved in the mod are gone.");
 
         if (pieces.Count > 0)
             DrawHiding(inMod);
@@ -1193,7 +1216,7 @@ public sealed partial class SculptTab
             using var id = Im.Id.Push(name);
             if (DeleteButton("X", $"fit{preset.Id}{name}", new Vector2(60f * ImGuiHelpers.GlobalScale, 0)))
                 ChangeMod(item, () => _live.DeleteFromMod(_sources!, item, name));
-            CtrlHelper.AddHoverText("Deletes this saved fit from the mod: click twice, or Ctrl+click.\nThe rest of the mod stays, and so does your save here.");
+            CtrlHelper.AddHoverText("Deletes this saved fit from the mod: click twice, or Ctrl+click.\nThe rest of the mod stays.");
             Im.Line.Same();
             var on = fits.On == name;
             if (CtrlHelper.Checkbox("###on", ref on))
@@ -1451,7 +1474,7 @@ public sealed partial class SculptTab
         {
             _fitting = false;
             _saveAfterFit = null;
-            _itemMessage = "These clothes are for another body than the ones in the view. Open them alone (click them in Your refits) to fit them.";
+            _itemMessage = "These clothes are for another body than the ones in the view. Put the others away first to fit them.";
             return;
         }
 

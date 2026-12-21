@@ -18,7 +18,7 @@ When you load a mod for the first time, the plugin finds the closest size by its
 
 Two places, two jobs: **2. Size of the clothes** (left) picks the size, also in Penumbra. **Parts of the mod** (top right of the view) shows or hides parts, in the game too.
 
-**Fit to another body:** under **1. Body to fit to**, pick **My body** or any body mod you have in Penumbra (Rue+, Bibo+, Eve+, LavaBod+ and more), then its size. The clothes are fitted to that body and size, and you can save them into the mod as their own option. No Blender and no devkit needed: the body mods hold the same shapes. Your fit for your own body is kept as its own save.
+**Fit to another body:** under **1. Body to fit to**, pick **My body** or any body mod you have in Penumbra (Rue+, Bibo+, Eve+, LavaBod+ and more), then its size. The clothes are fitted to that body and size, and you can save them into the mod as their own option. No Blender and no devkit needed: the body mods hold the same shapes. Every body gets its own option in the mod, so your fit for your own body stays.
 
 Sizes that were often closest in our tests:
 

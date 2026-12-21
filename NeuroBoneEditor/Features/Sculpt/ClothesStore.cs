@@ -21,7 +21,10 @@ public sealed class ClothesPreset
     public string? FitName { get; set; }
 }
 
-/// <summary>The saved clothes: one file each in their own "clothes" folder, apart from the sculpts of the skin.</summary>
+/// <summary>
+/// The clothes that are being worked on: one file each in their own "clothes" folder, so they are still there after a restart.
+/// They go once they are put away. What is finished is saved in the mod itself.
+/// </summary>
 public sealed class ClothesStore
 {
     private readonly Logger _logger;
@@ -29,12 +32,13 @@ public sealed class ClothesStore
 
     public List<ClothesPreset> Presets { get; } = new();
 
-    public ClothesStore(IDalamudPluginInterface pi, Logger logger, SculptPresetStore sculpts, NeuroPresetStore links)
+    public ClothesStore(IDalamudPluginInterface pi, Logger logger, SculptPresetStore sculpts)
     {
         _logger = logger;
         _folder = Path.Combine(pi.GetPluginConfigDirectory(), "clothes");
         Load();
-        TakeFromSculpts(sculpts, links);
+        TakeFromSculpts(sculpts);
+        SetAside(sculpts);
     }
 
     public ClothesPreset? Find(Guid id)
@@ -84,6 +88,10 @@ public sealed class ClothesStore
     /// </summary>
     public void Save(ClothesPreset preset)
     {
+        // Put away meanwhile.
+        if (!Presets.Contains(preset))
+            return;
+
         var copy = new ClothesPreset { Version = preset.Version, Id = preset.Id, Name = preset.Name, Item = preset.Item.Copy(), Body = preset.Body, FitName = preset.FitName };
         lock (_waiting)
         {
@@ -162,10 +170,9 @@ public sealed class ClothesStore
     }
 
     /// <summary>In version 0.1.1.6 moved clothes were part of the sculpt of the skin. Those get files of their own.</summary>
-    private void TakeFromSculpts(SculptPresetStore sculpts, NeuroPresetStore links)
+    private void TakeFromSculpts(SculptPresetStore sculpts)
     {
         var settings = sculpts.Settings;
-        var linked = false;
         foreach (var sculpt in sculpts.Presets.Where(s => s.Items.Count > 0).ToList())
         {
             try
@@ -182,11 +189,6 @@ public sealed class ClothesStore
                     settings.OpenClothes.AddRange(taken);
                 if (settings.Shown == sculpt.Id)
                     settings.ShownClothes.AddRange(taken);
-                foreach (var link in links.Presets.Where(l => l.SculptId == sculpt.Id))
-                {
-                    link.ClothesIds.AddRange(taken);
-                    linked = true;
-                }
             }
             catch (Exception ex)
             {
@@ -195,7 +197,35 @@ public sealed class ClothesStore
         }
 
         sculpts.SaveSettings();
-        if (linked)
-            links.Save();
+    }
+
+    /// <summary>Before 0.2.1.0 there was a list of saved refits. Those that are not in use move to a folder next to it, so nothing is lost.</summary>
+    private void SetAside(SculptPresetStore sculpts)
+    {
+        FinishSaving();
+        var folder = Path.Combine(Path.GetDirectoryName(_folder)!, "clothes_old");
+        foreach (var preset in Presets.Where(p => !IsUsed(p, sculpts.Settings)).ToList())
+        {
+            try
+            {
+                Directory.CreateDirectory(folder);
+                File.Move(FileOf(preset), Path.Combine(folder, $"{preset.Id}.json"), true);
+                Presets.Remove(preset);
+            }
+            catch (Exception ex)
+            {
+                _logger.Error($"Could not move the clothes {preset.Name}: {ex}");
+            }
+        }
+    }
+
+    private static bool IsUsed(ClothesPreset preset, SculptSettings settings)
+        => settings.OpenClothes.Contains(preset.Id) || settings.ShownClothes.Contains(preset.Id);
+
+    /// <summary>Forgets clothes that are not open and not on the character anymore.</summary>
+    public void Tidy(SculptSettings settings)
+    {
+        foreach (var preset in Presets.Where(p => !IsUsed(p, settings)).ToList())
+            Remove(preset);
     }
 }

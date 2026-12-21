@@ -16,7 +16,6 @@ public partial class NeuroLinkTab : ITab<MainTabType>
     private readonly NeuroPresetStore _store;
     private readonly NeuroLinkPlugins _plugins;
     private readonly SculptPresetStore _sculpts;
-    private readonly ClothesStore _clothes;
 
     // Delete asks once more, the same as everywhere else: which preset, and until when.
     private (Guid Id, long Until) _sure;
@@ -35,13 +34,12 @@ public partial class NeuroLinkTab : ITab<MainTabType>
     private bool _bridgeRuns;
     private long _lastDrawn = long.MinValue / 2;
 
-    public NeuroLinkTab(ProfileManager profileManager, NeuroPresetStore store, NeuroLinkPlugins plugins, SculptPresetStore sculpts, ClothesStore clothes, NeuroLinkApplier applier, IPlayerState playerState, IObjectTable objectTable, IDalamudPluginInterface pi)
+    public NeuroLinkTab(ProfileManager profileManager, NeuroPresetStore store, NeuroLinkPlugins plugins, SculptPresetStore sculpts, NeuroLinkApplier applier, IPlayerState playerState, IObjectTable objectTable, IDalamudPluginInterface pi)
     {
         _profileManager = profileManager;
         _store = store;
         _plugins = plugins;
         _sculpts = sculpts;
-        _clothes = clothes;
         _applier = applier;
         _playerState = playerState;
         _objectTable = objectTable;
@@ -254,7 +252,6 @@ public partial class NeuroLinkTab : ITab<MainTabType>
             _store.Save();
         }
 
-        DrawClothes(preset);
 
         DrawDesigns(preset);
 
@@ -289,7 +286,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
 
         if (NeuroStyle.Button("Apply to my character", "apply", NeuroStyle.Selected, new Vector2(Im.ContentRegion.Available.X, ButtonHeight * 1.25f)))
             _applier.Apply(preset);
-        CtrlHelper.AddHoverText("Puts this whole look on your character right now.\nA sculpt and fitted clothes set to (none) are taken off.\nOther things set to (none) are left as they are.");
+        CtrlHelper.AddHoverText("Puts this whole look on your character right now.\nA sculpt set to (none) is taken off.\nOther things set to (none) are left as they are.");
 
         if (!string.IsNullOrEmpty(_applier.Status))
             Im.TextWrapped($"{_applier.Status}");
@@ -369,54 +366,6 @@ public partial class NeuroLinkTab : ITab<MainTabType>
             return;
 
         preset.DesignIds = changed;
-        _store.Save();
-    }
-
-    /// <summary>Unlike the others, any number of these can be picked.</summary>
-    private void DrawClothes(NeuroPreset preset)
-    {
-        var ids = preset.ClothesIds;
-        var summary = ids.Count == 0 ? "(none)" : ids.Contains(NeuroPreset.NoSculpt) ? "(take all fitted clothes off)"
-            : string.Join(", ", ids.Select(id => _clothes.Find(id)?.Name ?? "(not found)"));
-        DrawBar("NeuroFit", "Your fitted clothes from the NeuroFit tab, pick as many as you want", NeuroStyle.Clipboard, () =>
-        {
-            Im.Item.SetNextWidthFull();
-            using var combo = Im.Combo.Begin("##pick"u8, $"{summary}");
-            if (!combo)
-                return;
-
-            if (Im.Window.Appearing)
-            {
-                _search = string.Empty;
-                Im.Keyboard.SetFocusHere();
-            }
-
-            Im.Item.SetNextWidthFull();
-            Im.Input.Text("##search"u8, ref _search, "Search..."u8, maxLength: 64);
-            if (Im.Selectable("(none)"u8, ids.Count == 0))
-                ids = [];
-
-            var off = ids.Contains(NeuroPreset.NoSculpt);
-            if (CtrlHelper.Checkbox("(take all fitted clothes off)", ref off))
-                ids = off ? [NeuroPreset.NoSculpt] : [];
-
-            // Deleted ones stay in the list, so they can be unticked.
-            foreach (var (id, name) in _clothes.Presets.Select(c => (c.Id, c.Name)).OrderBy(c => c.Name)
-                         .Concat(ids.Where(i => i != NeuroPreset.NoSculpt && _clothes.Find(i) == null).Select(i => (Id: i, Name: "(not found)"))).ToList())
-            {
-                if (!name.Contains(_search, StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                var on = ids.Contains(id);
-                if (CtrlHelper.Checkbox($"{name}###{id}", ref on))
-                    ids = on ? [.. ids.Where(i => i != NeuroPreset.NoSculpt), id] : ids.Where(i => i != id).ToList();
-            }
-        });
-
-        if (ids == preset.ClothesIds)
-            return;
-
-        preset.ClothesIds = ids;
         _store.Save();
     }
 

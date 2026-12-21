@@ -218,7 +218,7 @@ public sealed partial class SculptTab
 
         if (sizes.Count == 0)
             NeuroStyle.Note("This body has only 1 size.");
-        else
+        else if (preset.Item.Mod.Length > 0)
             DrawManySizes(preset, body, sizes);
         foreach (var group in sizes)
         {
@@ -243,29 +243,16 @@ public sealed partial class SculptTab
         }
     }
 
-    /// <summary>Fits the clothes to another body. A fit for the old body is kept as its own save when it is another body.</summary>
+    /// <summary>Fits the clothes to another body. What was saved in the mod for the old body stays there, as this one gets its own name.</summary>
     private void SetBody(ClothesPreset preset, FitBody? body)
     {
         if (_fitting || _loadingItems)
             return;
 
         TakeStored(true);
-        var fitted = preset.Item.Fitted.Count > 0 || preset.Item.Shapes.Count > 0;
-        var otherBody = preset.Body?.Mod != body?.Mod;
         var baseName = BaseName(preset);
-        var name = body == null ? baseName : $"{baseName} ({body.Label})";
-        var target = preset;
-        if (fitted && otherBody)
-        {
-            // Keep what was made for the old body, and make a new save for this one.
-            var item = preset.Item.Copy();
-            target = _clothes.Add(name, item);
-            _itemMessage = $"Made \"{target.Name}\". \"{preset.Name}\" stays as it was.";
-        }
-        else
-        {
-            target.Name = name;
-        }
+        preset.Name = body == null ? baseName : $"{baseName} ({body.Label})";
+        preset.FitName = null;
 
         // One that could not be loaded before gets another chance.
         if (body != null && BodyFailed(body))
@@ -274,16 +261,13 @@ public sealed partial class SculptTab
             _otherBodies.TryRemove(body.Key + "|loading", out _);
         }
 
-        target.Body = body;
-        target.Item.Shapes.Clear();
-        target.Item.Fitted.Clear();
-        target.Item.FitMarks.Clear();
-        _clothes.Save(target);
-        if (target != preset)
-            OpenSaved(target);
-        else
-            LoadItems(true);
-        _bodyChanged = target.Id;
+        preset.Body = body;
+        preset.Item.Shapes.Clear();
+        preset.Item.Fitted.Clear();
+        preset.Item.FitMarks.Clear();
+        _clothes.Save(preset);
+        LoadItems(true);
+        _bodyChanged = preset.Id;
     }
 
     /// <summary>Tick sizes, such as Small, Medium and Large, and get a refit for each of them with one click.</summary>
@@ -354,7 +338,7 @@ public sealed partial class SculptTab
             if (NeuroStyle.Button($"Refit to {combos} size{(combos == 1 ? string.Empty : "s")}", "makesizes", NeuroStyle.Selected, WideButton(1) with { Y = NeuroStyle.TallButton }))
                 StartSizes(preset, body, sizes);
         }
-        CtrlHelper.AddHoverText($"Makes a refit of these clothes for every ticked size, one after another, each named after its size.\nFrom clothes of a mod, each one is saved into the mod too.\nAt most {most} at once.");
+        CtrlHelper.AddHoverText($"Makes a refit of these clothes for every ticked size, one after another, each named after its size.\nEach one is saved into the mod.\nAt most {most} at once.");
         if (combos > most)
             NeuroStyle.Note($"That is {combos} sizes. Tick fewer, at most {most}.");
     }
@@ -384,7 +368,7 @@ public sealed partial class SculptTab
         {
             if (_sizesTotal > 0 && _bodyChanged == Guid.Empty && _fitAfterLoad == null && !_fitting && !_loadingItems)
             {
-                _itemMessage = $"Made {_sizesTotal} sizes. They are in Your refits{(OpenClothes.Any(c => c.Item.Mod.Length > 0) ? " and saved in the mod" : string.Empty)}.";
+                _itemMessage = $"Made {_sizesTotal} sizes. They are saved in the mod.";
                 _sizesTotal = 0;
             }
 
@@ -399,12 +383,12 @@ public sealed partial class SculptTab
         var name = $"{BaseName(from)} ({body.Label})";
         var made = _clothes.Presets.FirstOrDefault(p => p.Name == name && p.Item.Mod == from.Item.Mod)
             ?? _clothes.Add(name, from.Item.Copy());
-        made.Body = body;
+        (made.Body, made.FitName) = (body, null);
         made.Item.Shapes.Clear();
         made.Item.Fitted.Clear();
         made.Item.FitMarks.Clear();
         _clothes.Save(made);
-        OpenSaved(made);
+        OpenOnly(made);
         _bodyChanged = made.Id;
         _saveNext = made.Id;
     }
