@@ -84,7 +84,7 @@ public class NeuroLinkTab : ITab<MainTabType>
         if (_store.Selected is { } preset)
             DrawPreset(preset);
         else
-            Im.TextWrapped("No presets yet. Press New preset on the left. You can also right-click a profile in the Profiles tab and add it to a preset."u8);
+            Im.TextWrapped("No presets yet. Press New preset on the left. You can also right-click a profile in the NeuroProfiles tab and add it to a preset."u8);
     }
 
     private ulong Character
@@ -232,7 +232,7 @@ public class NeuroLinkTab : ITab<MainTabType>
         }
 
         var sculpts = _sculpts.Presets.Select(s => (s.Id, s.Name)).OrderBy(s => s.Name).Prepend((Id: NeuroPreset.NoSculpt, Name: "(take the sculpt off)")).ToList();
-        if (DrawLink("Skin shape", _sculpts.Settings.WarningAccepted ? "Sculpt preset (experimental)" : "Sculpt preset (open the Sculpt tab first)", NeuroStyle.View,
+        if (DrawLink("Skin shape", _sculpts.Settings.WarningAccepted ? "Sculpt preset (experimental)" : "Sculpt preset (open the NeuroSculpt tab first)", NeuroStyle.View,
                 sculpts, preset.SculptId, out var sculptId))
         {
             preset.SculptId = sculptId;

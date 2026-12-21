@@ -24,7 +24,7 @@ public sealed class RefitterTab(ClothesStore clothes, SculptTab sculpt, NeuroPre
     private readonly HashSet<string> _openMods = new();
     private (string Folder, string Name, string Fit) _picked;
 
-    /// <summary>Goes to the Sculpt tab. Set by the tab bar.</summary>
+    /// <summary>Goes to the NeuroSculpt tab. Set by the tab bar.</summary>
     public Action? GoToSculpt { get; set; }
 
     public ReadOnlySpan<byte> Label
@@ -39,7 +39,7 @@ public sealed class RefitterTab(ClothesStore clothes, SculptTab sculpt, NeuroPre
     private void DrawTop()
     {
         NeuroStyle.Note("Fits clothes from your mods to your body.");
-        NeuroStyle.Note("Shaping your body is in the Sculpt tab.");
+        NeuroStyle.Note("Shaping your body is in the NeuroSculpt tab.");
         if (_message.Length > 0)
             Im.TextWrapped($"{_message}");
 

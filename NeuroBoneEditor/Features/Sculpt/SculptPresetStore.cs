@@ -19,7 +19,7 @@ public sealed class SculptPreset
         => Items.Count > 0;
 }
 
-/// <summary>What is remembered for the Sculpt tab as a whole.</summary>
+/// <summary>What is remembered for the NeuroSculpt tab as a whole.</summary>
 public sealed class SculptSettings
 {
     /// <summary>The user read the warning and made a backup.</summary>

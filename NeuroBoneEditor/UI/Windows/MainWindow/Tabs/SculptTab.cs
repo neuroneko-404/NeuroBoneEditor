@@ -121,7 +121,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     }
 
     public ReadOnlySpan<byte> Label
-        => "Sculpt"u8;
+        => "NeuroSculpt"u8;
 
     public MainTabType Identifier
         => MainTabType.Sculpt;
@@ -158,7 +158,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             // Clothes can have changed in the game meanwhile.
             if (fit && _mesh != null && OpenClothes.Count > 0)
                 LoadItems(true);
-            // Clothes can not be shaped in the Sculpt tab, so back to the skin there.
+            // Clothes can not be shaped in the NeuroSculpt tab, so back to the skin there.
             if (!fit && _piece != null)
                 Pick(null);
         }

@@ -24,7 +24,7 @@ public class ProfilesTab : TwoPanelLayout, ITab<MainTabType>
     }
 
     public override ReadOnlySpan<byte> Label
-        => "Profiles"u8;
+        => "NeuroProfiles"u8;
 
     public MainTabType Identifier
         => MainTabType.Profiles;

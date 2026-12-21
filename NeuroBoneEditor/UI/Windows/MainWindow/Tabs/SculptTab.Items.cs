@@ -9,7 +9,7 @@ using Penumbra.GameData.Files;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs;
 
-/// <summary>The optional part of the Sculpt tab: clothes and hats next to the body, that can be moved, shaped and fitted.</summary>
+/// <summary>The optional part of the NeuroSculpt tab: clothes and hats next to the body, that can be moved, shaped and fitted.</summary>
 public sealed partial class SculptTab
 {
     private const int MaxFound = 60;
@@ -1131,7 +1131,7 @@ public sealed partial class SculptTab
             if (NeuroStyle.Button("Refit this", $"refit{piece.Key}", NeuroStyle.Selected, WideButton(1) with { Y = NeuroStyle.TallButton }))
                 Fit([piece], inMod ? preset : null);
         }
-        CtrlHelper.AddHoverText(!piece.CanFit ? piece.FollowsHead ? "Hair, hats and earrings are not fitted like clothes.\nThey follow the sculpt of your head by themselves, here and in the game. Shape your head in the Sculpt tab." : "This sits on your head, so there is nothing to fit."
+        CtrlHelper.AddHoverText(!piece.CanFit ? piece.FollowsHead ? "Hair, hats and earrings are not fitted like clothes.\nThey follow the sculpt of your head by themselves, here and in the game. Shape your head in the NeuroSculpt tab." : "This sits on your head, so there is nothing to fit."
             : inMod ? "One click and it is done: fits only this piece to your body and saves it into the mod.\nThe original stays in the mod, so you can always go back."
             : "One click and it is done: fits only this piece to your body.");
         if (!Settings.Advanced)
@@ -1483,6 +1483,8 @@ public sealed partial class SculptTab
                     {
                         List<ModModels.Model> models;
                         var modFiles = item.Mod.Length == 0 ? null : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                        // Only the files of the mod itself, before those the character wears are added, for NeuroStitch.
+                        IReadOnlyDictionary<string, string> own = sources.Files;
                         if (item.Mod.Length == 0)
                         {
                             // Hair you wear is part of you, the same as in Sculpt, so it is not here a second time.
@@ -1503,6 +1505,7 @@ public sealed partial class SculptTab
                                 options = pick?.Options ?? options;
                             }
                             models = mod.Find(options, all: modFiles);
+                            own = new Dictionary<string, string>(modFiles!, StringComparer.OrdinalIgnoreCase);
                             // The files of the mod win over those the character wears now, such as the same item without the mod.
                             foreach (var (gamePath, file) in sources.Files)
                                 modFiles!.TryAdd(gamePath, file);
@@ -1515,6 +1518,7 @@ public sealed partial class SculptTab
                         var files = modFiles ?? sources.Files;
                         foreach (var piece in loaded)
                         {
+                            piece.Files = own;
                             if (modFiles != null)
                                 modFiles[piece.Source.GamePath.ToLowerInvariant()] = piece.Source.File;
 

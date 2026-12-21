@@ -95,7 +95,7 @@ public sealed class SculptItem
         };
 }
 
-/// <summary>One model of an item, as drawn in the Sculpt tab.</summary>
+/// <summary>One model of an item, as drawn in the NeuroSculpt tab.</summary>
 public sealed class SculptPiece
 {
     public readonly SculptItem Item;
@@ -104,6 +104,9 @@ public sealed class SculptPiece
 
     /// <summary>The file it came from.</summary>
     public readonly ModModels.Model Source;
+
+    /// <summary>The files of the mod it came from, by game path, with the options that were picked. For NeuroStitch.</summary>
+    public IReadOnlyDictionary<string, string> Files { get; set; } = new Dictionary<string, string>();
     public readonly string ShapeKey;
 
     /// <summary>The same clothes to use brushes on, together with the skin they bring along.</summary>

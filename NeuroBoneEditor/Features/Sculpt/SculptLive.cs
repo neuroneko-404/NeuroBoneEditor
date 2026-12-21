@@ -186,6 +186,44 @@ public sealed class SculptLive : IDisposable
         return string.Empty;
     }
 
+    /// <summary>The folder of Penumbra, where every mod has its own folder.</summary>
+    public string ModRoot
+        => new GetModDirectory(_pi).Invoke();
+
+    /// <summary>Adds a mod written into the folder of Penumbra, and turns it on, over the mods it was made from.</summary>
+    /// <param name="from">The folders of the mods it was made from.</param>
+    /// <returns>What to tell the user if something went wrong, or empty.</returns>
+    public string AddNewMod(Sources sources, string folder, IEnumerable<string> from)
+    {
+        var added = new AddMod(_pi).Invoke(folder);
+        if (added != PenumbraApiEc.Success)
+        {
+            _logger.Error($"Penumbra did not add {folder}: {added}");
+            return $"The mod was written, but Penumbra did not add it ({added}). Press Rediscover in Penumbra to find it.";
+        }
+
+        // Above the mods it came from, so its pieces are the ones shown where they change the same files.
+        var collection = Collection(sources);
+        var priority = 0;
+        foreach (var mod in from.Where(m => m.Length > 0).Distinct())
+        {
+            if (new GetCurrentModSettings(_pi).Invoke(collection, mod).Item2 is { } settings)
+                priority = Math.Max(priority, settings.Item2 + 1);
+        }
+
+        var enabled = new TrySetMod(_pi).Invoke(collection, folder, true);
+        if (priority > 0)
+            new TrySetModPriority(_pi).Invoke(collection, folder, priority);
+        if (enabled is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged))
+        {
+            _logger.Error($"Penumbra did not turn {folder} on: {enabled}");
+            return $"The mod is in Penumbra, but it could not be turned on ({enabled}). Turn it on in Penumbra.";
+        }
+
+        Redraw();
+        return string.Empty;
+    }
+
     /// <summary>Turns a mod on or off in Penumbra, for the character's collection.</summary>
     public string SetEnabled(Sources sources, SculptItem item, bool enabled)
     {

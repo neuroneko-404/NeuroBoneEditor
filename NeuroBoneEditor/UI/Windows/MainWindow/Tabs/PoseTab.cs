@@ -99,7 +99,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
     }
 
     public ReadOnlySpan<byte> Label
-        => "Pose Editor"u8;
+        => "NeuroPose"u8;
 
     public MainTabType Identifier
         => MainTabType.Pose;
