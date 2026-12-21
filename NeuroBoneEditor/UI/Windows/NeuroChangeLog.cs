@@ -38,7 +38,8 @@ public class NeuroChangeLog
         Add0_2_0_5,
         Add0_2_0_6,
         Add0_2_0_7,
-        Add0_2_0_8
+        Add0_2_0_8,
+        Add0_2_0_9
     };
 
     private readonly PluginConfiguration _configuration;
@@ -459,4 +460,15 @@ public class NeuroChangeLog
             .RegisterEntry("[NeuroFit] 1 neuro whipped 3 min (293 total)"u8)
             .RegisterEntry("[Sculpt] 1 neuro whipped 1 min (105 total)"u8)
             .RegisterEntry("[Other] 1 neuro whipped 4 min (234 total)"u8);
+
+    private static void Add0_2_0_9(Changelog log)
+        => log.NextVersion("Version 0.2.0.9 - Toggles that work by themselves"u8)
+            .RegisterEntry("Toggles now work by themselves: with every size, with or without a Neuro fit, and without this plugin."u8)
+            .RegisterEntry("Making a toggle no longer adds a Neuro fit to the mod."u8)
+            .RegisterEntry("Deleting the last fit keeps your toggles."u8)
+            .RegisterEntry("Made toggles before? Press Save toggles in mod once for that mod."u8)
+            .RegisterEntry("The original files of the mod stay. Deleting the toggles puts the mod back as it was."u8)
+            .RegisterEntry("[NeuroFit] 1 neuro whipped 2 min (295 total)"u8)
+            .RegisterEntry("[Sculpt] 1 neuro whipped 1 min (106 total)"u8)
+            .RegisterEntry("[Other] 1 neuro whipped 4 min (238 total)"u8);
 }

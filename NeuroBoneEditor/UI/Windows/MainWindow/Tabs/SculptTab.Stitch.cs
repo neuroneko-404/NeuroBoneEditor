@@ -760,7 +760,7 @@ public sealed partial class SculptTab
                 }
 
                 // A fit saved in its mod is fitted already: only the parts hidden since are taken out.
-                var model = ModOptionWriter.IsOurs(piece.Source.File) && !ModOptionWriter.IsOriginal(piece.Source.File)
+                var model = ModOptionWriter.IsOurs(piece.Source.File)
                     ? piece.Item.Off.GetValueOrDefault(piece.ShapeKey) is { } off ? ModelMeshLoader.Hide(bytes, off) ?? bytes : bytes
                     : Reshaped(piece, bytes, sources, piece.Item.MatchBones ? bones : null, pbd) ?? bytes;
 

@@ -930,7 +930,7 @@ public sealed partial class SculptTab
         {
             SaveToggles(preset, item, pieces);
         }
-        CtrlHelper.AddHoverText($"Puts the ticked toggles in the options of the mod in Penumbra, under \"{ModOptionWriter.SwitchGroup}\".\nOn: that part is hidden. Off: it shows again.\nParts you hid here become toggles by themselves if nothing is ticked.\n\nWith Neuro fit on Off they work too, unless the mod has more sizes of that piece.\nNo ticks here? Then this takes the toggles out again.");
+        CtrlHelper.AddHoverText($"Puts the ticked toggles in the options of the mod in Penumbra, under \"{ModOptionWriter.SwitchGroup}\".\nOn: that part is hidden. Off: it shows again.\nParts you hid here become toggles by themselves if nothing is ticked.\n\nThey work by themselves: with every size, with or without a Neuro fit, and without this plugin.\nNo ticks here? Then this takes the toggles out again.");
     }
 
     /// <summary>Whether everything this toggle hides is hidden here already.</summary>
@@ -939,6 +939,8 @@ public sealed partial class SculptTab
 
     private void SaveToggles(ClothesPreset preset, SculptItem item, List<SculptPiece> pieces)
     {
+        // Only when these clothes have a fit in the mod: its hidden parts are cut out, and a toggle has to be able to show them.
+        var hasFit = FitsOf(item)?.Options.Contains(SculptLive.OptionName(preset)) == true;
         if (item.SwitchParts.Count == 0)
         {
             var hides = pieces.Any(p => p.Parts.Any(n => p.IsOff(n.Id)));
@@ -957,7 +959,7 @@ public sealed partial class SculptTab
             // Everything was unticked: the toggles go. Parts that are hidden here have to stay hidden without them.
             if (there)
             {
-                if (hides)
+                if (hides && hasFit)
                     AddToMod(preset, pieces);
                 else
                     ChangeMod(item, () => _live.RemoveSwitches(_sources!, item, OthersToggles(preset)));
@@ -981,7 +983,38 @@ public sealed partial class SculptTab
             _clothes.Save(preset);
         }
 
-        AddToMod(preset, pieces);
+        if (hasFit && pieces.Any(p => TogglesOf(p).Any(t => item.SwitchParts.ContainsKey(t.Attribute) && IsHiddenHere(p, t))))
+        {
+            AddToMod(preset, pieces);
+            return;
+        }
+
+        var switches = new List<PartSwitch>();
+        var (dropped, hidden) = (new HashSet<string>(), new HashSet<string>());
+        foreach (var piece in pieces)
+        {
+            foreach (var toggle in TogglesOf(piece))
+            {
+                if (!item.SwitchParts.TryGetValue(toggle.Attribute, out var name))
+                {
+                    dropped.Add(toggle.Attribute);
+                    continue;
+                }
+
+                switches.Add(name.Trim() is { Length: > 0 } given ? toggle with { Name = $"Hide {given}" } : toggle);
+                if (IsHiddenHere(piece, toggle))
+                    hidden.Add(toggle.Attribute);
+            }
+
+            // Toggles had numbers instead of the code of their part before, and those can mean another part now.
+            dropped.UnionWith(Enumerable.Range(1, 32).Select(n => ModelMeshLoader.SwitchAttribute(piece.Key, $"{n}")).Where(a => !item.SwitchParts.ContainsKey(a)));
+        }
+
+        // Another save of the same mod can still use them.
+        dropped.ExceptWith(OthersToggles(preset));
+        ChangeMod(item, () => _live.SaveToggles(_sources!, item, switches.DistinctBy(s => s.Attribute).ToList(), dropped, hidden));
+        _mods.Remove(item.Mod);
+        LoadItems(true);
     }
 
     /// <summary>The fits saved in the mod, to turn on, off or delete.</summary>
@@ -1613,7 +1646,6 @@ public sealed partial class SculptTab
             var models = new Dictionary<string, byte[]>();
             var switches = new List<PartSwitch>();
             var hiddenHere = new HashSet<string>();
-            var originals = new Dictionary<string, byte[]?>();
             var dropped = new HashSet<string>();
             foreach (var piece in pieces)
             {
@@ -1640,7 +1672,6 @@ public sealed partial class SculptTab
                 dropped.UnionWith(parts.Select(t => t.Attribute).Except(picked.Select(t => t.Attribute)));
                 if (picked.Count > 0)
                     changed = listening;
-                originals[piece.Source.GamePath] = picked.Count > 0 ? ModelMeshLoader.AddSwitches(bytes, piece.Source.GamePath).Model : null;
 
                 models[piece.Source.GamePath] = changed;
             }
@@ -1653,7 +1684,7 @@ public sealed partial class SculptTab
 
             // Another save of the same mod can still use them.
             dropped.ExceptWith(OthersToggles(preset));
-            _itemMessage = before + _live.AddToMod(sources, preset, models, switches, dropped, hiddenHere, originals);
+            _itemMessage = before + _live.AddToMod(sources, preset, models, switches, dropped, hiddenHere);
             _modFits.Remove(item.Mod);
             _mods.Remove(item.Mod);
             _modSwitches.Remove(item.Mod);
@@ -1809,7 +1840,7 @@ public sealed partial class SculptTab
                         {
                             // Hair you wear is part of you, the same as in Sculpt, so it is not here a second time. In NeuroStitch things can be sewn onto it.
                             models = sources.Worn.Where(w => ModModels.IsItem(w.GamePath) && !body.Contains(w.GamePath) && (withHair || !w.GamePath.Contains("/obj/hair/", StringComparison.OrdinalIgnoreCase)))
-                                .Select(w => new ModModels.Model(w.GamePath, w.Resolved, null)).ToList();
+                                .Select(w => new ModModels.Model(w.GamePath, ModOptionWriter.Untouched(w.Resolved), null)).ToList();
                         }
                         else
                         {

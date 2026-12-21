@@ -36,6 +36,7 @@ public static class ModOptionWriter
         if (option == Off)
             throw new ArgumentException("This name is taken.", nameof(option));
 
+        Listen(mod, backups, restore: true);
         var (meta, together, groupFiles, groups) = Open(mod);
         var metaFile = Path.Combine(mod, "meta.json");
         var (file, group) = groups.FirstOrDefault(g => (string?)g.Group["Name"] == GroupName);
@@ -129,14 +130,13 @@ public static class ModOptionWriter
         if (option == Off)
             return false;
 
+        Listen(mod, backups, restore: true);
         var (meta, together, _, groups) = Open(mod);
         var (file, group) = groups.FirstOrDefault(g => (string?)g.Group["Name"] == GroupName);
         if (group?["Options"] is not JArray options || options.OfType<JObject>().FirstOrDefault(o => (string?)o["Name"] == option) is not { } entry)
             return false;
 
-        // The last fit takes the originals under "Off" along too.
-        var last = options.OfType<JObject>().Count(o => (string?)o["Name"] != Off) == 1;
-        var models = options.OfType<JObject>().Where(o => o == entry || last).SelectMany(o => (o["Files"] as JObject)?.Properties() ?? []).Select(p => (string?)p.Value).OfType<string>().ToList();
+        var models = (entry["Files"] as JObject)?.Properties().Select(p => (string?)p.Value).OfType<string>().ToList() ?? [];
         Backup(mod, file, backups);
         entry.Remove();
         group["DefaultSettings"] = 0;
@@ -155,13 +155,7 @@ public static class ModOptionWriter
         }
 
         // The mod does not know about them anymore, so now they can go.
-        if (last)
-            options.Clear();
         DeleteUnused(mod, models, group);
-
-        // Without any of these models the ticks have nothing left to hide.
-        if (!options.OfType<JObject>().Any(o => (string?)o["Name"] != Off))
-            RemoveSwitches(mod, backups);
         return true;
     }
 
@@ -267,73 +261,211 @@ public static class ModOptionWriter
     }
 
     /// <summary>
-    /// Lets the toggles work without a fit too: the choice "Off" gets the model as the mod came, but listening to the toggles.
-    /// Only for models of which the mod always uses one and the same file, or "Off" would show the wrong size.
+    /// Makes the toggles work by themselves, whatever size or fit is chosen: every version of a piece with a toggle gets a copy that
+    /// listens to it, and the options point to that copy. The files of the mod stay, and <see cref="NotesFile"/> remembers which one it was.
+    /// Without toggles, everything points to the files of the mod again.
     /// </summary>
-    /// <param name="originals">For every game path the listening original, or null to take it out.</param>
-    public static void SetOriginals(string mod, IReadOnlyDictionary<string, byte[]?> originals, string backups)
+    /// <param name="restore">Point everything to the files of the mod for now, to change the options. Call it again without this afterwards.</param>
+    public static void Listen(string mod, string backups, bool restore = false)
     {
+        var folder = Path.Combine(mod, Folder, Originals);
         var (meta, together, _, groups) = Open(mod);
-        var (file, group) = groups.FirstOrDefault(g => (string?)g.Group["Name"] == GroupName);
-        if ((group?["Options"] as JArray)?.OfType<JObject>().FirstOrDefault(o => (string?)o["Name"] == Off) is not { } off)
+        var metaFile = Path.Combine(mod, "meta.json");
+        var switchGroup = groups.FirstOrDefault(g => (string?)g.Group["Name"] == SwitchGroup).Group;
+        if (switchGroup == null && !Directory.Exists(folder))
             return;
 
-        var always = together ? meta["DefaultData"] as JObject : Read(Path.Combine(mod, "default_mod.json"));
-        var others = groups.Where(g => !IsOwnGroup((string?)g.Group["Name"] ?? string.Empty)).Select(g => g.Group).ToList();
-        if (off["Files"] is not JObject files)
-            off["Files"] = files = new JObject();
-        var (replaced, changed) = (new List<string>(), false);
-        foreach (var (gamePath, bytes) in originals)
+        // The attributes with a toggle, by the item they belong to: atrx_neuro_e6039_top_all.
+        var prefix = ModelMeshLoader.SwitchAttribute(string.Empty, string.Empty).TrimEnd('_') + "_";
+        var wanted = ((switchGroup?["Options"] as JArray)?.OfType<JObject>() ?? []).Select(AttributeOf).OfType<string>()
+            .Where(n => n.StartsWith(prefix, StringComparison.Ordinal) && n.LastIndexOf('_') > prefix.Length)
+            .GroupBy(n => n[prefix.Length..n.LastIndexOf('_')]).ToDictionary(g => g.Key, g => g.ToHashSet());
+
+        // Everything that can point to a model, with the file it is written in.
+        var places = new List<(string File, JObject Root, JObject Files)>();
+        void Look(string file, JObject root, JObject? data)
         {
-            string? made = null;
-            if (bytes != null && IsAlwaysTheSame(always, others, gamePath))
-            {
-                var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))[..8];
-                made = Path.Combine(Folder, Originals, $"{Path.GetFileNameWithoutExtension(gamePath)}_{hash}.mdl");
-                var target = Path.Combine(mod, made);
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.WriteAllBytes(target + ".tmp", bytes);
-                File.Move(target + ".tmp", target, true);
-                made = made.Replace('/', '\\');
-            }
-
-            var old = (string?)files[gamePath];
-            if (old == made)
-                continue;
-
-            changed = true;
-            if (old != null)
-                replaced.Add(old);
-            if (made == null)
-                files.Remove(gamePath);
-            else
-                files[gamePath] = made;
+            if (data?["Files"] is JObject files)
+                places.Add((file, root, files));
         }
 
-        if (!changed)
-            return;
+        var changed = new Dictionary<string, JObject>();
+        var defaultFile = Path.Combine(mod, "default_mod.json");
+        if (together)
+            Look(metaFile, meta, meta["DefaultData"] as JObject);
+        else if (Read(defaultFile) is { } always)
+            Look(defaultFile, always, always);
+        foreach (var (file, group) in groups)
+        {
+            var root = together ? meta : group;
+            foreach (var data in ((group["Options"] as JArray)?.OfType<JObject>() ?? []).Concat((group["Containers"] as JArray)?.OfType<JObject>() ?? []))
+            {
+                // 0.2.0.8 put the original here, which is not needed anymore.
+                if ((string?)group["Name"] == GroupName && (string?)data["Name"] == Off)
+                {
+                    if (data["Files"] is JObject { Count: > 0 } old)
+                    {
+                        old.RemoveAll();
+                        changed[file] = root;
+                    }
+                }
+                else
+                {
+                    Look(file, root, data);
+                }
+            }
+        }
 
-        Backup(mod, file, backups);
-        Write(file, together ? meta : group!);
-        DeleteUnused(mod, replaced, group!);
+        var notes = Notes(mod);
+        var entries = places.SelectMany(p => p.Files.Properties().Where(f => ModModels.IsItem(f.Name) && f.Value.Type == JTokenType.String).Select(f =>
+        {
+            var now = (string)f.Value!;
+            return (p.File, p.Root, Entry: f, Now: now, From: notes.TryGetValue(Same(now), out var note) && File.Exists(OnDisk(mod, note.From)) ? note.From : now, Key: ModModels.KeyOf(f.Name));
+        })).ToList();
+
+        // Copies that were made before are used again, unless the mod has a newer file.
+        var made = new System.Collections.Concurrent.ConcurrentDictionary<(string From, string Key), string?>();
+        var before = notes.GroupBy(n => (Same(n.Value.From), n.Value.Key)).ToDictionary(g => g.Key, g => g.First().Key);
+        if (!restore && wanted.Count > 0)
+        {
+            Directory.CreateDirectory(folder);
+            System.Threading.Tasks.Parallel.ForEach(entries.Where(e => wanted.ContainsKey(e.Key)).DistinctBy(e => (Same(e.From), e.Key)), new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 }, e =>
+            {
+                var source = OnDisk(mod, e.From);
+                if (e.From.Contains("..") || !source.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) || !File.Exists(source))
+                    return;
+
+                var id = (Same(e.From), e.Key);
+                if (before.GetValueOrDefault(id) is { } there && File.Exists(OnDisk(mod, there)) && File.GetLastWriteTimeUtc(OnDisk(mod, there)) >= File.GetLastWriteTimeUtc(source))
+                {
+                    made[id] = there.Replace('/', '\\');
+                    return;
+                }
+
+                byte[] bytes;
+                List<PartSwitch> parts;
+                try
+                {
+                    var original = File.ReadAllBytes(source);
+                    // Fits that were saved with toggles listen already.
+                    if (new Penumbra.GameData.Files.MdlFile(original).Attributes.Any(wanted[e.Key].Contains))
+                        return;
+
+                    (bytes, parts) = ModelMeshLoader.AddSwitches(original, e.Entry.Name);
+                }
+                catch (Exception ex) when (ex is not (IOException or UnauthorizedAccessException))
+                {
+                    // A model that can not be read stays as it is.
+                    return;
+                }
+
+                if (!parts.Any(p => wanted[e.Key].Contains(p.Attribute)))
+                    return;
+
+                // Named after where it came from too, so two sizes with the same shape do not share a file.
+                var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData([.. System.Security.Cryptography.SHA256.HashData(bytes), .. System.Text.Encoding.UTF8.GetBytes(Same(e.From))]))[..12];
+                var relative = Path.Combine(Folder, Originals, $"{Path.GetFileNameWithoutExtension(e.Entry.Name)}_{hash}.mdl".ToLowerInvariant());
+                var target = Path.Combine(mod, relative);
+                File.WriteAllBytes(target + ".tmp", bytes);
+                File.Move(target + ".tmp", target, true);
+                made[id] = relative.Replace('/', '\\');
+            });
+        }
+
+        foreach (var e in entries)
+        {
+            var copy = made.GetValueOrDefault((Same(e.From), e.Key));
+            var value = copy ?? e.From;
+            if (copy != null)
+                notes[Same(copy)] = (e.From, e.Key);
+            if (value == e.Now)
+                continue;
+
+            e.Entry.Value = value;
+            changed[e.File] = e.Root;
+        }
+
+        // The notes are complete before anything points to a copy.
+        if (notes.Count > 0)
+            WriteNotes(mod, notes);
+        foreach (var (file, root) in changed)
+        {
+            Backup(mod, file, backups);
+            Write(file, root);
+        }
+
+        if (!restore)
+            TidyCopies(mod, notes, places.SelectMany(p => p.Files.Properties()).Select(p => Same((string?)p.Value ?? string.Empty)).ToHashSet());
     }
 
-    /// <summary>Whether the mod uses the same file for a model whatever is chosen, so no sizes or other versions of it.</summary>
-    private static bool IsAlwaysTheSame(JObject? always, List<JObject> groups, string gamePath)
+    /// <summary>Which file of the mod every listening copy was made from.</summary>
+    private const string NotesFile = "made_from.json";
+
+    private static string Same(string file)
+        => file.Replace('\\', '/').ToLowerInvariant();
+
+    private static string OnDisk(string mod, string relative)
+        => Path.Combine(mod, relative.Replace('\\', '/'));
+
+    private static Dictionary<string, (string From, string Key)> Notes(string mod)
     {
-        static string Same(string path)
-            => path.Replace('\\', '/').ToLowerInvariant();
+        try
+        {
+            return Read(Path.Combine(mod, Folder, Originals, NotesFile))?.Properties().Where(p => p.Value is JObject)
+                .Select(p => (p.Name, From: (string?)p.Value["From"], Key: (string?)p.Value["Key"])).Where(p => p.From != null && p.Key != null && !p.From.Contains(".."))
+                .ToDictionary(p => Same(p.Name), p => (p.From!, p.Key!)) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
 
-        var wanted = Same(gamePath);
-        string? In(JObject? data, string list)
-            => (data?[list] as JObject)?.Properties().FirstOrDefault(p => Same(p.Name) == wanted) is { } found ? Same((string?)found.Value ?? string.Empty) : null;
+    private static void WriteNotes(string mod, Dictionary<string, (string From, string Key)> notes)
+        => Write(Path.Combine(mod, Folder, Originals, NotesFile), new JObject(notes.OrderBy(n => n.Key, StringComparer.Ordinal).Select(n => new JProperty(n.Key, new JObject { ["From"] = n.Value.From, ["Key"] = n.Value.Key }))));
 
-        var containers = groups.Select(g => (Group: g, All: ((g["Options"] as JArray)?.OfType<JObject>() ?? []).Concat((g["Containers"] as JArray)?.OfType<JObject>() ?? []).ToList())).ToList();
-        var everywhere = containers.SelectMany(c => c.All).Append(always).ToList();
-        if (everywhere.Any(d => In(d, "FileSwaps") != null) || everywhere.Select(d => In(d, "Files")).OfType<string>().Distinct().Count() != 1)
-            return false;
+    /// <summary>Deletes listening copies that nothing points to anymore. Never touches anything outside of their own folder.</summary>
+    private static void TidyCopies(string mod, Dictionary<string, (string From, string Key)> notes, HashSet<string> used)
+    {
+        var folder = Path.Combine(mod, Folder, Originals);
+        if (!Directory.Exists(folder))
+            return;
 
-        return In(always, "Files") != null || containers.Any(c => (string?)c.Group["Type"] == "Single" && c.All.Count > 0 && c.All.All(d => In(d, "Files") != null));
+        try
+        {
+            foreach (var file in Directory.GetFiles(folder, "*.mdl").Where(f => !used.Contains(Same($"{Folder}/{Originals}/{Path.GetFileName(f)}"))))
+                File.Delete(file);
+            var left = notes.Where(n => used.Contains(n.Key)).ToDictionary(n => n.Key, n => n.Value);
+            if (left.Count > 0)
+            {
+                if (left.Count != notes.Count)
+                    WriteNotes(mod, left);
+                return;
+            }
+
+            File.Delete(Path.Combine(folder, NotesFile));
+            foreach (var empty in new[] { folder, Path.Combine(mod, Folder) })
+                if (Directory.Exists(empty) && !Directory.EnumerateFileSystemEntries(empty).Any())
+                    Directory.Delete(empty);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A copy that is left behind is not used by anything.
+        }
+    }
+
+    /// <summary>For every listening copy in a mod, the file of the mod it was made from. Both relative, with forward slashes; the copy in lower case.</summary>
+    public static Dictionary<string, string> MadeFrom(string mod)
+        => Directory.Exists(Path.Combine(mod, Folder, Originals))
+            ? Notes(mod).Where(n => File.Exists(OnDisk(mod, n.Value.From))).ToDictionary(n => n.Key, n => n.Value.From.Replace('\\', '/'))
+            : [];
+
+    /// <summary>The file of the mod that a listening copy was made from, or the same file if it is no such copy.</summary>
+    public static string Untouched(string file)
+    {
+        var path = file.Replace('\\', '/');
+        var at = path.IndexOf($"/{Folder}/{Originals}/", StringComparison.OrdinalIgnoreCase);
+        return at > 0 && MadeFrom(path[..at]).GetValueOrDefault(Same(path[(at + 1)..])) is { } from ? Path.Combine(path[..at], from) : file;
     }
 
     /// <summary>Gives a fit another name. Its place in the list stays, so Penumbra keeps wearing it.</summary>
@@ -416,9 +548,6 @@ public static class ModOptionWriter
     /// <summary>Deletes models made by this class that no option uses anymore. Never touches anything outside of its own folder.</summary>
     private static void DeleteUnused(string mod, List<string> files, JObject group)
     {
-        static string Same(string file)
-            => file.Replace('\\', '/').ToLowerInvariant();
-
         var used = (group["Options"] as JArray)?.OfType<JObject>().SelectMany(o => (o["Files"] as JObject)?.Properties() ?? [])
             .Select(p => Same((string?)p.Value ?? string.Empty)).ToHashSet() ?? [];
         var own = Path.GetFullPath(Path.Combine(mod, Folder)) + Path.DirectorySeparatorChar;
@@ -463,10 +592,6 @@ public static class ModOptionWriter
     /// <summary>Whether a file was made by this class, so it already has the fit in it.</summary>
     public static bool IsOurs(string file)
         => file.Replace('\\', '/').Contains($"/{Folder}/", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>Whether a file is the untouched model that is used while no fit is on, see <see cref="SetOriginals"/>.</summary>
-    public static bool IsOriginal(string file)
-        => file.Replace('\\', '/').Contains($"/{Folder}/{Originals}/", StringComparison.OrdinalIgnoreCase);
 
     private static JObject NewOption(string name, bool together)
     {

@@ -22,6 +22,12 @@ public sealed partial class ModModels
     private readonly JObject? _always;
     private readonly List<Group> _groups = new();
 
+    // Copies with toggles, and the file of the mod they were made from: that one is what everything here is about.
+    private readonly Dictionary<string, string> _madeFrom;
+
+    private string Untouched(string file)
+        => _madeFrom.Count > 0 && _madeFrom.TryGetValue(file.Replace('\\', '/').ToLowerInvariant(), out var from) ? from : file;
+
     /// <summary>One model of the mod.</summary>
     /// <param name="Attributes">Which parts of the model are shown, one bit each, or null if the mod does not say.</param>
     /// <param name="Off">Attributes by name that the options turn off.</param>
@@ -33,6 +39,7 @@ public sealed partial class ModModels
     public ModModels(string folder)
     {
         _folder = folder;
+        _madeFrom = ModOptionWriter.MadeFrom(folder);
         var meta = Read(Path.Combine(folder, "meta.json")) ?? new JObject();
 
         // Newer mods keep everything in one file, older ones have a file for every group.
@@ -67,7 +74,7 @@ public sealed partial class ModModels
     /// </summary>
     public bool IsRetargeted(string group, string option)
         => _groups.Where(g => g.Name == group).SelectMany(g => g.Options).Where(o => o.Name == option)
-            .Any(o => (o.Data["Files"] as JObject)?.Properties().Any(f => ((string?)f.Value ?? string.Empty).Replace('\\', '/').StartsWith("Body Retarget/", StringComparison.OrdinalIgnoreCase)) == true);
+            .Any(o => (o.Data["Files"] as JObject)?.Properties().Any(f => Untouched((string?)f.Value ?? string.Empty).Replace('\\', '/').StartsWith("Body Retarget/", StringComparison.OrdinalIgnoreCase)) == true);
 
     /// <summary>What is chosen in every group when nobody chose anything.</summary>
     public Dictionary<string, List<string>> Defaults()
@@ -101,9 +108,9 @@ public sealed partial class ModModels
                 foreach (var (gamePath, file) in list)
                 {
                     if (all != null && (string?)file is { Length: > 0 } any && !any.Contains(".."))
-                        all.TryAdd(gamePath.Replace('\\', '/').ToLowerInvariant(), Path.Combine(_folder, any.Replace('\\', '/')));
+                        all.TryAdd(gamePath.Replace('\\', '/').ToLowerInvariant(), Path.Combine(_folder, Untouched(any).Replace('\\', '/')));
                     if (IsItem(gamePath) && (string?)file is { Length: > 0 } path)
-                        files.TryAdd(gamePath.Replace('\\', '/').ToLowerInvariant(), path.Replace('\\', '/'));
+                        files.TryAdd(gamePath.Replace('\\', '/').ToLowerInvariant(), Untouched(path).Replace('\\', '/'));
                 }
             }
 
@@ -184,7 +191,7 @@ public sealed partial class ModModels
         => _groups.SelectMany(g => g.Name == ModOptionWriter.GroupName ? [] : g.Options.Select(o => o.Data).Concat(g.Containers)).Append(_always)
             .SelectMany(d => (d?["Files"] as JObject)?.Properties() ?? [])
             .Where(p => IsItem(p.Name) && KeyOf(p.Name).Split('_')[^1] is "top" or "dwn")
-            .Select(p => new Model(p.Name.Replace('\\', '/').ToLowerInvariant(), Path.Combine(_folder, ((string?)p.Value ?? string.Empty).Replace('\\', '/')), null))
+            .Select(p => new Model(p.Name.Replace('\\', '/').ToLowerInvariant(), Path.Combine(_folder, Untouched((string?)p.Value ?? string.Empty).Replace('\\', '/')), null))
             .Where(m => !m.File.Contains("..") && File.Exists(m.File)).DistinctBy(m => m.File.ToLowerInvariant()).Take(12).ToList();
 
     private static IEnumerable<(string Item, ushort Mask)> Masks(JObject data)

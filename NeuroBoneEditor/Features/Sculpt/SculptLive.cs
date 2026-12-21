@@ -354,6 +354,7 @@ public sealed class SculptLive : IDisposable
         else if (ModOptionWriter.RenameSwitch(mod, attribute, name, Backups) is { } problem)
             return (false, problem);
 
+        ModOptionWriter.Listen(mod, Backups);
         var answer = Reload(item);
         if (answer != PenumbraApiEc.Success)
             return (true, $"It is changed, but Penumbra could not reload the mod ({answer}). Press Reload Mod there.");
@@ -365,23 +366,40 @@ public sealed class SculptLive : IDisposable
     }
 
     /// <summary>Saves pieces into their mod as a new option, and turns that option on.</summary>
-    /// <param name="originals">The models as the mod came but listening to the toggles, or null for those without any.</param>
     /// <param name="hidden">Toggles that are ticked right away, because their part is hidden here.</param>
     /// <returns>What to tell the user.</returns>
-    public string AddToMod(Sources sources, ClothesPreset clothes, Dictionary<string, byte[]> models, IReadOnlyList<PartSwitch> switches, IReadOnlySet<string> dropped, IReadOnlySet<string> hidden, IReadOnlyDictionary<string, byte[]?> originals)
+    public string AddToMod(Sources sources, ClothesPreset clothes, Dictionary<string, byte[]> models, IReadOnlyList<PartSwitch> switches, IReadOnlySet<string> dropped, IReadOnlySet<string> hidden)
     {
         var (item, option) = (clothes.Item, OptionName(clothes));
         ModOptionWriter.Add(Path.Combine(sources.ModFolder, item.Mod), option, models, Backups);
         var ticked = TickedSwitches(sources, item);
         ticked.UnionWith(hidden);
         ModOptionWriter.AddSwitches(Path.Combine(sources.ModFolder, item.Mod), switches, dropped, Backups);
-        ModOptionWriter.SetOriginals(Path.Combine(sources.ModFolder, item.Mod), originals, Backups);
+        ModOptionWriter.Listen(Path.Combine(sources.ModFolder, item.Mod), Backups);
         var answer = Reload(item);
         if (answer == PenumbraApiEc.Success)
             TickSwitches(sources, item, ticked);
         return answer == PenumbraApiEc.Success
             ? $"Saved in the mod. {TurnOn(sources, item, option)}"
             : $"It is saved in the mod, but Penumbra could not reload it ({answer}). Press Reload Mod there.";
+    }
+
+    /// <summary>Puts toggles in a mod. They work for every size and fit of it, and do not need one of our fits.</summary>
+    /// <returns>What to tell the user.</returns>
+    public string SaveToggles(Sources sources, SculptItem item, IReadOnlyList<PartSwitch> switches, IReadOnlySet<string> dropped, IReadOnlySet<string> hidden)
+    {
+        var mod = Path.Combine(sources.ModFolder, item.Mod);
+        var ticked = TickedSwitches(sources, item);
+        ticked.UnionWith(hidden);
+        ModOptionWriter.AddSwitches(mod, switches, dropped, Backups);
+        ModOptionWriter.Listen(mod, Backups);
+        var answer = Reload(item);
+        if (answer != PenumbraApiEc.Success)
+            return $"The toggles are in the mod, but Penumbra could not reload it ({answer}). Press Reload Mod there.";
+
+        TickSwitches(sources, item, ticked);
+        Redraw();
+        return $"The toggles are in the mod, in Penumbra under \"{ModOptionWriter.SwitchGroup}\".";
     }
 
     /// <summary>What is hidden with the ticks now. Penumbra remembers them by their place, which shifts when one before it goes away.</summary>
@@ -459,6 +477,7 @@ public sealed class SculptLive : IDisposable
         var ticked = TickedSwitches(sources, item);
         if (!ModOptionWriter.RemoveSwitches(Path.Combine(sources.ModFolder, item.Mod), Backups, keep))
             return "There were no show and hide ticks in this mod.";
+        ModOptionWriter.Listen(Path.Combine(sources.ModFolder, item.Mod), Backups);
 
         var answer = Reload(item);
         if (answer == PenumbraApiEc.Success)
@@ -472,12 +491,18 @@ public sealed class SculptLive : IDisposable
     public string DeleteFromMod(Sources sources, SculptItem item, string option)
     {
         var on = FindFits(sources, item).On;
-        if (!ModOptionWriter.Remove(Path.Combine(sources.ModFolder, item.Mod), option, Backups))
+        var ticked = TickedSwitches(sources, item);
+        var removed = ModOptionWriter.Remove(Path.Combine(sources.ModFolder, item.Mod), option, Backups);
+        ModOptionWriter.Listen(Path.Combine(sources.ModFolder, item.Mod), Backups);
+        if (!removed)
             return $"\"{option}\" was not in the mod anymore.";
 
         var answer = Reload(item);
         if (answer != PenumbraApiEc.Success)
             return $"It is deleted from the mod, but Penumbra could not reload it ({answer}). Press Reload Mod there.";
+
+        // The toggles stay, also when the last fit is gone.
+        TickSwitches(sources, item, ticked);
 
         // What was chosen can shift when an option before it goes away.
         if (FindFits(sources, item).Options.Count > 0)
@@ -825,7 +850,7 @@ public sealed class SculptLive : IDisposable
             var item = body.Contains(gamePath) ? null : FindItem(items, sources.ModFolder, resolved, gamePath);
             if (item != null && ModOptionWriter.IsOurs(resolved))
             {
-                if (Original(sources.ModFolder, item, gamePath) is { } original && Fits(item, original, gamePath))
+                if ((Original(sources.ModFolder, item, gamePath) ?? (ModOptionWriter.Untouched(resolved) is var from && !ModOptionWriter.IsOurs(from) ? from : null)) is { } original && Fits(item, original, gamePath))
                     resolved = original;
                 else
                     item = null;
