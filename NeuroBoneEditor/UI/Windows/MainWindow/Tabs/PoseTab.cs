@@ -600,6 +600,8 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
                     _logger.Error($"Drawing the pose view failed: {ex}");
                 }
             }
+
+            NeuroStyle.QuietPlaceTip(min);
         }
 
         Im.Text(hint);

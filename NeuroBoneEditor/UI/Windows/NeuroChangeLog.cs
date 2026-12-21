@@ -400,6 +400,7 @@ public class NeuroChangeLog
             .RegisterEntry("NeuroSculpt: painting, saving and opening a sculpt no longer make the game wait."u8)
             .RegisterEntry("NeuroFit: smoother brushes, saving and fitting, also when your clothes follow a sculpt."u8)
             .RegisterEntry("The Studio, black and white looks are gone. There is one 3D view now."u8)
+            .RegisterHighlight("Editing is smoothest in a quiet place in the game. The 3D views tell you when your fps is low."u8)
             .RegisterEntry("The option Update while I sculpt is gone, as the game only changes when you ask."u8)
             .RegisterEntry("[NeuroFit] 1 neuro whipped 6 min (286 total)"u8)
             .RegisterEntry("[Sculpt] 1 neuro whipped 5 min (93 total)"u8)

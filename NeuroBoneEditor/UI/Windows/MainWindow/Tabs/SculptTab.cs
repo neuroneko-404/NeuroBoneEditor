@@ -954,6 +954,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                     _logger.Error($"Drawing the sculpt view failed: {ex}");
                 }
             }
+
+            NeuroStyle.QuietPlaceTip(min);
         }
 
         if (_message.Length > 0)

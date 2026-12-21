@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using Dalamud.Interface.Utility;
 using NeuroBoneEditor.Configuration.Data;
+using NeuroBoneEditor.Features;
 
 namespace NeuroBoneEditor.UI.Windows.Controls;
 
@@ -109,6 +111,26 @@ public static class NeuroStyle
     {
         using var red = Im.Color.Push(ImGuiColor.Text, Wrong);
         Im.TextWrapped(text);
+    }
+
+    private static readonly SlowGame Slow = new();
+    private static long _lastView;
+
+    /// <summary>A tip in the free corner of a 3D view, only while the game itself is slow.</summary>
+    /// <param name="corner">The top left of the view.</param>
+    public static void QuietPlaceTip(Vector2 corner)
+    {
+        var now = Stopwatch.GetTimestamp();
+        var slow = Slow.Next(Stopwatch.GetElapsedTime(_lastView, now).TotalMilliseconds);
+        _lastView = now;
+        if (!slow)
+            return;
+
+        var scale = ImGuiHelpers.GlobalScale;
+        var at = corner + new Vector2(12f, 10f) * scale;
+        var dl = Im.Window.DrawList;
+        dl.Text(at, new Rgba32(255, 214, 140, 255), $"Low fps");
+        dl.Text(at + new Vector2(0f, Im.Font.CalculateSize("X"u8).Y + 2f * scale), new Rgba32(225, 222, 235, 255), $"Editing is smoothest in a quiet place.");
     }
 
     /// <summary>Quiet text that explains something.</summary>

@@ -2,6 +2,7 @@ using NeuroBoneEditor.Core.Data;
 using NeuroBoneEditor.Core.Extensions;
 using NeuroBoneEditor.Core.Helpers;
 using NeuroBoneEditor.Features;
+using NeuroBoneEditor.UI.Windows.Controls;
 using Dalamud.Interface.Utility;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
@@ -93,6 +94,7 @@ public partial class BoneEditorPanel
             hint = haveSkeleton
                 ? DrawViewerScene(min, max, mouse, delta, hovered, activated, deactivated)
                 : "Waiting for the character to load...";
+            NeuroStyle.QuietPlaceTip(min);
         }
 
         if (haveSkeleton && !string.IsNullOrEmpty(_viewSelected))
