@@ -805,7 +805,7 @@ public static partial class ModelMeshLoader
     /// <summary>Which parts of each model the game shows now, by file. Set on the main thread before loading; see <see cref="BoneSkeletonReader.ShownParts"/>.</summary>
     public static Dictionary<string, uint> Shown = new();
 
-    private static uint? ShownNow(string resolved)
+    public static uint? ShownNow(string resolved)
     {
         var shown = Shown;
         var key = BoneSkeletonReader.Key(resolved);

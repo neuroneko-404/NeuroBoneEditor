@@ -1500,16 +1500,18 @@ public sealed partial class SculptTab
                         if (models.Count == 0)
                             problems.Add(item.Mod.Length == 0 ? "you wear nothing" : $"{item.Name} has no clothes, hats, jewelry or hair with these options");
                         var loaded = ModelMeshLoader.LoadItem(item, copy.Shapes, models, pbd, sources.Race, sources.BoneParents, m => _live.ReadFile(m.File, m.GamePath), problems, mods.GetValueOrDefault(item.Mod) is { } from ? from.WithSkin : null);
-                        if (ModelLook.Wanted)
+                        // The files of the mod first, then those the character uses.
+                        var files = modFiles ?? sources.Files;
+                        foreach (var piece in loaded)
                         {
-                            // The colors in the game: the files of the mod first, then those the character uses.
-                            var files = modFiles ?? sources.Files;
-                            foreach (var piece in loaded)
-                            {
-                                if (modFiles != null)
-                                    modFiles[piece.Source.GamePath.ToLowerInvariant()] = piece.Source.File;
+                            if (modFiles != null)
+                                modFiles[piece.Source.GamePath.ToLowerInvariant()] = piece.Source.File;
+
+                            // Hair is made of see-through cards, drawn solid they would make it look puffy. The same as in Sculpt.
+                            if (piece.Part.Group is "Hair" or "Face" or "Ear" or "Tail")
+                                SeeThrough.Apply(piece.Part, piece.Source.GamePath, files, _live.ReadFile);
+                            if (ModelLook.Wanted)
                                 ModelLook.Apply(piece.Part, piece.Source.GamePath, files, _live.ReadFile);
-                            }
                         }
 
                         pieces.AddRange(loaded);
@@ -1701,7 +1703,7 @@ public sealed partial class SculptTab
                     _colors[from + v] = own * (60f + 165f * MathF.Abs(Vector3.Dot(piece.Normals[v], toViewer)));
                 }
             });
-            if (Settings.GameLook && piece.Part.Pictures != null && piece != _piece && _lit == default)
+            if ((Settings.GameLook && piece.Part.Pictures != null || piece.Part.SeeThrough != null) && piece != _piece && _lit == default)
             {
                 // In the colors of the game, on the piece's own corners.
                 var part = piece.Part;
@@ -1709,6 +1711,11 @@ public sealed partial class SculptTab
                     part.Screen = new Vector3[piece.Places.Length];
                 Array.Copy(_corners, from, part.Screen, 0, piece.Places.Length);
                 part.UpdateShades();
+
+                // Without the colors of the game, in the color of clothes, with its see-through parts left out.
+                if (part.Tones.Length != piece.Places.Length)
+                    part.Tones = new Vector3[piece.Places.Length];
+                Array.Fill(part.Tones, color);
                 while (_looks.Count < _drawn.Count)
                     _looks.Add(null);
                 _drawn.Add((part.Screen, PolygonLook.Simplify(piece.Shown, v => piece.Places[v], _configuration.UISettings.PolygonLook, false)));

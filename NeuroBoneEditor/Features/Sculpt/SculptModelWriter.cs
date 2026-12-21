@@ -357,7 +357,7 @@ public static partial class ModelMeshLoader
                 .OrderBy(m => ModelRace(m.Model.GamePath) == race ? -1 : m.Steps?.Count ?? int.MaxValue).First();
             try
             {
-                if (read(model) is not { Length: > 0 } bytes || ReadModel(bytes, model.GamePath, false, true, model.Attributes) is not { } part)
+                if (read(model) is not { Length: > 0 } bytes || ReadModel(bytes, model.GamePath, false, true, model.Attributes, shown: ShownNow(model.File)) is not { } part)
                 {
                     problems.Add($"{versions.Key} could not be read");
                     continue;
