@@ -16,7 +16,7 @@ Pick the size closest to your body under **Size** (left, in NeuroFit) first, the
 
 When you load a mod for the first time, the plugin finds the closest size by itself. **Find my size** under Size does it again; press **Wear this size** to wear it in the game too.
 
-Two places, two jobs: **Size** (left) picks the size, also in Penumbra. **Parts of the mod** (top right of the view) shows or hides parts in the view only.
+Two places, two jobs: **Size** (left) picks the size, also in Penumbra. **Parts of the mod** (top right of the view) shows or hides parts, in the game too.
 
 **Fit to another body:** under **Fit to** in the clothes, pick **My body** or any body mod you have in Penumbra (Rue+, Bibo+, Eve+, LavaBod+ and more), then its size. The clothes are fitted to that body and size, and you can save them into the mod as their own option. No Blender and no devkit needed: the body mods hold the same shapes. Your fit for your own body is kept as its own save.
 
@@ -32,6 +32,17 @@ Sizes that were often closest in our tests:
 | Neolithe+ | Rue S, Rue M, Neolithe M or L |
 | Neolithe+ YAS | Rue S, Tre S, Neolithe M |
 | Bibo+ | Neolithe M, Rue M, Rue L |
+
+### How do I put pieces of different mods together?
+Use the **NeuroStitch** tab:
+1. Open your mods with **Load a mod** or **What I wear**.
+2. Tick the pieces you want.
+3. Give it a name and press **Stitch**. You get one new mod, and your own mods stay as they are.
+
+Press **Change** at a piece for more: **Sew onto** makes it part of another piece, and **Lands on** picks the game item, tail or ears it replaces.
+
+### Why don't I see my stitched tail or ears?
+The mod has to be on in Penumbra, and your character needs the tail or ears it lands on, such as tail 1. The game can only show 1 tail and 1 pair of ears.
 
 ### Where are the backups?
 Close the game and look in the XIVLauncher folder under `backups/NeuroBoneEditor`. On Windows that is `%appdata%\XIVLauncher\backups\NeuroBoneEditor`.

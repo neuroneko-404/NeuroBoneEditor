@@ -16,13 +16,12 @@ Open it in the game with `/neuro`.
 Questions are answered in the [FAQ](docs/FAQ.md).
 
 ## What it can do
-- 3D Bone Editor: click a dot on your character and move, rotate or scale it
-- Sculpt: shape your body, face, ears and tail with brushes
+- NeuroBones: click a dot on your character and move, rotate or scale it
+- NeuroSculpt: shape your body, face, ears, tail and hair with brushes
 - NeuroFit: fits clothing mods to your own body (start with the size closest to yours)
 - NeuroStitch: stitch pieces of different mods (clothes, hats, ears, tails) into one new mod
-- Save fitted clothes as a new option in the mod
-- Make your own Hide toggles for parts of a mod
-- Pose Editor: grab, edit and save poses and expressions
+- Save fitted clothes as a new option in the mod, with your own Hide toggles
+- NeuroPose: grab, edit and save poses and expressions
 - NeuroLink: one preset for your whole look
 - Pick a NeuroLink preset per character for when you log in
 - Copies your Customize+ profiles and Dynamic Bridge presets
