@@ -31,7 +31,8 @@ public class NeuroChangeLog
         Add0_1_2_9,
         Add0_1_3_0,
         Add0_2_0_0,
-        Add0_2_0_1
+        Add0_2_0_1,
+        Add0_2_0_2
     };
 
     private readonly PluginConfiguration _configuration;
@@ -363,4 +364,13 @@ public class NeuroChangeLog
             .RegisterEntry("[Templates] 1 neuro whipped 1 min (4 total)"u8)
             .RegisterEntry("[Eyes and 3D look] 1 neuro whipped 1 min (18 total)"u8)
             .RegisterEntry("[Other] 1 neuro whipped 6 min (160 total)"u8);
+
+    private static void Add0_2_0_2(Changelog log)
+        => log.NextVersion("Version 0.2.0.2 - NeuroStitch fixes"u8)
+            .RegisterHighlight("Fixed: NeuroStitch no longer stops with an error on some mods, such as parts of Eve+."u8)
+            .RegisterEntry("Fixed: mods that borrow textures of the game keep them in a stitched mod, and are no longer called not complete."u8)
+            .RegisterEntry("[Sculpt] 1 neuro whipped 5 min (83 total)"u8)
+            .RegisterEntry("[NeuroFit] 1 neuro whipped 1 min (250 total)"u8)
+            .RegisterEntry("[Eyes and 3D look] 1 neuro whipped 1 min (19 total)"u8)
+            .RegisterEntry("[Other] 1 neuro whipped 11 min (171 total)"u8);
 }
