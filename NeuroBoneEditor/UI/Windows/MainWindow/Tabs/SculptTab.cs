@@ -312,12 +312,17 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         _shaping = true;
         if (_piece.FollowsHead)
             NeuroStyle.Note("This fits your head by itself: it follows the shape of your head, here and in the game. Brush it to change it more.");
-        else if (NeuroStyle.Button("Shrinkwrap this piece", "wrapall", NeuroStyle.Selected, WideButton(1)) && WrapTo(_piece) is { } wrap)
+        else
         {
-            // Far enough to reach the skin anywhere, also when the limit for brushes is low.
-            if (_piece.Shape.WrapAll(wrap, 0.25f))
-                SaveShape();
-            _itemMessage = $"Shrinkwrapped {_piece.Label} onto your skin, {Settings.FitGap:F1} mm above it.";
+            // Not while a fit or loading works on the same piece.
+            using var busy = Im.Disabled(_fitting || _loadingItems || _painting);
+            if (NeuroStyle.Button("Shrinkwrap this piece", "wrapall", NeuroStyle.Selected, WideButton(1)) && WrapTo(_piece) is { } wrap)
+            {
+                // Far enough to reach the skin anywhere, also when the limit for brushes is low.
+                if (_piece.Shape.WrapAll(wrap, 0.25f))
+                    SaveShape();
+                _itemMessage = $"Shrinkwrapped {_piece.Label} onto your skin, {Settings.FitGap:F1} mm above it.";
+            }
         }
 
         if (!_piece.FollowsHead)
@@ -932,7 +937,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
             if (pressed)
             {
-                if (hit is { } start && !Im.Io.KeyAlt && !_loading && !_fitting && !MovesWhole && !(_shaping && _loadingItems))
+                // In NeuroFit the brushes only shape a piece picked in the Brush tab, never your body by mistake.
+                if (hit is { } start && !Im.Io.KeyAlt && !_loading && !_fitting && !MovesWhole && !(_shaping && _loadingItems) && (!_fitPage || _shaping && _piece != null))
                 {
                     if (UsesGizmo)
                         _spot = target.SpotAt(start, toViewer);
@@ -949,7 +955,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         }
 
         var brush = _painting && _tool == SculptTool.Grab ? _lastHit + _grabMove : hit;
-        if (MovesWhole)
+        if (MovesWhole || _fitPage && !(_shaping && _piece != null))
             brush = null;
         else if (UsesGizmo && _spot >= 0)
             brush = target.Current[_spot];
@@ -962,7 +968,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
         if (UsesGizmo)
             _gizmo.Draw(mouse, hovered, MovesWhole || _spot >= 0);
-        if (hit != null && !_turning && !overGizmo && !_gizmo.IsDragging && !MovesWhole)
+        if (hit != null && !_turning && !overGizmo && !_gizmo.IsDragging && !MovesWhole && (!_fitPage || _shaping && _piece != null))
             Im.Window.DrawList.Shape.Circle(mouse, MathF.Max(3f, Settings.BrushSize * 0.001f * _scale), new Rgba32(255, 153, 204, 200), 1.5f * ImGuiHelpers.GlobalScale);
         if (brush != null && !MovesWhole)
             DrawBrushLegend(min, height);

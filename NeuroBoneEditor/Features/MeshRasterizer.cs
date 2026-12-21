@@ -195,11 +195,15 @@ public sealed class MeshRasterizer
                         var lit = seen * (255f * (0.45f + 0.55f * (shade - 0.30f) / 0.70f));
                         if (!solid)
                         {
+                            // Over what lies behind it. Where nothing is behind, the studio box shows through, so it stays see-through there.
                             var under = _pixels[at];
-                            lit = Vector3.Lerp(new Vector3(under & 0xFF, under >> 8 & 0xFF, under >> 16 & 0xFF), lit, shows);
+                            var behind = (under >> 24) / 255f;
+                            var all = shows + behind * (1f - shows);
+                            lit = (lit * shows + new Vector3(under & 0xFF, under >> 8 & 0xFF, under >> 16 & 0xFF) * (behind * (1f - shows))) / all;
+                            _pixels[at] = Pack(lit) & 0x00FFFFFFu | (uint)Math.Clamp(all * 255f + 0.5f, 0f, 255f) << 24;
                         }
-
-                        _pixels[at] = Pack(lit);
+                        else
+                            _pixels[at] = Pack(lit);
                         weightB += stepB;
                         weightC += stepC;
                         depth += stepDepth;
