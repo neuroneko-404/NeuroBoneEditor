@@ -603,7 +603,8 @@ public sealed partial class SculptTab
             Im.Line.Same();
         }
 
-        var off = PartNames.Count(p => (_shown & p.Group) == 0) + (_mesh?.Pieces.Count(p => _hiddenBits.Contains((p.Group, p.Name))) ?? 0) + (_fitPage ? _pieces : []).Sum(p => p.Item.Hidden.Contains(p.Key) ? 1 : p.Parts.Count(n => p.IsOff(n.Id)));
+        // Hair waits in Sculpt until it is ticked: that is not hidden by you, so it is not counted.
+        var off = PartNames.Count(p => (ShownAtStart & p.Group) != 0 && (_shown & p.Group) == 0) + (_mesh?.Pieces.Count(p => _hiddenBits.Contains((p.Group, p.Name))) ?? 0) + (_fitPage ? _pieces : []).Sum(p => p.Item.Hidden.Contains(p.Key) ? 1 : p.Parts.Count(n => p.IsOff(n.Id)));
         Im.Item.SetNextWidth(MathF.Min(width, MathF.Max(1f, Im.ContentRegion.Available.X)));
         using var combo = Im.Combo.Begin("##partsMenu"u8, off == 0 ? "Show / hide" : $"Show / hide ({off} off)", ComboFlags.HeightLargest);
         if (!combo)
