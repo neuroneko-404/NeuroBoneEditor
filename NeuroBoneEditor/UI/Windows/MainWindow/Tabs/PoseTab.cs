@@ -48,6 +48,10 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
 
     private PoseModel? _pose;
     private bool _live = true;
+
+    /// <summary>Only the view: shows the character standing with the arms out. Editing waits until it is off.</summary>
+    private bool _viewTPose;
+    private readonly List<BoneNode> _tposeNodes = new();
     private PoseGroup _groups = PoseGroup.Face;
     private bool _positions = true;
     private bool _scales = true;
@@ -549,6 +553,11 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
             _partsMenu.HairShown = hairShown;
         CtrlHelper.AddHoverText("Hide the hair if it covers the spot you want to edit.\nIt stays on in the game, and nothing is removed from the pose.");
 
+        Im.Line.Same();
+        if (NeuroStyle.Button(_viewTPose ? "Pose: T-pose" : "Pose: yours", "viewtpose", _viewTPose ? NeuroStyle.Selected : NeuroStyle.View, Vector2.Zero))
+            _viewTPose = !_viewTPose;
+        CtrlHelper.AddHoverText("Yours: shows the pose you edit, or the one you have in the game.\nT-pose: shows your character standing with the arms out, to see the shape of the model.\nOnly the view changes. Bones can be moved again when it is back on Yours.");
+
         // The look slider and Show / hide at the right end, the same as in the other 3D views.
         _partsMenu.DrawRightEnd(_configuration, _shown?.Parts ?? []);
 
@@ -600,7 +609,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
             Frame(size);
 
         var flat = BoneEditorPanel.MeshViewMatrix(Vector3.Zero, _yaw, _pitch);
-        var bone = _live ? -1 : pose.Find(_selected);
+        var bone = _live || _viewTPose ? -1 : pose.Find(_selected);
         _gizmo.Place(min, max, bone < 0 ? Quaternion.Identity : pose.Pose[bone].Rotation, flat);
 
         var down = Im.Mouse.IsDown(MouseButton.Left);
@@ -612,7 +621,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
             _turning = false;
         }
 
-        if (pressed && (_live || !_gizmo.Press(mouse, bone >= 0)))
+        if (pressed && (_live || _viewTPose || !_gizmo.Press(mouse, bone >= 0)))
         {
             _turning = true;
             _moved = 0f;
@@ -711,7 +720,21 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
     {
         _skins.Clear();
         _places.Clear();
-        if (_live)
+        if (_viewTPose && _nodes.Count > 0)
+        {
+            _tposeNodes.Clear();
+            _tposeNodes.AddRange(_nodes);
+            ViewerTPose.Apply(_tposeNodes, new Dictionary<string, ViewerBoneEdit>());
+            foreach (var node in _tposeNodes)
+            {
+                if (node.Name.Length == 0 || !node.HasSkin)
+                    continue;
+
+                _skins.TryAdd(node.Name, node.Skin);
+                _places.TryAdd(node.Name, node.Position);
+            }
+        }
+        else if (_live)
         {
             foreach (var node in _nodes)
             {
@@ -785,7 +808,8 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
         hash.Add(_partsMenu.Key);
         hash.Add(_configuration.UISettings.PolygonLook);
         hash.Add(_live);
-        if (_live)
+        hash.Add(_viewTPose);
+        if (_live || _viewTPose)
         {
             foreach (var node in _nodes)
                 hash.Add(node.Skin);
