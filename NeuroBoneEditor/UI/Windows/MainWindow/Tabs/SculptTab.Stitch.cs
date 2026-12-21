@@ -286,6 +286,15 @@ public sealed partial class SculptTab
                 Im.TextWrapped(_stitchMessage);
         }
 
+        // Gone as soon as the character has that tail or those ears.
+        foreach (var (slot, lands) in _stitchLands)
+        {
+            if (WornSpot(slot) is not { } mine || mine == lands)
+                continue;
+
+            Im.TextWrapped($"To see it, the mod has to be on in Penumbra, and your character needs {(slot == "til" ? "tail" : "ears")} {int.Parse(lands[1..])}.");
+        }
+
         if (!_stitchBroken)
             return;
 
@@ -302,6 +311,9 @@ public sealed partial class SculptTab
     private bool _openInto;
     private readonly HashSet<(SculptItem Item, string Key)> _stitchSeen = new();
     private bool _stitchBroken;
+
+    // Where the tail and ears of the last new mod are, by slot, to tell when the character has another one.
+    private readonly Dictionary<string, string> _stitchLands = new();
 
     /// <summary>The piece this one is sewn onto, or null if it is on its own. Also null while that other one is not in the new mod.</summary>
     private SculptPiece? HostOf(SculptPiece piece)
@@ -461,7 +473,10 @@ public sealed partial class SculptTab
 
     /// <summary>The tail or ears the character has now, such as t0003, for a piece of the same kind.</summary>
     private string? WornSpot(SculptPiece piece)
-        => _sources?.Worn.Concat(_sources.Body).Select(w => w.GamePath).FirstOrDefault(p => p.EndsWith($"_{piece.Slot}.mdl", StringComparison.OrdinalIgnoreCase)) is { } path ? StitchWriter.IdOf(path) : null;
+        => WornSpot(piece.Slot);
+
+    private string? WornSpot(string slot)
+        => _sources?.Worn.Concat(_sources.Body).Select(w => w.GamePath).FirstOrDefault(p => p.EndsWith($"_{slot}.mdl", StringComparison.OrdinalIgnoreCase)) is { } path ? StitchWriter.IdOf(path) : null;
 
     /// <summary>The tails or ears the game has for the race of the character. Au Ra also have some from 101.</summary>
     private List<string> Spots(SculptPiece piece, string own)
@@ -677,6 +692,7 @@ public sealed partial class SculptTab
             return;
 
         _stitchBroken = false;
+        _stitchLands.Clear();
         try
         {
             PbdFile? pbd = null;
@@ -807,8 +823,6 @@ public sealed partial class SculptTab
                 }
 
                 targets[piece] = target;
-                if (piece.Slot is "til" or "zer" && WornSpot(piece) is { } mine && StitchWriter.IdOf(target) is { } lands && lands[0] == mine[0] && lands != mine)
-                    problems.Add($"{name} lands on {lands}, but your character has {mine}, so you will not see it. Press Change, then Lands on, to pick the one you have");
                 // Two tails, or two pairs of ears, become one: such as the ears of one mod and the tail of another.
                 if (StitchWriter.NeedsJoin(target, model, files))
                 {
@@ -876,6 +890,13 @@ public sealed partial class SculptTab
             var answer = _live.AddNewMod(sources, folder, pieces.Select(p => p.Item.Mod).Concat(below));
             if (_live.IsShown)
                 _live.Refresh();
+            foreach (var place in targets.Values)
+            {
+                var kind = Path.GetFileNameWithoutExtension(place).Split('_')[^1];
+                if (kind is "til" or "zer" && StitchWriter.IdOf(place) is { } lands)
+                    _stitchLands[kind] = lands;
+            }
+
             var others = problems.Distinct().ToList();
             _stitchMessage = (answer.Length > 0 ? answer : $"Stitched {pieces.Count} piece{(pieces.Count == 1 ? string.Empty : "s")} into the new mod \"{title}\". It is on in Penumbra.")
                 + (others.Count > 0 ? "\nBut: " + string.Join("; ", others) : string.Empty);
