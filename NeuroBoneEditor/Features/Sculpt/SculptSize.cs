@@ -53,8 +53,9 @@ public static partial class SculptSize
                 if (Of(chosen) is not { } now)
                     continue;
 
-                var (best, bestCost) = ((string?)null, Cost(now) - Better);
-                foreach (var option in group.Options.Where(o => chosen.GetValueOrDefault(group.Name)?.Contains(o) != true))
+                var bent = chosen.GetValueOrDefault(group.Name)?.Any(o => mod.IsRetargeted(group.Name, o)) == true;
+                var (best, bestCost) = ((string?)null, bent ? float.MaxValue : Cost(now) - Better);
+                foreach (var option in group.Options.Where(o => chosen.GetValueOrDefault(group.Name)?.Contains(o) != true && !mod.IsRetargeted(group.Name, o)))
                 {
                     if (clock.ElapsedMilliseconds > MaxTime)
                         break;

@@ -371,6 +371,108 @@ public sealed class SculptMesh
         }
     }
 
+    private const int Block = 4096;
+
+    /// <summary>Every spot, in blocks that are done at the same time.</summary>
+    private static void ForAll(int count, Action<int> work)
+    {
+        // Handing out so little work costs more time than doing it.
+        if (count < Block * 2)
+        {
+            for (var v = 0; v < count; v++)
+                work(v);
+            return;
+        }
+
+        Parallel.For(0, (count + Block - 1) / Block, block =>
+        {
+            for (var v = block * Block; v < Math.Min(count, (block + 1) * Block); v++)
+                work(v);
+        });
+    }
+
+    // The triangles at every spot, to only light those again that a brush touched. Made when the first brush is used.
+    private int[]? _aroundStart;
+    private int[] _around = [];
+    private int[] _mark = [];
+    private int _marks;
+    private readonly List<int> _held = new();
+    private readonly List<int> _lit = new();
+
+    /// <summary>The spots the brush works on now.</summary>
+    private void FindHeld()
+    {
+        _held.Clear();
+        for (var v = 0; v < _weights.Length; v++)
+        {
+            if (_weights[v] > 0f || _mirrorWeights[v] > 0f)
+                _held.Add(v);
+        }
+    }
+
+    /// <summary>The same as <see cref="Changed"/>, when only these spots moved. A body with hair has a hundred thousand others.</summary>
+    private void ChangedAt(List<int> spots)
+    {
+        // With a very big brush it is quicker to do all of them.
+        if (spots.Count > Base.Length / 8)
+        {
+            Changed();
+            return;
+        }
+
+        if (_aroundStart == null)
+        {
+            var start = new int[Base.Length + 1];
+            foreach (var corner in _triangles)
+                start[corner + 1]++;
+            for (var v = 0; v < Base.Length; v++)
+                start[v + 1] += start[v];
+            var fill = (int[])start.Clone();
+            _around = new int[_triangles.Length];
+            for (var i = 0; i < _triangles.Length; i++)
+                _around[fill[_triangles[i]]++] = i / 3 * 3;
+            (_aroundStart, _mark) = (start, new int[Base.Length]);
+        }
+
+        _marks++;
+        _lit.Clear();
+        foreach (var v in spots)
+        {
+            _current[v] = Base[v] + _offsets[v];
+            for (var t = _aroundStart[v]; t < _aroundStart[v + 1]; t++)
+            {
+                for (var corner = 0; corner < 3; corner++)
+                {
+                    var other = _triangles[_around[t] + corner];
+                    if (_mark[other] == _marks)
+                        continue;
+
+                    _mark[other] = _marks;
+                    _lit.Add(other);
+                }
+            }
+        }
+
+        var around = _aroundStart;
+        ForAll(_lit.Count, i =>
+        {
+            var v = _lit[i];
+            var normal = Vector3.Zero;
+            for (var t = around[v]; t < around[v + 1]; t++)
+            {
+                var (a, b, c) = (_current[_triangles[_around[t]]], _current[_triangles[_around[t] + 1]], _current[_triangles[_around[t] + 2]]);
+                normal += Vector3.Cross(b - a, c - a);
+            }
+
+            var length = normal.Length();
+            _normals[v] = length > 1e-12f ? normal / length : Vector3.Zero;
+        });
+        Version++;
+    }
+
+    /// <summary>Whether the brush now tries to move skin further than the limit allows.</summary>
+    public bool AtLimit { get; private set; }
+
     private void Changed()
     {
         for (var v = 0; v < _current.Length; v++)
@@ -382,16 +484,8 @@ public sealed class SculptMesh
     /// <summary>The way the skin around a place faces, of the side turned towards the viewer.</summary>
     public Vector3 FacingAt(Vector3 place, Vector3 toViewer)
     {
-        var best = float.MaxValue;
-        var facing = toViewer;
-        for (var v = 0; v < _current.Length; v++)
-        {
-            var distance = Vector3.DistanceSquared(_current[v], place);
-            if (distance < best && Vector3.Dot(_normals[v], toViewer) > 0f)
-                (best, facing) = (distance, _normals[v]);
-        }
-
-        return facing;
+        var spot = SpotAt(place, toViewer);
+        return spot < 0 ? toViewer : _normals[spot];
     }
 
     /// <summary>How strongly a brush works on every spot, from 0 to 1.</summary>
@@ -445,24 +539,39 @@ public sealed class SculptMesh
             Weigh(_mirrorWeights, Flip(center), radius, null, groups);
         else
             Array.Clear(_mirrorWeights);
+        FindHeld();
+    }
+
+    /// <summary>Holds more or less skin while it is being dragged.</summary>
+    /// <param name="center">Where the skin was taken hold of, before it moved.</param>
+    public void ResizeGrab(Vector3 center, float radius, bool mirror, SculptGroup groups, Vector3 move, float limit)
+    {
+        if (!_stroke)
+            return;
+
+        foreach (var v in _held)
+            _offsets[v] = _before[v];
+        ChangedAt(_held);
+        BeginGrab(center, radius, mirror, groups);
+        Grab(move, limit);
     }
 
     /// <param name="move">The whole way moved since the stroke began.</param>
     public void Grab(Vector3 move, float limit)
     {
         var mirrored = Flip(move);
-        for (var v = 0; v < _offsets.Length; v++)
+        AtLimit = false;
+        foreach (var v in _held)
         {
             var (one, two) = (_weights[v], _mirrorWeights[v]);
-            if (one + two <= 0f)
-                continue;
 
             // Where both sides hold the same skin, they share it.
             var step = (move * one + mirrored * two) * (MathF.Max(one, two) / (one + two));
             _offsets[v] = Limit(_before[v], _before[v] + step, limit);
+            AtLimit |= Stopped(_offsets[v], _before[v] + step);
         }
 
-        Changed();
+        ChangedAt(_held);
     }
 
     private Vector3 _pivot;
@@ -498,11 +607,10 @@ public sealed class SculptMesh
             return Vector3.Transform(grown, Quaternion.CreateFromAxisAngle(axis, angle * weight)) - arm + move * weight;
         }
 
-        for (var v = 0; v < _offsets.Length; v++)
+        AtLimit = false;
+        foreach (var v in _held)
         {
             var (one, two) = (_weights[v], _mirrorWeights[v]);
-            if (one + two <= 0f)
-                continue;
 
             // Where both sides hold the same skin, they share it.
             var place = Base[v] + _before[v];
@@ -512,20 +620,16 @@ public sealed class SculptMesh
             if (two > 0f)
                 step += Flip(Step(Flip(place), two)) * two;
             _offsets[v] = Limit(_before[v], _before[v] + step / (one + two), limit);
+            AtLimit |= Stopped(_offsets[v], _before[v] + step / (one + two));
         }
 
-        Changed();
+        ChangedAt(_held);
     }
 
     /// <summary>Moves skin towards the middle of its neighbors a few times over: Relax along the skin, Bridge only outwards.</summary>
     private void Settle(SculptTool tool, Vector3 front, Vector3 mirrorFront, float amount, float limit)
     {
-        var held = new List<int>();
-        for (var v = 0; v < _offsets.Length; v++)
-        {
-            if (MathF.Max(_weights[v], _mirrorWeights[v]) > 0f && !_border[v] && _neighborStart[v] < _neighborStart[v + 1])
-                held.Add(v);
-        }
+        var held = _held.Where(v => !_border[v] && _neighborStart[v] < _neighborStart[v + 1]).ToList();
 
         var next = new Vector3[held.Count];
         for (var round = 0; round < SettleRounds; round++)
@@ -564,7 +668,7 @@ public sealed class SculptMesh
             }
         }
 
-        Changed();
+        ChangedAt(held);
     }
 
     /// <summary>For Shrinkwrap on clothes: where a spot should lie, just above the skin of the body. Null where there is no skin close by.</summary>
@@ -591,31 +695,24 @@ public sealed class SculptMesh
     public void Dab(SculptTool tool, Vector3 center, Vector3 facing, float radius, float amount, float limit, bool mirror, SculptGroup groups)
     {
         Weigh(_weights, center, radius, facing, groups);
-        var front = AverageNormal(_weights, facing);
-        var mirrorFront = Vector3.Zero;
         if (mirror)
-        {
             Weigh(_mirrorWeights, Flip(center), radius, Flip(facing), groups);
-            mirrorFront = AverageNormal(_mirrorWeights, Flip(facing));
-        }
         else
-        {
             Array.Clear(_mirrorWeights);
-        }
-
+        FindHeld();
+        var front = AverageNormal(_weights, facing);
+        var mirrorFront = mirror ? AverageNormal(_mirrorWeights, Flip(facing)) : Vector3.Zero;
+        AtLimit = false;
         if (tool is SculptTool.Relax or SculptTool.Bridge)
         {
             Settle(tool, front, mirrorFront, amount, limit);
             return;
         }
 
-        for (var v = 0; v < _offsets.Length; v++)
+        foreach (var v in _held)
         {
             var weight = MathF.Max(_weights[v], _mirrorWeights[v]);
             _scratch[v] = _offsets[v];
-            if (weight <= 0f)
-                continue;
-
             switch (tool)
             {
                 case SculptTool.PullOut or SculptTool.PushIn:
@@ -628,6 +725,7 @@ public sealed class SculptMesh
 
                     var step = Vector3.Normalize(way) * (amount * weight * (tool == SculptTool.PushIn ? -1f : 1f));
                     _scratch[v] = Limit(_offsets[v], _offsets[v] + step, limit);
+                    AtLimit |= Stopped(_scratch[v], _offsets[v] + step);
                     break;
                 }
                 case SculptTool.Smooth:
@@ -661,14 +759,15 @@ public sealed class SculptMesh
             }
         }
 
-        Array.Copy(_scratch, _offsets, _offsets.Length);
-        Changed();
+        foreach (var v in _held)
+            _offsets[v] = _scratch[v];
+        ChangedAt(_held);
     }
 
     private Vector3 AverageNormal(float[] weights, Vector3 fallback)
     {
         var sum = Vector3.Zero;
-        for (var v = 0; v < weights.Length; v++)
+        foreach (var v in _held)
         {
             if (weights[v] > 0f)
                 sum += _normals[v] * weights[v];
@@ -676,6 +775,9 @@ public sealed class SculptMesh
 
         return sum.LengthSquared() > 1e-12f ? Vector3.Normalize(sum) : fallback;
     }
+
+    private static bool Stopped(Vector3 now, Vector3 wanted)
+        => Vector3.DistanceSquared(now, wanted) > 1e-12f;
 
     // Skin that is already past the limit stays where it is, but does not go any further.
     private static Vector3 Limit(Vector3 old, Vector3 wanted, float limit)
@@ -806,6 +908,40 @@ public sealed class SculptMesh
     private Vector3[] Turns()
     {
         var count = _triangles.Length / 3;
+        var (isSkin, before, main) = _untouched ??= Untouched();
+        var (from, to) = (new Vector3[Base.Length], new Vector3[Base.Length]);
+        for (var t = 0; t < count; t++)
+        {
+            var (a, b, c) = (_triangles[t * 3], _triangles[t * 3 + 1], _triangles[t * 3 + 2]);
+            var now = Vector3.Cross(_current[b] - _current[a], _current[c] - _current[a]);
+            foreach (var v in (ReadOnlySpan<int>)[a, b, c])
+            {
+                if (!isSkin[t] && _onSkin[v])
+                    continue;
+
+                var side = Vector3.Dot(before[t], main[v]) < 0f ? -1f : 1f;
+                from[v] += before[t] * side;
+                to[v] += now * side;
+            }
+        }
+
+        var turns = new Vector3[Base.Length];
+        for (var v = 0; v < turns.Length; v++)
+        {
+            var (old, now) = (from[v].Length(), to[v].Length());
+            if (_offsets[v] != Vector3.Zero || from[v] != to[v])
+                turns[v] = old > 1e-12f && now > 1e-12f ? Turn(from[v] / old, to[v] / now) : Vector3.Zero;
+        }
+
+        return turns;
+    }
+
+    private (bool[] IsSkin, Vector3[] Before, Vector3[] Main)? _untouched;
+
+    /// <summary>What <see cref="Turns"/> needs of the models as they came. That never changes, so it is only found once and not after every stroke.</summary>
+    private (bool[] IsSkin, Vector3[] Before, Vector3[] Main) Untouched()
+    {
+        var count = _triangles.Length / 3;
 
         // Where something lies against the skin in the same spot, the skin decides. A wrong direction shows the most there.
         var skinFaces = new HashSet<(int, int, int)>();
@@ -836,31 +972,7 @@ public sealed class SculptMesh
             }
         }
 
-        var (from, to) = (new Vector3[Base.Length], new Vector3[Base.Length]);
-        for (var t = 0; t < count; t++)
-        {
-            var (a, b, c) = (_triangles[t * 3], _triangles[t * 3 + 1], _triangles[t * 3 + 2]);
-            var now = Vector3.Cross(_current[b] - _current[a], _current[c] - _current[a]);
-            foreach (var v in (ReadOnlySpan<int>)[a, b, c])
-            {
-                if (!isSkin[t] && _onSkin[v])
-                    continue;
-
-                var side = Vector3.Dot(before[t], main[v]) < 0f ? -1f : 1f;
-                from[v] += before[t] * side;
-                to[v] += now * side;
-            }
-        }
-
-        var turns = new Vector3[Base.Length];
-        for (var v = 0; v < turns.Length; v++)
-        {
-            var (old, now) = (from[v].Length(), to[v].Length());
-            if (_offsets[v] != Vector3.Zero || from[v] != to[v])
-                turns[v] = old > 1e-12f && now > 1e-12f ? Turn(from[v] / old, to[v] / now) : Vector3.Zero;
-        }
-
-        return turns;
+        return (isSkin, before, main);
     }
 
     private static Vector3 Turn(Vector3 from, Vector3 to)

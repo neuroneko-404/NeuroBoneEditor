@@ -26,7 +26,16 @@ public sealed class SculptLive : IDisposable
     private readonly SculptPresetStore _store;
     private readonly ClothesStore _clothes;
     private readonly Logger _logger;
-    private readonly string _folder;
+
+    /// <summary>For when the folder of Penumbra can not be used. Other players do not see what is in here.</summary>
+    private readonly string _ownFolder;
+
+    /// <summary>
+    /// Where the changed models are, inside the folder of Penumbra: sync plugins only send files from there to other players.
+    /// The end of the path tells them apart from the real models.
+    /// </summary>
+    private static readonly string LiveFolder = Path.Combine(OwnFolderName, "sculpt_live");
+    private const string OwnFolderName = "NeuroBoneEditor";
     private readonly IDisposable _penumbraStarted;
     private readonly IDisposable _settingChanged;
 
@@ -61,9 +70,9 @@ public sealed class SculptLive : IDisposable
         _store = store;
         _clothes = clothes;
         _logger = logger;
-        _folder = Path.Combine(pi.GetPluginConfigDirectory(), "sculpt_live");
-        Directory.CreateDirectory(_folder);
-        CleanFolder();
+        _ownFolder = Path.Combine(pi.GetPluginConfigDirectory(), "sculpt_live");
+        Directory.CreateDirectory(_ownFolder);
+        CleanFolder(_ownFolder, TimeSpan.Zero);
 
         _penumbraStarted = Initialized.Subscriber(pi, OnPenumbraStarted);
         _settingChanged = ModSettingChanged.Subscriber(pi, OnSettingChanged);
@@ -212,7 +221,7 @@ public sealed class SculptLive : IDisposable
 
     /// <summary>The folder of the mod a file belongs to. Null for files of the game.</summary>
     public static string? ModOf(Sources sources, string file)
-        => Path.IsPathRooted(file) && Path.GetRelativePath(sources.ModFolder, file).Replace('\\', '/').Split('/') is { Length: > 1 } parts && parts[0] != ".." && !Path.IsPathRooted(parts[0]) ? parts[0] : null;
+        => Path.IsPathRooted(file) && Path.GetRelativePath(sources.ModFolder, file).Replace('\\', '/').Split('/') is { Length: > 1 } parts && parts[0] != ".." && parts[0] != OwnFolderName && !Path.IsPathRooted(parts[0]) ? parts[0] : null;
 
     /// <summary>Adds a mod written into the folder of Penumbra, and turns it on, over the mods it was made from.</summary>
     /// <param name="from">The folders of the mods it was made from.</param>
@@ -589,6 +598,7 @@ public sealed class SculptLive : IDisposable
     /// <summary>Back to how the mods have it.</summary>
     public void Hide()
     {
+        var before = _collection;
         _store.Settings.Shown = Guid.Empty;
         _store.Settings.ShownClothes.Clear();
         _store.SaveSettings();
@@ -596,10 +606,43 @@ public sealed class SculptLive : IDisposable
         _refreshAt = 0;
         _again = false;
         (_tries, _character) = (0, string.Empty);
-        if (_active)
-            TakeOff(true);
+        TakeOff(false);
+        // Also what an earlier start of the plugin may have left behind, which it does not know of any more.
+        RemoveLeftovers(before);
+        try
+        {
+            Redraw();
+        }
+        catch (Exception ex)
+        {
+            _logger.Debug($"Could not redraw your character: {ex.Message}");
+        }
+
         Status = "Your character is back to its normal models.";
     }
+
+    /// <summary>Takes a sculpt off that is still in Penumbra although nothing should be on.</summary>
+    /// <returns>Whether there was one.</returns>
+    private bool RemoveLeftovers(Guid collection)
+    {
+        try
+        {
+            var found = false;
+            var current = _objects.LocalPlayer is { } player ? new GetCollectionForObject(_pi).Invoke(player.ObjectIndex).EffectiveCollection.Id : Guid.Empty;
+            foreach (var id in new[] { collection, current }.Where(c => c != Guid.Empty).Distinct())
+                found |= new RemoveTemporaryMod(_pi).Invoke(Tag, id, Priority) == PenumbraApiEc.Success;
+            return found;
+        }
+        catch (Exception ex)
+        {
+            _logger.Debug($"Looking for a sculpt that was left behind failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>Makes the models again once nothing was changed for a moment, so a row of brush strokes does it only once.</summary>
+    public void RefreshSoon()
+        => _refreshAt = Environment.TickCount64 + 1200;
 
     /// <summary>Makes the models on the character again, if there are any.</summary>
     public void Refresh()
@@ -714,6 +757,7 @@ public sealed class SculptLive : IDisposable
         if (sources.Race != 0 && ReadFile(sources.Deformer, ModelMeshLoader.RacialDeformerPath) is { Length: > 0 } pbdBytes)
             pbd = new PbdFile(pbdBytes);
 
+        var folder = FolderIn(sources.ModFolder);
         SculptFit? bones = null;
         var body = sources.Body.Select(b => b.GamePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var (worn, gamePath) in sources.Body.Concat(sources.Worn.Where(w => !body.Contains(w.GamePath))))
@@ -775,7 +819,7 @@ public sealed class SculptLive : IDisposable
                     continue;
 
                 // Named after what is in it: the game keeps files it knows by name, so a new shape needs a new name.
-                var file = Path.Combine(_folder, Convert.ToHexString(SHA256.HashData(changed).AsSpan(0, 12)) + ".mdl");
+                var file = Path.Combine(folder, Convert.ToHexString(SHA256.HashData(changed).AsSpan(0, 12)) + ".mdl");
                 if (!File.Exists(file))
                 {
                     File.WriteAllBytes(file + ".tmp", changed);
@@ -792,6 +836,25 @@ public sealed class SculptLive : IDisposable
         }
 
         return paths;
+    }
+
+    private string FolderIn(string mods)
+    {
+        try
+        {
+            if (mods.Length > 0 && Directory.Exists(mods))
+            {
+                var folder = Path.Combine(mods, LiveFolder);
+                Directory.CreateDirectory(folder);
+                return folder;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning($"The folder of Penumbra can not be used for the sculpt, so other players will not see it: {ex.Message}");
+        }
+
+        return _ownFolder;
     }
 
     /// <summary>The untouched body, fitted to the character's race.</summary>
@@ -890,6 +953,7 @@ public sealed class SculptLive : IDisposable
                     }
 
                     (_active, _paths, _collection, _character) = (true, paths, sources.Collection, CharacterName());
+                    CleanFolder(Path.Combine(sources.ModFolder, LiveFolder), TimeSpan.FromMinutes(10));
                 }
 
                 if (_active || wasActive)
@@ -925,6 +989,13 @@ public sealed class SculptLive : IDisposable
 
     private void Redraw()
     {
+        // The plugin can be closed on another thread, where the game may not be touched.
+        if (!_framework.IsInFrameworkUpdateThread)
+        {
+            _framework.RunOnFrameworkThread(Redraw);
+            return;
+        }
+
         if (_objects.LocalPlayer is { } player)
             new RedrawObject(_pi).Invoke(player.ObjectIndex);
     }
@@ -967,6 +1038,8 @@ public sealed class SculptLive : IDisposable
             if (!_startChecked)
             {
                 _startChecked = true;
+                if (RemoveLeftovers(Guid.Empty))
+                    Redraw();
                 if (AnythingShown)
                 {
                     if (_store.Settings.ShowAfterRestart)
@@ -1043,14 +1116,20 @@ public sealed class SculptLive : IDisposable
         return result == 0 ? 1 : result;
     }
 
-    // Leftovers of the last time. They are only copies and are made again when needed.
-    private void CleanFolder()
+    /// <summary>Deletes copies that are not on the character any more. They are made again when needed.</summary>
+    /// <param name="age">Only those older than this: the game or a sync plugin can still be reading a new one.</param>
+    private void CleanFolder(string folder, TimeSpan age)
     {
-        foreach (var file in Directory.EnumerateFiles(_folder, "*.mdl*"))
+        if (!Directory.Exists(folder))
+            return;
+
+        var used = _paths.Values.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in Directory.EnumerateFiles(folder, "*.mdl*").Where(f => !used.Contains(f)))
         {
             try
             {
-                File.Delete(file);
+                if (DateTime.UtcNow - File.GetLastWriteTimeUtc(file) >= age)
+                    File.Delete(file);
             }
             catch (Exception ex)
             {

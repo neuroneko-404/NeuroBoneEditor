@@ -709,6 +709,7 @@ public sealed partial class SculptTab
 
             var words = check.Score >= 95f ? "very sure" : check.Score >= 88f ? "quite sure" : "not so sure, have a look at it";
             return $"\n\nHow sure am I this fits well? {MathF.Min(99f, check.Score):F0}%, {words}.\nHow close to the original mod? {MathF.Min(99f, check.LikeOriginal):F0}%\n\nSkin that pokes through: {check.ExtraSkin:F1}%\nStretched to fit you: {check.Stretch:F1}%"
+                + (check.ExtraSkin > 0.3f && piece.Key.EndsWith("_top", StringComparison.Ordinal) ? "\n\nSome skin shows. With very big boobs, like RUEXB+, the nipples stay exposed. That is normal." : string.Empty)
                 + (check.Stretch > 10f ? "\n\nThat is a lot of stretch. The mod was made for a body that differs a lot from yours,\nso patterns and details can look wider. A size closer to your body looks better, if the mod has one." : string.Empty);
         }
 
@@ -1004,6 +1005,12 @@ public sealed partial class SculptTab
         }
         CtrlHelper.AddHoverText("Compares all sizes of this mod with your body and shows the closest one.\nThis also happens by itself when you load a mod for the first time.\nThen press Wear this size to wear it in the game too.");
         NeuroStyle.Note("Sizes are set in Penumbra too. Parts: Parts of the mod, top right of the view.");
+        if (_mods.TryGetValue(item.Mod, out var made) && sizes.Any(g => (settings.Chosen.GetValueOrDefault(g.Name) ?? []).Concat(view?.GetValueOrDefault(g.Name) ?? []).Any(o => made.IsRetargeted(g.Name, o))))
+        {
+            using (Im.Color.Push(ImGuiColor.Text, NeuroStyle.Wrong))
+                Im.TextWrapped("This size was made by Proteus and has wrinkles in it. Pick a size of the maker below, or press Find my size, and fit again."u8);
+        }
+
         foreach (var (name, options, onlyOne) in sizes)
         {
             using var id = Im.Id.Push(name);

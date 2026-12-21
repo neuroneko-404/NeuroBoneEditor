@@ -46,6 +46,10 @@ public sealed class ViewerModelPart
     /// <summary>Where each vertex is on the texture.</summary>
     public Vector2[] Texture = Array.Empty<Vector2>();
 
+    /// <summary>Which way each vertex faces and how its texture lies, as they are in the file.</summary>
+    public Vector3[] Normals = Array.Empty<Vector3>();
+    public Vector4[] Tangents = Array.Empty<Vector4>();
+
     /// <summary>How bright every corner is in the viewer image, from 0 to 1. See <see cref="UpdateShades"/>.</summary>
     public float[] Shades = Array.Empty<float>();
 
@@ -848,6 +852,8 @@ public static partial class ModelMeshLoader
         var positions = new List<Vector3>();
         var indices = new List<int>();
         var texture = new List<Vector2>();
+        var normals = new List<Vector3>();
+        var tangents = new List<Vector4>();
         var skin = new List<bool>();
         var influenceStart = new List<int> { 0 };
         var influenceBones = new List<ushort>();
@@ -927,6 +933,14 @@ public static partial class ModelMeshLoader
             skin.AddRange(Enumerable.Repeat(IsSkin(m), local.Length));
             var uv = FindElement(mdl, m, MdlFile.VertexUsage.UV) is { } element && element.Fits(data, mesh.VertexCount) ? element : (Element?)null;
             texture.AddRange(Enumerable.Range(0, local.Length).Select(v => uv is { } at ? ReadTexture(data, at.At(v), at.Type) : new Vector2(float.NaN)));
+            var facing = FindElement(mdl, m, MdlFile.VertexUsage.Normal) is { } n && n.Fits(data, mesh.VertexCount) ? n : (Element?)null;
+            var along = FindElement(mdl, m, MdlFile.VertexUsage.Tangent1) is { Type: MdlFile.VertexType.NByte4 } t1 && t1.Fits(data, mesh.VertexCount) ? t1 : (Element?)null;
+            for (var v = 0; v < local.Length; v++)
+            {
+                normals.Add(facing is { } at ? ReadDirection(data, at.At(v), at.Type) : Vector3.Zero);
+                tangents.Add(along is { } on ? new Vector4(ReadDirection(data, on.At(v), on.Type), data[on.At(v) + 3] * (2f / 255f) - 1f) : Vector4.Zero);
+            }
+
             var hidden = off == 0 ? [] : Enumerable.Range(mesh.SubMeshIndex, mesh.SubMeshCount).Where(s => s < mdl.SubMeshes.Length)
                 .Select(s => mdl.SubMeshes[s]).Where(s => (s.AttributeIndexMask & off) != 0)
                 .Select(s => (Start: (long)s.IndexOffset - mesh.StartIndex, End: (long)s.IndexOffset - mesh.StartIndex + s.IndexCount)).ToArray();
@@ -982,6 +996,8 @@ public static partial class ModelMeshLoader
             Slot = Path.GetFileNameWithoutExtension(gamePath).Split('_')[^1].ToLowerInvariant(),
             Positions = positions.ToArray(),
             Texture = texture.ToArray(),
+            Normals = normals.ToArray(),
+            Tangents = tangents.ToArray(),
             IsSkin = skin.ToArray(),
             Indices = indices.ToArray(),
             Twins = twins,

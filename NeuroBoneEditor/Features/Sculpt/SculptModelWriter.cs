@@ -285,6 +285,32 @@ public static partial class ModelMeshLoader
         var normals = FindElement(mdl, meshIndex, MdlFile.VertexUsage.Normal, lod) is { } n && n.Fits(data, count) ? n : (Element?)null;
         var skin = !clothes || mesh.MaterialIndex < mdl.Materials.Length && SkinRegex().IsMatch(mdl.Materials[mesh.MaterialIndex]);
 
+        // Skin that comes with fitted clothes becomes the skin of the body itself. The hands in gloves are not: those stay as they were made.
+        var sameTexture = false;
+        var bodySkin = ownSkin && rig != null && shape != null ? OnBody(rig.Body.Skin, out sameTexture) : null;
+        var uv = FindElement(mdl, meshIndex, MdlFile.VertexUsage.UV, lod) is { } u && u.Fits(data, count) ? u : (Element?)null;
+        var tangents = FindElement(mdl, meshIndex, MdlFile.VertexUsage.Tangent1, lod) is { Type: MdlFile.VertexType.NByte4 } t1 && t1.Fits(data, count) ? t1 : (Element?)null;
+
+        Sculpt.BodySkin.Spot?[]? OnBody(Sculpt.BodySkin body, out bool same)
+        {
+            same = false;
+            if (FindElement(mdl, meshIndex, MdlFile.VertexUsage.UV, lod) is not { } at || !at.Fits(data, count))
+                return null;
+
+            var hand = new bool[count];
+            for (var v = 0; v < count; v++)
+                hand[v] = Enumerable.Range(starts[v], starts[v + 1] - starts[v]).Any(i => weights[i] > 0.02f && (Sculpt.LimbShare.Of(rigged[bones[i]]) & 8) != 0);
+            var on = Enumerable.Range(0, count).Where(v => !hand[v]).ToArray();
+            var there = on.Select(v => shape!.Find(fitted[v], null, out var move, out _, true) ? fitted[v] + move : fitted[v]).ToArray();
+            if (body.Match(there, on.Select(v => ReadTexture(data, at.At(v), at.Type)).ToArray(), out same) is not { } spots)
+                return null;
+
+            var all = new Sculpt.BodySkin.Spot?[count];
+            for (var i = 0; i < on.Length; i++)
+                all[on[i]] = spots[i];
+            return all;
+        }
+
         var touched = 0;
         Parallel.For(0, count, v =>
         {
@@ -295,6 +321,9 @@ public static partial class ModelMeshLoader
             // The shape of the model itself comes first, as that puts it onto the body the sculpt was made for.
             var (offset, turn) = (Vector3.Zero, Vector3.Zero);
             var changed = shape?.Find(fitted[v], null, out offset, out turn, ownSkin) == true;
+            var body = bodySkin?[v];
+            if (body is { } spot)
+                (offset, turn, changed) = (spot.Place - fitted[v], Vector3.Zero, true);
             if (field != null && field.Find(fitted[v] + offset, facing, out var skinOffset, out var skinTurn))
             {
                 changed = true;
@@ -326,13 +355,27 @@ public static partial class ModelMeshLoader
                 return;
 
             WriteDirection(bytes, start + position.At(v), position.Type, moved);
+            if (body is { } exact)
+            {
+                // Directions are read from here below, so a sculpt still turns them.
+                if (normals is { } facingAt)
+                    WriteDirection(bytes, start + facingAt.At(v), facingAt.Type, exact.Normal);
+                if (sameTexture && uv is { } textureAt)
+                    WriteTexture(bytes, start + textureAt.At(v), textureAt.Type, exact.Texture);
+                if (sameTexture && tangents is { } alongAt && exact.Tangent.AsVector3().LengthSquared() > 0.5f)
+                {
+                    WriteDirection(bytes, start + alongAt.At(v), alongAt.Type, exact.Tangent.AsVector3());
+                    bytes[start + alongAt.At(v) + 3] = (byte)(exact.Tangent.W < 0f ? 0 : 255);
+                }
+            }
+
             var angle = turn.Length();
             if (angle > 1e-4f || place != null)
             {
                 var rotation = angle > 1e-4f ? Quaternion.CreateFromAxisAngle(turn / angle, angle) : Quaternion.Identity;
                 foreach (var element in directions)
                 {
-                    var direction = ReadDirection(data, element.At(v), element.Type);
+                    var direction = ReadDirection(bytes, start + element.At(v), element.Type);
                     var length = direction.Length();
 
                     // Some models leave these empty or use them for something else.
@@ -363,6 +406,17 @@ public static partial class ModelMeshLoader
             MdlFile.VertexType.NByte4 => new Vector3(data[at], data[at + 1], data[at + 2]) * (2f / 255f) - Vector3.One,
             _ => Vector3.Zero
         };
+
+    private static void WriteTexture(byte[] data, int at, MdlFile.VertexType type, Vector2 value)
+    {
+        for (var i = 0; i < 2; i++)
+        {
+            if (type is MdlFile.VertexType.Half2 or MdlFile.VertexType.Half4)
+                BitConverter.TryWriteBytes(data.AsSpan(at + 2 * i), (Half)value[i]);
+            else if (type is MdlFile.VertexType.Single2 or MdlFile.VertexType.Single3 or MdlFile.VertexType.Single4)
+                BitConverter.TryWriteBytes(data.AsSpan(at + 4 * i), value[i]);
+        }
+    }
 
     // Writes only the first three numbers. The fourth means something else and is left alone.
     private static void WriteDirection(byte[] data, int at, MdlFile.VertexType type, Vector3 value)

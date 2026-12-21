@@ -13,6 +13,7 @@ public sealed record SculptCheck(float Skin, float? MadeSkin, float Stretch)
 {
     private const int Size = 360;
     private const float FreeStretch = 10f;
+    private const float SkinCounts = 6f;
     private const float Deep = 0.015f;
 
     /// <summary>A finger is so thin that the far side of a ring would seem to be just under the skin.</summary>
@@ -27,9 +28,9 @@ public sealed record SculptCheck(float Skin, float? MadeSkin, float Stretch)
     public float LikeOriginal
         => Math.Clamp(100f - Stretch, 0f, 100f);
 
-    /// <summary>How well it fits, from 0 to 100. Clothes for another body have to stretch a bit, so only a lot of it counts.</summary>
+    /// <summary>How well it fits, from 0 to 100. Clothes for another body have to stretch a bit, so only a lot of it counts. Skin that shows is seen right away, so that counts much more than its size.</summary>
     public float Score
-        => Math.Clamp(100f - ExtraSkin - MathF.Max(0f, Stretch - FreeStretch) * 0.5f, 0f, 100f);
+        => Math.Clamp(100f - ExtraSkin * SkinCounts - MathF.Max(0f, Stretch - FreeStretch) * 0.5f, 0f, 100f);
 
     /// <summary>The part of the bare body the game takes away for a piece, as that brings its own: feet or hands.</summary>
     public static string? Replaces(string key)

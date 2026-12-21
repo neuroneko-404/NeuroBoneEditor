@@ -61,6 +61,14 @@ public sealed partial class ModModels
         => group.Type == "Imc" || group.Options.Select(o => o.Data).Concat(group.Containers)
             .Any(d => (d["Files"] as JObject)?.Properties().Any(p => IsItem(p.Name)) == true || Masks(d).Any() || Switches(d).Any());
 
+    /// <summary>
+    /// Whether another plugin (Proteus) made this option by bending the clothes to a body. Its wrinkles are in the file,
+    /// so fitting has to start from a size of the maker instead.
+    /// </summary>
+    public bool IsRetargeted(string group, string option)
+        => _groups.Where(g => g.Name == group).SelectMany(g => g.Options).Where(o => o.Name == option)
+            .Any(o => (o.Data["Files"] as JObject)?.Properties().Any(f => ((string?)f.Value ?? string.Empty).Replace('\\', '/').StartsWith("Body Retarget/", StringComparison.OrdinalIgnoreCase)) == true);
+
     /// <summary>What is chosen in every group when nobody chose anything.</summary>
     public Dictionary<string, List<string>> Defaults()
     {

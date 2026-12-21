@@ -14,6 +14,12 @@ public static class SculptBestFit
     /// <summary>Less extra skin than this can hardly be seen, in percent.</summary>
     private const float Good = 0.3f;
 
+    /// <summary>With more extra skin than this, letting everything rise together is tried as well, in percent.</summary>
+    private const float Little = 0.03f;
+
+    /// <summary>With more extra skin than this, evening out pressed the fabric into the body. Lying a bit higher does not help then, in percent.</summary>
+    private const float Pressed = 1f;
+
     /// <summary>How much further from the skin each try lies, in meters.</summary>
     private static readonly float[] Higher = [0.0005f, 0.001f, 0.002f, 0.003f];
 
@@ -27,16 +33,23 @@ public static class SculptBestFit
         var below = SculptCheck.Below(piece, body);
         var clock = Stopwatch.StartNew();
         var first = fit.Fit(piece, gap, snug, original, fresh);
-        if (SculptRing.IsRing(piece) || Look(first) is not { } start || start.ExtraSkin <= Good)
+        if (SculptRing.IsRing(piece) || Look(first) is not { } start || start.ExtraSkin <= Little)
+            return first;
+
+        var together = false;
+        var other = fit.Fit(piece, gap, snug, original, fresh, true);
+        if (Look(other) is { } second && Cost(second, 0f) < Cost(start, 0f))
+            (first, start, together) = (other, second, true);
+        if (start.ExtraSkin <= Good)
             return first;
 
         var (best, bestCost, bestGap) = (first, Cost(start, 0f), gap);
-        bool Try(float more, float look)
+        bool Try(float more, float look, bool always = false)
         {
-            if (clock.ElapsedMilliseconds > MaxTime)
+            if (!always && clock.ElapsedMilliseconds > MaxTime)
                 return true;
 
-            var result = fit.Fit(piece, gap + more, snug, look, fresh);
+            var result = fit.Fit(piece, gap + more, snug, look, fresh, together);
             if (Look(result) is not { } check)
                 return false;
 
@@ -45,9 +58,24 @@ public static class SculptBestFit
             return check.ExtraSkin <= Good;
         }
 
+        var bestLook = original;
+        if (start.ExtraSkin > Pressed)
+        {
+            // Very big curves: keep a little less of the original look, so the fabric can go all the way around them.
+            foreach (var look in new[] { 0.75f, 0.5f }.Select(l => l * original).Where(l => l < original - 0.1f))
+            {
+                var before = bestCost;
+                // This helps a lot, so it is not skipped on a busy computer.
+                if (Try(0f, look, true))
+                    return best;
+                if (bestCost < before)
+                    bestLook = look;
+            }
+        }
+
         foreach (var more in Higher)
         {
-            if (Try(more, original))
+            if (Try(more, bestLook))
                 return best;
         }
 

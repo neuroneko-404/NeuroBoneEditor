@@ -82,6 +82,12 @@ public sealed class SculptFit
 {
     private const float Far = 0.25f;
     private const float PatchSize = 0.012f;
+    private BodySkin? _bodySkin;
+
+    /// <summary>The bare skin of this body, for the skin that comes with clothes.</summary>
+    public BodySkin Skin
+        => _bodySkin ??= new BodySkin(_body);
+
     private const float SkinReach = 0.06f;
     private const float MaxMove = 0.2f;
     private const int Rounds = 4;
@@ -685,7 +691,8 @@ public sealed class SculptFit
     /// <summary>Fits a piece, starting from the shape it has now.</summary>
     /// <param name="original">How much the clothes keep the look their maker gave them, from 0 to 1.</param>
     /// <param name="fresh">Forget the shape it has now and start from how the mod came.</param>
-    public SculptFitResult Fit(SculptPiece piece, float gap, float snug, float original = 0f, bool fresh = false)
+    /// <param name="together">Everything over the same skin rises together. It bends more, but can cover skin that shows otherwise.</param>
+    public SculptFitResult Fit(SculptPiece piece, float gap, float snug, float original = 0f, bool fresh = false, bool together = false)
     {
         if (SculptRing.IsRing(piece) && !LiesOnBody(piece.Shape))
             return SculptRing.Fit(piece, _body, _sculpted, fresh);
@@ -695,8 +702,8 @@ public sealed class SculptFit
         {
             var clothes = fresh ? new SculptMesh(piece.Shape.Models) : piece.Shape;
             return WithOwnHands(piece, clothes) is { } own
-                ? own.Fit.Fit(clothes, piece.Skin, gap, snug, below, piece.IsLoose, piece.IsBulky, original, own.Steps)
-                : Fit(clothes, piece.Skin, gap, snug, below, piece.IsLoose, piece.IsBulky, original);
+                ? own.Fit.Fit(clothes, piece.Skin, gap, snug, below, piece.IsLoose, piece.IsBulky, original, own.Steps, together)
+                : Fit(clothes, piece.Skin, gap, snug, below, piece.IsLoose, piece.IsBulky, original, null, together);
         }
 
         // Together with the skin it was made for, so it is known how it should lie.
@@ -832,8 +839,9 @@ public sealed class SculptFit
     /// <param name="bulky">It can be something big that only touches the body, such as the wings many mods put in the slot of a necklace.</param>
     /// <param name="original">How much the folds and lines of the fabric stay as the maker had them, from 0 to 1. At 0 the fabric bends along with every bump of the body.</param>
     /// <param name="hands">For gloves with hands of their own, which are part of this body then: how far every spot goes along with them.</param>
+    /// <param name="wide">Everything over the same skin rises together, also what does not need it itself.</param>
     public SculptFitResult Fit(SculptMesh clothes, bool[] skin, float gap, float snug, float keepBelow, bool loose = false, bool bulky = false, float original = 0f,
-        Vector3[]? hands = null)
+        Vector3[]? hands = null, bool wide = false)
     {
         var onBody = loose ? OnBody(clothes) : null;
         var count = clothes.Base.Length;
@@ -994,11 +1002,12 @@ public sealed class SculptFit
                 break;
 
             var (amount, _) = Amounts(touches, skin, gap * 0.6f, 0f, false, made, Keep);
+            var needs = wide ? null : Needs(clothes, skin, touches, made, gap * 0.6f);
             var steps = new Vector3[count];
             Parallel.For(0, count, v =>
             {
                 if (touches[v] is { Found: true, Height: < 0.02f } touch && !skin[v])
-                    steps[v] = touch.Mix(_ways) * MathF.Max(touch.Mix(amount), lift[v]);
+                    steps[v] = touch.Mix(_ways) * MathF.Max(MathF.Min(touch.Mix(amount), needs?[v] ?? float.MaxValue), lift[v]);
             });
             for (var soft = 0; soft < 3 + (int)(12f * original); soft++)
             {
@@ -1726,6 +1735,33 @@ public sealed class SculptFit
 
         for (var v = 0; v < count; v++)
             places[v] = clothes.Base[v] + moved[v];
+    }
+
+    /// <summary>
+    /// How far fabric has to rise for itself or for the fabric right next to it. Everything over the same skin shares one amount,
+    /// so without this a bra that has to rise a lot takes the edge of a corset below it along and bends it.
+    /// </summary>
+    private static float[] Needs(SculptMesh clothes, bool[] skin, Touch[] touches, float[] made, float gap)
+    {
+        var needs = new float[touches.Length];
+        for (var v = 0; v < needs.Length; v++)
+        {
+            if (!skin[v] && touches[v].Found)
+                needs[v] = (float.IsNaN(made[v]) ? gap : made[v]) - touches[v].Height;
+        }
+
+        var low = Enumerable.Range(0, needs.Length).Where(v => needs[v] > 0f).ToArray();
+        var tree = new PointTree(low.Select(v => clothes.Base[v]).ToArray());
+        var most = new float[needs.Length];
+        Parallel.For(0, most.Length, v =>
+        {
+            Span<int> near = stackalloc int[24];
+            Span<float> squares = stackalloc float[24];
+            var there = tree.Nearest(clothes.Base[v], 0.012f, near, squares);
+            for (var i = 0; i < there; i++)
+                most[v] = MathF.Max(most[v], needs[low[near[i]]] * Fade(MathF.Sqrt(squares[i]), 0.004f, 0.012f));
+        });
+        return most;
     }
 
     /// <summary>How far the clothes have to move outwards at every spot of the body, and how high the innermost layer is there.</summary>

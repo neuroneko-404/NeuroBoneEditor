@@ -22,7 +22,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         (SculptTool.Move, "Move", "Click a spot on the skin, then drag the arrows in the corner to move it."),
         (SculptTool.Rotate, "Rotate", "Click a spot on the skin, then drag the rings in the corner to turn it."),
         (SculptTool.Scale, "Scale", "Click a spot on the skin, then drag in the corner to make it bigger or smaller. The middle does all directions at once."),
-        (SculptTool.Grab, "Grab", "Take hold of the skin and drag it where you want it."),
+        (SculptTool.Grab, "Grab", "Take hold of the skin and drag it where you want it. The skin around it follows softly.\nScroll while you drag to take more or less along.\nBlender calls this proportional editing."),
         (SculptTool.PullOut, "Pull out", "Hold the mouse on the skin to pull it outwards."),
         (SculptTool.PushIn, "Push in", "Hold the mouse on the skin to push it inwards."),
         (SculptTool.Smooth, "Smooth", "Softens bumps and edges. Small details of the body get softer too."),
@@ -107,6 +107,10 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private IDalamudTextureWrap? _image;
     private int _imageKey;
     private Matrix4x4 _imageView;
+
+    /// <summary>How many pixels the picture has for each one on the screen. Fewer during a stroke, so the skin keeps up with the mouse.</summary>
+    private float _imageDetail = 1f;
+    private const float StrokeDetail = 0.6f;
     private bool _drawFailed;
 
     public SculptTab(PluginConfiguration configuration, SculptPresetStore store, ClothesStore clothes, SculptLive live, NeuroPresetStore links, ITextureProvider textures, Logger logger)
@@ -416,7 +420,13 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             Settings.PullSpeed = DrawSlider("Strength", "##speed", Settings.PullSpeed, $"{Settings.PullSpeed:F0} mm per second", 1f, 60f, "How fast the skin moves while you hold the mouse.\nHigher: big changes quickly.\nLower: slower and easier to control. Start low if you are new to this.");
         else if (_tool != SculptTool.Grab && !UsesGizmo)
             Settings.SmoothStrength = DrawSlider("Strength", "##strength", Settings.SmoothStrength, $"{Settings.SmoothStrength:F0} of 100", 1f, 100f, "How strongly the brush works while you hold the mouse.\nHigher: you see the change right away.\nLower: small steps, easier to stop in time.");
-        if (Settings.Advanced)
+        if (Target is { AtLimit: true })
+        {
+            using (Im.Color.Push(ImGuiColor.Text, NeuroStyle.Wrong))
+                Im.TextWrapped($"The skin stops here: the Limit is {Settings.Limit:F0} mm. Make it higher to go further.");
+        }
+
+        if (Settings.Advanced || Target is { AtLimit: true })
             Settings.Limit = DrawSlider("Limit", "##limit", Settings.Limit, $"{Settings.Limit:F0} mm", 5f, 150f, "A safety stop: skin can never move further than this from where it started.\nHigher: allows bigger shapes, but they can look stretched.\nLower: keeps you close to the original body.");
 
         var mirror = Settings.Mirror;
@@ -540,6 +550,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         return Math.Clamp(value, low, high);
     }
 
+    private long _savedAt = -10000;
+
     private void DrawPresets()
     {
         if (!NeuroStyle.Fold(_configuration, "sculpt.preset", "Sculpt preset", string.Empty, NeuroStyle.Clipboard))
@@ -562,11 +574,20 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                 }
             }
 
-            var third = WideButton(3);
+            var third = WideButton(2);
+            using (Im.Disabled(selected == null))
+            {
+                if (NeuroStyle.Button("Save", "save", NeuroStyle.Selected, third))
+                {
+                    _savedAt = _store.Save(selected!) ? Environment.TickCount64 : 0;
+                    _message = _savedAt == 0 ? "Saving the sculpt failed, see the log." : _message;
+                }
+            }
+            CtrlHelper.AddHoverText("Saves this sculpt now.\nEvery stroke is saved by itself too, so you never lose anything.");
+            Im.Line.Same();
             if (NeuroStyle.Button("New", "new", NeuroStyle.View, third))
                 _store.Add("My sculpt");
             CtrlHelper.AddHoverText("Starts a new, empty sculpt.\nThe one you have now stays saved in the list above.");
-            Im.Line.Same();
             using (Im.Disabled(selected == null))
             {
                 if (NeuroStyle.Button("Copy", "copy", NeuroStyle.Clipboard, third))
@@ -581,6 +602,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                 }
                 CtrlHelper.AddHoverText("Deletes this sculpt for good. Click twice, or Ctrl+click.");
             }
+
+            if (Environment.TickCount64 - _savedAt < 3000)
+                NeuroStyle.Note($"Saved: {selected?.Name}");
         }
 
         if (_store.Selected is not { } open)
@@ -616,7 +640,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                 _watch.Reset();
             }
         }
-        CtrlHelper.AddHoverText("Puts your sculpt and the clothes you changed here on your character in the game.\n\nFor clothes: wear them in the game, with their mod turned on in Penumbra.\nYour character blinks for a moment. That is normal.");
+        CtrlHelper.AddHoverText("Puts your sculpt and the clothes you changed here on your character in the game.\n\nFor clothes: wear them in the game, with their mod turned on in Penumbra.\nYour character blinks for a moment. That is normal.\n\nOther players see it too if you are synced with them (Lightless, PlayerSync and others). That can take a minute.");
         Im.Line.Same();
         var inMods = _sources == null ? [] : OpenClothes.Where(c => c.Item.Mod.Length > 0 && FitsOf(c.Item) is { } fits && fits.On != ModOptionWriter.Off).ToList();
         using (Im.Disabled(Settings.Shown == Guid.Empty && Settings.ShownClothes.Count == 0 && !_live.IsShown && inMods.Count == 0))
@@ -639,12 +663,12 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             return;
 
         var update = Settings.UpdateAfterStroke;
-        if (CtrlHelper.Checkbox("Update after every stroke", ref update))
+        if (CtrlHelper.Checkbox("Update while I sculpt", ref update))
         {
             Settings.UpdateAfterStroke = update;
             _store.SaveSettings();
         }
-        CtrlHelper.AddHoverText("On: your character in the game changes after every brush stroke. It blinks every time.\nOff: nothing changes in the game until you press Update.\nOnly does something while the sculpt is on your character.");
+        CtrlHelper.AddHoverText("On: your character in the game changes a moment after you stop brushing. It blinks every time.\nOff: nothing changes in the game until you press Update.\nOnly does something while the sculpt is on your character.");
 
         var follow = Settings.ClothesFollow;
         if (CtrlHelper.Checkbox("Clothes follow", ref follow))
@@ -836,7 +860,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         if (!_store.Save(preset))
             _message = "Saving the sculpt failed, see the log.";
         if (Settings.UpdateAfterStroke && Settings.Shown == preset.Id)
-            _live.Show(preset);
+            _live.RefreshSoon();
     }
 
     /// <summary>With fewer triangles in the view, the picture is a bit in front of or behind the model. Finds the spot on the model itself.</summary>
@@ -1000,6 +1024,12 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         }
 
         // The view stands still during a stroke, so the brush stays on its spot.
+        if (_painting && _tool == SculptTool.Grab && Im.Io.MouseWheel is var turned && turned != 0)
+        {
+            Settings.BrushSize = Math.Clamp(Settings.BrushSize * MathF.Pow(1.12f, turned), 5f, 250f);
+            target.ResizeGrab(_lastHit, Settings.BrushSize * 0.001f, Settings.Mirror, groups, _grabMove, Settings.Limit * 0.001f);
+        }
+
         if (hovered && !_painting && !_moving)
         {
             if (Im.Mouse.IsDown(MouseButton.Right))
@@ -1010,7 +1040,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         }
 
         // Where the mouse touches the skin, taken from the last picture.
-        var place = mouse - min;
+        var place = (mouse - min) * _imageDetail;
         var toViewer = ToViewer();
         Vector3? hit = null;
         if ((hovered || _painting) && _image != null && Matrix4x4.Invert(_imageView, out var back))
@@ -1051,7 +1081,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             }
             else if (_painting && down && !UsesGizmo)
             {
-                Paint(target, hit, delta, back, toViewer, groups);
+                Paint(target, hit, delta * _imageDetail, back, toViewer, groups);
             }
         }
 
@@ -1065,7 +1095,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         UpdateItems(mesh);
         Render(mesh, width, height, size, brush, ToViewer());
         if (_image != null)
-            Im.Window.DrawList.Image(_image.Id, min, min + new Vector2(width, height));
+            Im.Window.DrawList.Image(_image.Id, min, min + new Vector2(MathF.Ceiling(width * _imageDetail), MathF.Ceiling(height * _imageDetail)) / _imageDetail);
 
         if (gizmo)
             _gizmo.Draw(mouse, hovered, MovesWhole || _spot >= 0);
@@ -1288,6 +1318,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
     private void Render(SculptMesh mesh, int width, int height, Vector2 size, Vector3? brush, Vector3 toViewer)
     {
+        var detail = _painting ? StrokeDetail : 1f;
+        (width, height) = (Math.Max(1, (int)MathF.Ceiling(width * detail)), Math.Max(1, (int)MathF.Ceiling(height * detail)));
         var target = Target ?? mesh;
         var hash = new HashCode();
         hash.Add(mesh);
@@ -1323,7 +1355,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
         var view = BoneEditorPanel.MeshViewMatrix(_center, _yaw, _pitch)
             * Matrix4x4.CreateScale(_scale, -_scale, _scale)
-            * Matrix4x4.CreateTranslation(size.X * 0.5f + _pan.X, size.Y * 0.5f + _pan.Y, 0f);
+            * Matrix4x4.CreateTranslation(size.X * 0.5f + _pan.X, size.Y * 0.5f + _pan.Y, 0f)
+            * Matrix4x4.CreateScale(detail);
 
         var count = mesh.Base.Length;
         var total = count + _pieces.Sum(p => p.Places.Length) + _pieces.Where(ReplacesSkin).Sum(p => p.Shape.Base.Length);
@@ -1428,6 +1461,6 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         _rasterizer.Render(width, height, _drawn, _colors, _looks, facets: look > 0);
         var image = _textures.CreateFromRaw(RawImageSpecification.Rgba32(width, height), _rasterizer.Pixels, "SculptViewer");
         _image?.Dispose();
-        (_image, _imageKey, _imageView) = (image, key, view);
+        (_image, _imageKey, _imageView, _imageDetail) = (image, key, view, detail);
     }
 }
