@@ -240,14 +240,14 @@ public partial class NeuroLinkTab : ITab<MainTabType>
 
         Im.Line.Spacing();
         var profiles = _profileManager.Profiles.Where(p => !p.IsTemporary).Select(p => (Id: p.UniqueId, Name: p.Name)).OrderBy(p => p.Name).ToList();
-        if (DrawLink("Body shape", "Profile", NeuroStyle.Selected, profiles, preset.ProfileId, out var profileId))
+        if (DrawLink("NeuroProfiles", "Your body shape, a profile from the NeuroProfiles tab", NeuroStyle.Selected, profiles, preset.ProfileId, out var profileId))
         {
             preset.ProfileId = profileId;
             _store.Save();
         }
 
         var sculpts = _sculpts.Presets.Select(s => (s.Id, s.Name)).OrderBy(s => s.Name).Prepend((Id: NeuroPreset.NoSculpt, Name: "(take the sculpt off)")).ToList();
-        if (DrawLink("Skin shape", _sculpts.Settings.WarningAccepted ? "Sculpt preset (experimental)" : "Sculpt preset (open the NeuroSculpt tab first)", NeuroStyle.View,
+        if (DrawLink("NeuroSculpt", _sculpts.Settings.WarningAccepted ? "Your skin shape, a preset from the NeuroSculpt tab (experimental)" : "Your skin shape (open the NeuroSculpt tab first)", NeuroStyle.View,
                 sculpts, preset.SculptId, out var sculptId))
         {
             preset.SculptId = sculptId;
@@ -378,7 +378,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
         var ids = preset.ClothesIds;
         var summary = ids.Count == 0 ? "(none)" : ids.Contains(NeuroPreset.NoSculpt) ? "(take all fitted clothes off)"
             : string.Join(", ", ids.Select(id => _clothes.Find(id)?.Name ?? "(not found)"));
-        DrawBar("Fitted clothes", "Your refits from the NeuroFit tab, pick as many as you want", NeuroStyle.Clipboard, () =>
+        DrawBar("NeuroFit", "Your fitted clothes from the NeuroFit tab, pick as many as you want", NeuroStyle.Clipboard, () =>
         {
             Im.Item.SetNextWidthFull();
             using var combo = Im.Combo.Begin("##pick"u8, $"{summary}");

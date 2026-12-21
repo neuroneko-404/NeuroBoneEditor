@@ -109,7 +109,7 @@ public class ProfilePanel : IPanel
                 NeuroStyle.Note("Single characters are not used while one of these is on.");
             }
 
-            NeuroStyle.Section("Body shapes", "If two templates change the same bone, the lower one wins. Drag a number to move it.", NeuroStyle.Selected);
+            NeuroStyle.Section("NeuroTemplates", "The body shapes in this profile. If two templates change the same bone, the lower one wins. Drag a number to move it.", NeuroStyle.Selected);
             DrawTemplateArea();
         }
 
@@ -152,7 +152,7 @@ public class ProfilePanel : IPanel
         if (IsEditing)
         {
             using var color = ImGuiColor.Text.Push(Constants.Colors.Warning);
-            Im.TextWrapped("You are editing bones right now. Press Finish bone editing in the NeuroBones tab to turn profiles on or off."u8);
+            Im.TextWrapped("You are editing bones right now. Press Finish bone editing in the NeuroTemplates tab to turn profiles on or off."u8);
         }
     }
 
@@ -398,7 +398,7 @@ public class ProfilePanel : IPanel
                         _templateEditorEvent.Invoke(new TemplateEditorEvent.Arguments(TemplateEditorEvent.Type.EditorEnableRequested, template));
                 }
 
-                Im.Tooltip.OnHover(_templateEditorManager.IsEditorActive ? "You are already editing bones. Finish that first in the NeuroBones tab."
+                Im.Tooltip.OnHover(_templateEditorManager.IsEditorActive ? "You are already editing bones. Finish that first in the NeuroTemplates tab."
                     : template.IsWriteProtected ? "This template is locked."
                     : "Open this template in the bone editor.", HoveredFlags.AllowWhenDisabled);
             }

@@ -16,7 +16,7 @@ Open it in the game with `/neuro`.
 Questions are answered in the [FAQ](docs/FAQ.md).
 
 ## What it can do
-- NeuroBones: click a dot on your character and move, rotate or scale it
+- NeuroTemplates: click a dot on your character and move, rotate or scale it
 - NeuroSculpt: shape your body, face, ears, tail and hair with brushes
 - NeuroFit: fits clothing mods to your own body (start with the size closest to yours)
 - NeuroStitch: stitch pieces of different mods (clothes, hats, ears, tails) into one new mod

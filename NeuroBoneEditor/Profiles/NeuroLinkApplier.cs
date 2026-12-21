@@ -141,7 +141,7 @@ public sealed class NeuroLinkApplier(
                 var profile = _profileManager.Profiles.FirstOrDefault(p => p.UniqueId == preset.ProfileId);
                 if (profile == null)
                 {
-                    results.Add("Body shape: this profile no longer exists");
+                    results.Add("NeuroProfiles: this profile no longer exists");
                 }
                 else
                 {
@@ -154,12 +154,12 @@ public sealed class NeuroLinkApplier(
                     // A profile only shows on the characters in its own list.
                     var added = profile != _profileManager.DefaultProfile && profile != _profileManager.DefaultLocalPlayerProfile
                         && _profileManager.AddCharacter(profile, _actors.GetCurrentPlayer());
-                    results.Add(added ? "Body shape: profile enabled, and this character added to it" : "Body shape: profile enabled");
+                    results.Add(added ? "NeuroProfiles: profile enabled, and this character added to it" : "NeuroProfiles: profile enabled");
                 }
             }
             catch (Exception ex)
             {
-                results.Add("Body shape: failed");
+                results.Add("NeuroProfiles: failed");
                 _logger.Error($"NeuroLink body shape step failed: {ex}");
             }
         }
@@ -183,7 +183,7 @@ public sealed class NeuroLinkApplier(
             if (_sculpts.Settings.Shown != Guid.Empty)
             {
                 _sculptLive.HideSculpt();
-                results.Add("Sculpt: taken off");
+                results.Add("NeuroSculpt: taken off");
             }
         }
         else
@@ -192,20 +192,20 @@ public sealed class NeuroLinkApplier(
             if (preset.SculptId == NeuroPreset.NoSculpt)
             {
                 _sculptLive.HideSculpt();
-                results.Add("Sculpt: taken off");
+                results.Add("NeuroSculpt: taken off");
             }
             else if (!_sculpts.Settings.WarningAccepted)
             {
-                results.Add("Sculpt: skipped, read the warning in the NeuroSculpt tab first");
+                results.Add("NeuroSculpt: skipped, read the warning in the NeuroSculpt tab first");
             }
             else if (_sculpts.Find(preset.SculptId) is { } sculpt)
             {
                 _sculptLive.Show(sculpt);
-                results.Add("Sculpt: put on");
+                results.Add("NeuroSculpt: put on");
             }
             else
             {
-                results.Add("Sculpt: this sculpt no longer exists");
+                results.Add("NeuroSculpt: this sculpt no longer exists");
             }
         }
 
@@ -214,7 +214,7 @@ public sealed class NeuroLinkApplier(
             if (_sculpts.Settings.ShownClothes.Count > 0)
             {
                 _sculptLive.ShowClothes([]);
-                results.Add("Fitted clothes: taken off");
+                results.Add("NeuroFit: taken off");
             }
         }
         else
@@ -223,17 +223,17 @@ public sealed class NeuroLinkApplier(
             if (preset.ClothesIds.Contains(NeuroPreset.NoSculpt))
             {
                 _sculptLive.ShowClothes([]);
-                results.Add("Fitted clothes: taken off");
+                results.Add("NeuroFit: taken off");
             }
             else if (!_sculpts.Settings.WarningAccepted)
             {
-                results.Add("Fitted clothes: skipped, read the warning in the NeuroFit tab first");
+                results.Add("NeuroFit: skipped, read the warning in the NeuroFit tab first");
             }
             else
             {
                 _sculptLive.ShowClothes(found);
                 var lost = preset.ClothesIds.Count - found.Count;
-                results.Add(lost == 0 ? $"Fitted clothes: {found.Count} put on" : $"Fitted clothes: {found.Count} put on, {lost} no longer exist");
+                results.Add(lost == 0 ? $"NeuroFit: {found.Count} put on" : $"NeuroFit: {found.Count} put on, {lost} no longer exist");
             }
         }
 

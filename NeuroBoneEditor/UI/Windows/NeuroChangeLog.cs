@@ -36,7 +36,8 @@ public class NeuroChangeLog
         Add0_2_0_3,
         Add0_2_0_4,
         Add0_2_0_5,
-        Add0_2_0_6
+        Add0_2_0_6,
+        Add0_2_0_7
     };
 
     private readonly PluginConfiguration _configuration;
@@ -435,4 +436,13 @@ public class NeuroChangeLog
             .RegisterEntry("[Pose Editor] 1 neuro whipped 1 min (10 total)"u8)
             .RegisterEntry("[NeuroFit] 1 neuro whipped 1 min (290 total)"u8)
             .RegisterEntry("[Other] 1 neuro whipped 4 min (228 total)"u8);
+
+    private static void Add0_2_0_7(Changelog log)
+        => log.NextVersion("Version 0.2.0.7 - Same names everywhere"u8)
+            .RegisterEntry("Renamed: the NeuroBones tab is now called NeuroTemplates."u8)
+            .RegisterEntry("NeuroLink: the rows of a preset now have the same names as the tabs: NeuroProfiles, NeuroSculpt and NeuroFit."u8)
+            .RegisterEntry("Only names changed. Your presets, profiles and templates stay as they are."u8)
+            .RegisterEntry("[NeuroLink] 1 neuro whipped 1 min (13 total)"u8)
+            .RegisterEntry("[Templates] 1 neuro whipped 1 min (8 total)"u8)
+            .RegisterEntry("[Other] 1 neuro whipped 2 min (230 total)"u8);
 }
