@@ -1478,7 +1478,8 @@ public sealed partial class SculptTab
                         var modFiles = item.Mod.Length == 0 ? null : new Dictionary<string, string>(sources.Files, StringComparer.OrdinalIgnoreCase);
                         if (item.Mod.Length == 0)
                         {
-                            models = sources.Worn.Where(w => ModModels.IsItem(w.GamePath) && !body.Contains(w.GamePath))
+                            // Hair you wear is part of you, the same as in Sculpt, so it is not here a second time.
+                            models = sources.Worn.Where(w => ModModels.IsItem(w.GamePath) && !body.Contains(w.GamePath) && !w.GamePath.Contains("/obj/hair/", StringComparison.OrdinalIgnoreCase))
                                 .Select(w => new ModModels.Model(w.GamePath, w.Resolved, null)).ToList();
                         }
                         else
