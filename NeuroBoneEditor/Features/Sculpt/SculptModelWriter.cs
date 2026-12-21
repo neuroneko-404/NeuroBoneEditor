@@ -408,7 +408,7 @@ public static partial class ModelMeshLoader
                     (bytes, steps) = (changed, []);
                 if (ReadModel(bytes, model.GamePath, false, true, model.Attributes, shown: ShownNow(model.File)) is not { } part)
                 {
-                    problems.Add($"{versions.Key} could not be read");
+                    problems.Add($"{versions.Key} is empty with these options");
                     continue;
                 }
 

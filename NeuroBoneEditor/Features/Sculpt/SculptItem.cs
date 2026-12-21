@@ -136,9 +136,8 @@ public sealed class SculptPiece
         ShapeKey = SculptItem.ShapeKey(key, content);
 
         // Brushes work on everything of this group.
-        part.Group = "Body";
-        if (skin != null)
-            skin.Group = "Body";
+        part.MakeBrushable();
+        skin?.MakeBrushable();
         Shape = new SculptMesh(skin == null ? [part] : [part, skin]);
         Spots = Shape.Joined[0];
         Skin = new bool[Shape.Base.Length];

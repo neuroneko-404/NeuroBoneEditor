@@ -41,6 +41,10 @@ public sealed class SculptLive : IDisposable
     private int _look;
     private long _refreshAt;
     private bool _startChecked;
+
+    /// <summary>How often the models of the character are asked for again when they are not there yet, such as right after logging in.</summary>
+    private const int MaxTries = 15;
+    private int _tries;
     private bool _disposed;
 
     public string Status { get; private set; } = string.Empty;
@@ -571,6 +575,10 @@ public sealed class SculptLive : IDisposable
         Refresh();
     }
 
+    /// <summary>On the character, or waiting until the clothes it is for are worn.</summary>
+    private bool IsWanted
+        => _active || _character.Length > 0 && AnythingShown;
+
     private bool AnythingShown
         => _store.Find(_store.Settings.Shown) != null || _store.Settings.ShownClothes.Any(id => _clothes.Find(id) != null);
 
@@ -583,6 +591,7 @@ public sealed class SculptLive : IDisposable
         _run++;
         _refreshAt = 0;
         _again = false;
+        (_tries, _character) = (0, string.Empty);
         if (_active)
             TakeOff(true);
         Status = "Your character is back to its normal models.";
@@ -614,19 +623,25 @@ public sealed class SculptLive : IDisposable
             Sources? sources;
             try
             {
+                // Remembered here already, so it does not go to another character when nothing could be put on yet.
+                if (CharacterName() is { Length: > 0 } name)
+                    _character = name;
                 sources = FindSources(out var problem);
                 if (sources == null)
                 {
-                    Finish(problem);
+                    TryLater(problem);
                     return;
                 }
             }
             catch (Exception ex)
             {
-                _logger.Error($"Could not find the models to sculpt: {ex}");
-                Finish("Could not ask Penumbra for your models. Is it loaded?");
+                if (_tries == 0)
+                    _logger.Error($"Could not find the models to sculpt: {ex}");
+                TryLater("Could not ask Penumbra for your models. Is it loaded?");
                 return;
             }
+
+            _tries = 0;
 
             var shape = _store.Find(_store.Settings.Shown)?.Shape ?? string.Empty;
             var clothes = _store.Settings.ClothesFollow;
@@ -660,6 +675,16 @@ public sealed class SculptLive : IDisposable
                 }
             });
         });
+    }
+
+    /// <summary>The character or Penumbra is not ready yet, so ask again in a moment. Not forever.</summary>
+    private void TryLater(string problem)
+    {
+        var again = _tries < MaxTries && AnythingShown && !_disposed;
+        _tries = again ? _tries + 1 : 0;
+        if (again)
+            _refreshAt = Environment.TickCount64 + 2000;
+        Finish(again ? "Waiting for your character to be ready..." : problem);
     }
 
     private void Finish(string status)
@@ -913,7 +938,12 @@ public sealed class SculptLive : IDisposable
 
     private void OnSettingChanged(ModSettingChange change, Guid collection, string mod, bool inherited)
     {
-        if (_active)
+        // Other plugins add temporary mods to everyone around, and the sculpt is one itself.
+        if (change == ModSettingChange.TemporaryMod)
+            return;
+
+        _settings++;
+        if (IsWanted)
             _refreshAt = Environment.TickCount64 + 1000;
     }
 
@@ -948,14 +978,15 @@ public sealed class SculptLive : IDisposable
                 }
             }
 
-            if (_active && CharacterName() != _character)
+            var wanted = IsWanted;
+            if (wanted && CharacterName() != _character)
             {
                 Hide();
                 Status = "Taken off, as you switched to another character.";
                 return;
             }
 
-            if (_active && !_working && Look() is var look && look != 0 && look != _look)
+            if (wanted && !_working && Look() is var look && look != 0 && look != _look)
             {
                 _look = look;
                 _refreshAt = now + 900;
@@ -971,6 +1002,21 @@ public sealed class SculptLive : IDisposable
         {
             _logger.Debug($"Looking for changed models failed: {ex.Message}");
         }
+    }
+
+    private int _settings;
+
+    /// <summary>
+    /// Main thread only: a number that changes when the character may have other models than before, for the views. 0 while it can not be seen.
+    /// The sculpt itself does not count, as the views show the models without it.
+    /// </summary>
+    public int ModelsKey()
+    {
+        if (_objects.LocalPlayer is not { } player || BoneSkeletonReader.ModelsKey(player.Address, false, "/sculpt_live/") is not (not 0 and var models))
+            return 0;
+
+        var key = HashCode.Combine(models, _settings, new GetCollectionForObject(_pi).Invoke(player.ObjectIndex).EffectiveCollection.Id);
+        return key == 0 ? 1 : key;
     }
 
     /// <summary>A number that changes when the character wears other models. 0 while it cannot be seen.</summary>

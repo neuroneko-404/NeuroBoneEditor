@@ -16,6 +16,16 @@ public sealed class ViewerModelPart
 {
     public string Label = string.Empty;
     public string Group = "Other";
+
+    private string? _kind;
+
+    /// <summary>What it really is, such as "Hair". Clothes and everything else in NeuroFit get "Body" as their <see cref="Group"/>, so the brushes work on them.</summary>
+    public string Kind
+        => _kind ?? Group;
+
+    /// <summary>Lets the brushes work on all of it, and remembers what it is.</summary>
+    public void MakeBrushable()
+        => (_kind, Group) = (Kind, "Body");
     public Vector3[] Positions = Array.Empty<Vector3>();
     public int[] Indices = Array.Empty<int>();
 

@@ -190,8 +190,12 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                 _mesh = loaded.Item1;
                 _mesh.Hide(_hiddenBits);
                 _spot = -1;
-                _frame = true;
+                _frame |= !_keepView;
                 _drawFailed = false;
+                // The bones and the head of the character can be others now.
+                _still = null;
+                _otherBodies.Clear();
+                _otherHidden.Clear();
                 OpenPreset();
             }
         }
@@ -199,6 +203,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         // Right after logging in the body may not be there yet, so keep asking now and then.
         if (_mesh == null && !_loading && Environment.TickCount64 >= _nextTry)
             LoadModels();
+        CheckModels();
 
         // Also when another preset was picked or the open one was deleted.
         if (_mesh != null && _openPreset != (_store.Selected?.Id ?? Guid.Empty))
@@ -247,7 +252,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         CtrlHelper.Checkbox("I made a backup, and I know this is experimental", ref _madeBackup);
         using (Im.Disabled(!_madeBackup))
         {
-            if (NeuroStyle.Button(_fitPage ? "Open NeuroFit" : "Open Sculpt", "acceptWarning", NeuroStyle.Selected, new Vector2(220f * ImGuiHelpers.GlobalScale, NeuroStyle.TallButton)))
+            if (NeuroStyle.Button(_fitPage ? "Open NeuroFit" : "Open NeuroSculpt", "acceptWarning", NeuroStyle.Selected, new Vector2(220f * ImGuiHelpers.GlobalScale, NeuroStyle.TallButton)))
             {
                 Settings.WarningAccepted = true;
                 _store.SaveSettings();
@@ -568,7 +573,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                         _live.HideSculpt();
                     _store.Remove(selected);
                 }
-                CtrlHelper.AddHoverText("Deletes this sculpt for good. It asks once more before it does.");
+                CtrlHelper.AddHoverText("Deletes this sculpt for good. Click twice, or Ctrl+click.");
             }
         }
 
@@ -651,10 +656,58 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         CtrlHelper.AddHoverText("On: what you have on now is put on again the next time you start the game.\nOff: you start with your normal body, and press Show on me yourself.");
     }
 
-    private void LoadModels()
+    private readonly ModelWatch _watch = new();
+    private bool _keepView;
+
+    /// <summary>
+    /// Loads the body again when the character got another one, such as when mods are put on a moment after logging in.
+    /// Only if it really is another one, and never while something is being changed here.
+    /// </summary>
+    private void CheckModels()
+    {
+        if (_mesh == null || _sources is not { } old || _loading || _painting || _moving || _fitting || _loadingItems || _sizesToMake.Count > 0 || _fitAfterLoad != null
+            || _bodyChanged != Guid.Empty || _gizmo.IsDragging || Im.Mouse.IsDown(MouseButton.Left) || !_watch.ShouldLoad(_live.ModelsKey))
+            return;
+
+        _watch.Started();
+        try
+        {
+            if (_live.FindSources(out _) is not { } fresh)
+            {
+                _watch.Failed();
+                return;
+            }
+
+            static bool Same(IEnumerable<(string, string)> a, IEnumerable<(string, string)> b)
+                => a.ToHashSet().SetEquals(b);
+            static IEnumerable<(string, string)> You(SculptLive.Sources sources)
+                => sources.Worn.Where(w => w.GamePath.StartsWith("chara/human/", StringComparison.OrdinalIgnoreCase));
+
+            if (fresh.Race != old.Race || !Same(fresh.Body, old.Body) || !Same(You(fresh), You(old)))
+            {
+                LoadModels(true);
+                return;
+            }
+
+            _sources = fresh;
+            // The view of clothes from a mod follows its options in Penumbra, and What I wear follows what is worn.
+            if (fresh.Collection != old.Collection || !Same(fresh.Worn, old.Worn) && OpenClothes.Any(c => c.Item.Mod.Length == 0))
+                LoadItems(true);
+        }
+        catch (Exception ex)
+        {
+            _watch.Failed();
+            _logger.Debug($"Looking for a changed body failed: {ex.Message}");
+        }
+    }
+
+    /// <param name="keepView">Do not turn and zoom the view back to the start.</param>
+    private void LoadModels(bool keepView = false)
     {
         if (_loading || _painting)
             return;
+
+        _keepView = keepView;
 
         _live.ReadShownParts();
 
@@ -671,6 +724,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             }
 
             _sources = sources;
+            _watch.ShouldLoad(_live.ModelsKey);
+            _watch.Started();
 
             Task.Run(() =>
             {

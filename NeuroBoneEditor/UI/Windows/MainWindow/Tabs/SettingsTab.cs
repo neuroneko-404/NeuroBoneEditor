@@ -239,8 +239,8 @@ public class SettingsTab : ITab<MainTabType>
             _configuration.Save();
         }
 
-        if (KeySelector.DoubleModifier("Template Deletion Modifier"u8,
-            "A modifier you need to hold while clicking the Delete Template button for it to take effect."u8, 100 * ImGuiHelpers.GlobalScale,
+        if (KeySelector.DoubleModifier("Delete Modifier"u8,
+            "The keys you hold while deleting templates and profiles, so it never happens by accident."u8, 100 * ImGuiHelpers.GlobalScale,
             _configuration.UISettings.DeleteModifier, v => _configuration.UISettings.DeleteModifier = v))
             _configuration.Save();
     }

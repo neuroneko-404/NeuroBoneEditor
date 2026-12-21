@@ -147,7 +147,7 @@ public sealed class SeeThrough
         var file = Path.GetFileName(name);
         return files.Keys.FirstOrDefault(k => k.EndsWith("/" + file, StringComparison.OrdinalIgnoreCase))
             ?? files.Keys.FirstOrDefault(k => WithoutRace(k) == WithoutRace(file))
-            ?? (name.Contains("chara/") ? name : $"{gamePath[..Math.Max(0, gamePath.IndexOf("/model/", StringComparison.OrdinalIgnoreCase))]}/material/{(part.Group is "Hair" or "Tail" ? "v0001/" : "")}{file}");
+            ?? (name.Contains("chara/") ? name : $"{gamePath[..Math.Max(0, gamePath.IndexOf("/model/", StringComparison.OrdinalIgnoreCase))]}/material/{(part.Kind is "Hair" or "Tail" ? "v0001/" : "")}{file}");
     }
 
     /// <summary>Finds what is see-through on a model.</summary>

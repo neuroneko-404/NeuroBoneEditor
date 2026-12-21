@@ -198,14 +198,20 @@ public sealed partial class SculptTab
     /// <summary>The mods that have fits saved by this plugin, by folder, with their name and the fits. Null while looking.</summary>
     public List<(string Folder, string Name, List<string> Fits)>? ModsWithFits { get; private set; }
 
-    private bool _findingFits;
+    private volatile bool _findingFits;
+    private volatile bool _findFitsAgain;
 
     /// <summary>Looks through all mods for saved fits. Only reads the mods.</summary>
     /// <returns>False if it could not start yet, such as before the character is loaded.</returns>
     public bool FindModsWithFits()
     {
         if (_findingFits)
+        {
+            // Something was saved or deleted meanwhile, so this list is old already.
+            _findFitsAgain = true;
             return true;
+        }
+
         if (_sources is not { } sources)
             return false;
 
@@ -225,8 +231,13 @@ public sealed partial class SculptTab
         {
             try
             {
-                ModsWithFits = mods.Select(m => (Folder: m.Key, Name: m.Value, Fits: ModOptionWriter.FitOptions(Path.Combine(sources.ModFolder, m.Key))))
-                    .Where(m => m.Fits.Count > 0).OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList();
+                do
+                {
+                    _findFitsAgain = false;
+                    ModsWithFits = mods.Select(m => (Folder: m.Key, Name: m.Value, Fits: ModOptionWriter.FitOptions(Path.Combine(sources.ModFolder, m.Key))))
+                        .Where(m => m.Fits.Count > 0).OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase).ToList();
+                }
+                while (_findFitsAgain);
             }
             catch (Exception ex)
             {
@@ -1085,7 +1096,7 @@ public sealed partial class SculptTab
             using var id = Im.Id.Push(name);
             if (DeleteButton("X", $"fit{preset.Id}{name}", new Vector2(60f * ImGuiHelpers.GlobalScale, 0)))
                 ChangeMod(item, () => _live.DeleteFromMod(_sources!, item, name));
-            CtrlHelper.AddHoverText("Deletes this saved fit from the mod. It asks once more before it does.\nThe rest of the mod stays, and so does your save here.");
+            CtrlHelper.AddHoverText("Deletes this saved fit from the mod: click twice, or Ctrl+click.\nThe rest of the mod stays, and so does your save here.");
             Im.Line.Same();
             var on = fits.On == name;
             if (CtrlHelper.Checkbox($"{name}###on", ref on))
@@ -1533,8 +1544,11 @@ public sealed partial class SculptTab
                                 modFiles[piece.Source.GamePath.ToLowerInvariant()] = piece.Source.File;
 
                             // Hair is made of see-through cards, drawn solid they would make it look puffy. The same as in Sculpt.
-                            if (piece.Part.Group is "Hair" or "Face" or "Ear" or "Tail")
+                            if (piece.Part.Kind is "Hair" or "Face" or "Ear" or "Tail")
+                            {
                                 SeeThrough.Apply(piece.Part, piece.Source.GamePath, files, _live.ReadFile);
+                                piece.Part.PrepareShades();
+                            }
                         }
 
                         pieces.AddRange(loaded);
@@ -1729,6 +1743,12 @@ public sealed partial class SculptTab
                 (places, ways) = (posed, turned);
             }
 
+            // On the piece's own corners, so its see-through parts can be left out. Not while it is brushed, as only the other way shows the brush.
+            var part = piece.Part.SeeThrough != null && !shaping ? piece.Part : null;
+            if (part != null && part.Screen.Length != piece.Places.Length)
+                part.Screen = new Vector3[piece.Places.Length];
+            if (part != null && part.Tones.Length != piece.Places.Length)
+                part.Tones = new Vector3[piece.Places.Length];
             Parallel.For(0, (piece.Places.Length + 4095) / 4096, block =>
             {
                 for (var v = block * 4096; v < Math.Min(piece.Places.Length, (block + 1) * 4096); v++)
@@ -1738,21 +1758,13 @@ public sealed partial class SculptTab
                     if (other)
                         own = lit?[v] == true ? LitColor : own * Dimmed;
                     _colors[from + v] = own * (60f + 165f * MathF.Abs(Vector3.Dot(ways[v], toViewer)));
+                    if (part != null)
+                        (part.Screen[v], part.Tones[v]) = (_corners[from + v], own);
                 }
             });
-            if (piece.Part.SeeThrough != null && piece != _piece && _lit == default)
+            if (part != null)
             {
-                // On the piece's own corners, so its see-through parts can be left out.
-                var part = piece.Part;
-                if (part.Screen.Length != piece.Places.Length)
-                    part.Screen = new Vector3[piece.Places.Length];
-                Array.Copy(_corners, from, part.Screen, 0, piece.Places.Length);
                 part.UpdateShades();
-
-                // In the color of clothes.
-                if (part.Tones.Length != piece.Places.Length)
-                    part.Tones = new Vector3[piece.Places.Length];
-                Array.Fill(part.Tones, color);
                 while (_looks.Count < _drawn.Count)
                     _looks.Add(null);
                 _drawn.Add((part.Screen, PolygonLook.Simplify(piece.Shown, v => piece.Places[v], _configuration.UISettings.PolygonLook, false)));

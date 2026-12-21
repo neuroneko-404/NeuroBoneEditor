@@ -624,6 +624,12 @@ public partial class ProfileManager : IDisposable
 
         Profiles.RemoveAt(profile.Index);
 
+        // Else it would stay on the character until the game is started again.
+        if (profile == DefaultProfile)
+            SetDefaultProfile(null);
+        if (profile == DefaultLocalPlayerProfile)
+            SetDefaultLocalPlayerProfile(null);
+
         if (!profile.IsTemporary)
         {
             _saveService.ImmediateDelete(profile);

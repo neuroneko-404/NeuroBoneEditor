@@ -39,8 +39,6 @@ public sealed class SculptSettings
     /// <summary>The box around the character in the view: 0 the plugin's dark, 1 black, 2 white.</summary>
     public int Studio { get; set; }
 
-    /// <summary>Show the colors and textures of the game in the view, instead of grey skin and yellow clothes.</summary>
-
     /// <summary>How far above the skin fitted clothes lie, in mm.</summary>
     public float FitGap { get; set; } = 2f;
 
@@ -152,6 +150,7 @@ public sealed class SculptPresetStore
         catch (Exception ex)
         {
             _logger.Error($"Could not load the sculpt settings: {ex}");
+            KeepDamaged(_logger, _settingsFile);
         }
 
         if (!Directory.Exists(_folder))
@@ -172,6 +171,20 @@ public sealed class SculptPresetStore
         }
 
         Presets.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Keeps a copy of a file that can not be read, as the next save writes over it.</summary>
+    public static void KeepDamaged(Logger logger, string file)
+    {
+        try
+        {
+            if (File.Exists(file))
+                File.Copy(file, file + ".damaged", true);
+        }
+        catch (Exception ex)
+        {
+            logger.Error($"Could not keep a copy of {Path.GetFileName(file)}: {ex}");
+        }
     }
 
     // Through a temporary file, so a crash never leaves half a file behind.

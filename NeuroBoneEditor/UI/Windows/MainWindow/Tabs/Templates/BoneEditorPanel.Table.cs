@@ -159,10 +159,13 @@ public partial class BoneEditorPanel
                 }
                 CtrlHelper.AddHoverText($"Copies your changes to the {boneGroup.Key} bones.\nThen open another template and press Paste to use them there too.\nGray means you changed nothing in this group.");
                 Im.Line.Same();
-                if (Im.Button($"Paste##paste_{boneGroup.Key}"))
+                using (Im.Disabled(!_isUnlocked))
                 {
-                    var clipboardText = Im.Clipboard.GetUtf16();
-                    if (!string.IsNullOrEmpty(clipboardText)) _pendingImportText = clipboardText;
+                    if (Im.Button($"Paste##paste_{boneGroup.Key}"))
+                    {
+                        var clipboardText = Im.Clipboard.GetUtf16();
+                        if (!string.IsNullOrEmpty(clipboardText)) _pendingImportText = clipboardText;
+                    }
                 }
                 CtrlHelper.AddHoverText("Puts copied changes onto the same bones they were copied from. It does not matter which group you press this in.\nWhat you changed on those bones before is replaced.\nThis only works while you are editing the template.");
 

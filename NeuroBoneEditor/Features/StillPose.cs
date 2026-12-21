@@ -116,7 +116,7 @@ public sealed class StillPose
             has[i] = _skins.TryGetValue(part.BoneNames[i], out palette[i]);
 
         // Vertices without bones of their own follow the head or the hips.
-        var main = part.Group is "Face" or "Hair" or "Ear" ? Posing.PoseModel.Head : "j_kosi";
+        var main = part.Kind is "Face" or "Hair" or "Ear" ? Posing.PoseModel.Head : "j_kosi";
         var fallback = _skins.TryGetValue(main, out var found) ? found : Matrix4x4.Identity;
         if (_palettes.Count > 256)
             _palettes.Clear();

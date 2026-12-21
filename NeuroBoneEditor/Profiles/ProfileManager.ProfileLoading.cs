@@ -53,6 +53,7 @@ public partial class ProfileManager : IDisposable
             }
         }
 
+        (DefaultProfile, DefaultLocalPlayerProfile) = (null, null);
         foreach (var profile in Profiles)
         {
             if (_configuration.DefaultProfile == profile.UniqueId)
@@ -63,8 +64,11 @@ public partial class ProfileManager : IDisposable
         }
 
         //insert temp profiles back into profile list
-        if (temporaryProfiles.Count > 0)
-            Profiles.AddRange(temporaryProfiles);
+        foreach (var profile in temporaryProfiles)
+        {
+            profile.Index = Profiles.Count;
+            Profiles.Add(profile);
+        }
 
         var failed = MoveInvalidNames(invalidNames);
         if (invalidNames.Count > 0)

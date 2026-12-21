@@ -507,13 +507,11 @@ public unsafe sealed class ArmatureManager : IDisposable
         {
             var oldProfile = (Profile?)arg3;
 
-            if (oldProfile == null || oldProfile.Armatures.Count == 0)
-                return;
-
-            foreach (var armature in oldProfile.Armatures)
+            //also those of the other default profile, as the new one can go before it
+            foreach (var armature in Armatures.Values.Where(a => a.Profile == oldProfile || a.Profile == _profileManager.DefaultProfile || a.Profile == _profileManager.DefaultLocalPlayerProfile))
                 armature.IsPendingProfileRebind = true;
 
-            _logger.Debug($"ArmatureManager.OnProfileChange Profile no longer default/default for local player, armatures rebind scheduled: {type}, old profile: {oldProfile.Name.Incognify()}->{oldProfile.Enabled}");
+            _logger.Debug($"ArmatureManager.OnProfileChange Default profile changed, armatures rebind scheduled: {type}, old profile: {oldProfile?.Name.Incognify()}");
 
             return;
         }

@@ -62,6 +62,15 @@ public sealed partial class SculptTab
         if (_sources is not { } sources || !_otherBodies.TryAdd(body.Key + "|loading", null))
             return;
 
+        // Many sizes in a row would fill the memory with bodies, so only the last few are kept.
+        var old = _otherBodies.Where(b => b.Value != null).ToList();
+        foreach (var (key, unused) in old.Count > 4 ? old : [])
+        {
+            _otherHidden.Remove(unused!);
+            _otherBodies.TryRemove(key, out _);
+            _otherBodies.TryRemove(key + "|loading", out _);
+        }
+
         Task.Run(() =>
         {
             SculptMesh? mesh = null;
@@ -84,6 +93,9 @@ public sealed partial class SculptTab
             _otherBodies[body.Key] = mesh;
         });
     }
+
+    private bool BodyFailed(FitBody body)
+        => _otherBodies.TryGetValue(body.Key, out var mesh) && mesh == null;
 
     private bool BodyLoading(FitBody body)
         => _otherBodies.ContainsKey(body.Key + "|loading") && !_otherBodies.ContainsKey(body.Key);
@@ -171,7 +183,8 @@ public sealed partial class SculptTab
             }
             else
             {
-                if (_bodyMods == null)
+                // Every time it opens, as a body can be installed meanwhile.
+                if (Im.Window.Appearing)
                     FindBodyMods();
                 if (Im.Selectable("My body"u8, body == null))
                     SetBody(preset, null);
@@ -251,6 +264,13 @@ public sealed partial class SculptTab
         else
         {
             target.Name = name;
+        }
+
+        // One that could not be loaded before gets another chance.
+        if (body != null && BodyFailed(body))
+        {
+            _otherBodies.TryRemove(body.Key, out _);
+            _otherBodies.TryRemove(body.Key + "|loading", out _);
         }
 
         target.Body = body;
@@ -390,8 +410,20 @@ public sealed partial class SculptTab
     /// <summary>Once the other body is there: the closest size of the clothes, then the fit.</summary>
     private void FitToChangedBody()
     {
-        if (_bodyChanged == Guid.Empty || _loadingItems || _fitting || _loading || BodyMesh == null)
+        if (_bodyChanged == Guid.Empty || _loadingItems || _fitting || _loading)
             return;
+
+        if (BodyMesh == null)
+        {
+            // Waiting for a body that can not be loaded would never end.
+            if (WantedBody is { } wanted && BodyFailed(wanted))
+            {
+                (_bodyChanged, _saveNext, _sizesTotal) = (Guid.Empty, Guid.Empty, 0);
+                _sizesToMake.Clear();
+            }
+
+            return;
+        }
 
         var preset = OpenClothes.FirstOrDefault(c => c.Id == _bodyChanged);
         _bodyChanged = Guid.Empty;

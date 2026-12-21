@@ -27,9 +27,8 @@ public partial class BoneEditorPanel
     private volatile Dictionary<string, SkinPoint> _skinDots = new();
     private volatile HashSet<string> _usedBones = new();
     private string _modelStatus = "Models not loaded yet.";
-    private nint _modelsFor;
-    private nint _bodySeen;
-    private long _bodySince;
+    private readonly ModelWatch _modelWatch = new();
+    private volatile bool _modelsFailed;
     private volatile bool _modelLoading;
     private bool _showMeshes = true;
     private bool _showSkeleton = true;
@@ -42,19 +41,23 @@ public partial class BoneEditorPanel
     private void LoadModelsIfNeeded()
     {
         var address = GetEditedCharacterAddress();
-        var body = BoneSkeletonReader.DrawnBody(address);
-        if (body != _bodySeen)
-            (_bodySeen, _bodySince) = (body, Environment.TickCount64);
-
-        // A new body means other models, so the dots have to be placed again too. Wait a moment, as it is not complete right away.
-        if (_showMeshes && body != 0 && (body != _modelsFor && (_modelsFor == 0 || Environment.TickCount64 - _bodySince > 500)) && !_modelLoading)
+        if (_modelsFailed)
         {
-            StartModelLoad(address);
-            _modelsFor = body;
+            _modelsFailed = false;
+            _modelWatch.Failed();
         }
+
+        // Other models means the dots have to be placed again too.
+        if (!_showMeshes || !_modelWatch.ShouldLoad(() => BoneSkeletonReader.ModelsKey(address)) || _modelLoading)
+            return;
+
+        _modelWatch.Started();
+        if (!StartModelLoad(address))
+            _modelWatch.Failed();
     }
 
-    private void StartModelLoad(nint address)
+    /// <returns>False if it could not start, such as when the character is not complete yet.</returns>
+    private bool StartModelLoad(nint address)
     {
         _modelStatus = "Finding the models your character is wearing...";
         try
@@ -62,7 +65,7 @@ public partial class BoneEditorPanel
             if (_modelPi == null)
             {
                 _modelStatus = "Models unavailable: plugin interface missing.";
-                return;
+                return false;
             }
 
             var index = BoneSkeletonReader.ObjectIndex(address);
@@ -94,8 +97,10 @@ public partial class BoneEditorPanel
             if (entries.Count == 0)
             {
                 _modelStatus = "Penumbra reported no model files for this character.";
-                return;
+                return false;
             }
+
+            ModelMeshLoader.Shown = BoneSkeletonReader.ShownParts(address);
 
             var data = _modelServices?.GetService(typeof(Dalamud.Plugin.Services.IDataManager)) as Dalamud.Plugin.Services.IDataManager;
             var race = BoneSkeletonReader.RaceCode(address);
@@ -125,6 +130,7 @@ public partial class BoneEditorPanel
             });
 
             _modelLoading = true;
+            _meshImageFailed = false;
             _modelStatus = $"Loading {entries.Count} models...";
             Task.Run(() =>
             {
@@ -142,6 +148,7 @@ public partial class BoneEditorPanel
                 catch (Exception ex)
                 {
                     _modelStatus = $"Loading models failed: {ex.Message}";
+                    _modelsFailed = true;
                     _logger.Error($"Model loading failed: {ex}");
                 }
                 finally
@@ -149,11 +156,13 @@ public partial class BoneEditorPanel
                     _modelLoading = false;
                 }
             });
+            return true;
         }
         catch (Exception ex)
         {
             _modelStatus = $"Could not list models: {ex.Message}";
             _logger.Error($"Listing models failed: {ex}");
+            return false;
         }
     }
 

@@ -110,14 +110,45 @@ public static unsafe class BoneSkeletonReader
             if (model == null || model->ModelResourceHandle == null)
                 continue;
 
-            var name = model->ModelResourceHandle->ResourceHandle.FileName.ToString();
-            // Penumbra puts its own marks in front of files from mods: |...|path
-            if (name.StartsWith('|') && name.IndexOf('|', 1) is > 0 and var end)
-                name = name[(end + 1)..];
-            found[ModelMeshLoader.FileKey(name)] = model->EnabledAttributeIndexMask;
+            found[FileOf(model)] = model->EnabledAttributeIndexMask;
         }
 
         return found;
+    }
+
+    private static string FileOf(FFXIVClientStructs.FFXIV.Client.Graphics.Render.Model* model)
+    {
+        var name = model->ModelResourceHandle->ResourceHandle.FileName.ToString();
+        // Penumbra puts its own marks in front of files from mods: |...|path
+        if (name.StartsWith('|') && name.IndexOf('|', 1) is > 0 and var end)
+            name = name[(end + 1)..];
+        return ModelMeshLoader.FileKey(name);
+    }
+
+    /// <summary>A number that changes when the character is drawn with other models. 0 while there is no character.</summary>
+    /// <param name="redraws">Also changes when the game draws the same models anew.</param>
+    /// <param name="without">Files with this in their path do not count.</param>
+    public static int ModelsKey(nint address, bool redraws = true, string? without = null)
+    {
+        var body = DrawnBody(address);
+        if (body == 0)
+            return 0;
+
+        var characterBase = (CharacterBase*)body;
+        var hash = new HashCode();
+        hash.Add(redraws ? body : 0);
+        hash.Add(RaceCode(address));
+        for (var i = 0; i < characterBase->SlotCount; i++)
+        {
+            var model = characterBase->Models[i];
+            if (model != null && model->ModelResourceHandle != null && FileOf(model) is var file)
+                hash.Add(without != null && file.Contains(without, StringComparison.Ordinal) ? without : file);
+            else
+                hash.Add(i);
+        }
+
+        var key = hash.ToHashCode();
+        return key == 0 ? 1 : key;
     }
 
     private static Matrix4x4 ToMatrix(in hkQsTransformf transform)

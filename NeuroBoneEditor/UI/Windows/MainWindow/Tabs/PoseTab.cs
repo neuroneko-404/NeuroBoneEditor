@@ -65,10 +65,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
     private Loaded? _shown;
     private volatile Tuple<Loaded?, string>? _finished;
     private bool _loading;
-    private nint _loadedFor;
-    private nint _bodySeen;
-    private long _bodySince;
-    private long _nextTry;
+    private readonly ModelWatch _watch = new();
 
     private float _yaw;
     private float _pitch = 0.05f;
@@ -139,20 +136,22 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
             {
                 _shown = finished.Item1;
                 _drawFailed = false;
+                if (_message == _loadProblem)
+                    _message = string.Empty;
+            }
+            else
+            {
+                _watch.Failed();
             }
 
             if (finished.Item2.Length > 0)
-                _message = finished.Item2;
+                _message = _loadProblem = finished.Item2;
         }
 
         var actor = Actor();
         ReadSkeleton(actor);
-        var body = BoneSkeletonReader.DrawnBody(actor?.Address ?? 0);
-        if (body != _bodySeen)
-            (_bodySeen, _bodySince) = (body, Environment.TickCount64);
-
-        // A new body, such as after a sculpt, means other models and other places for the dots. It is not complete right away.
-        if (actor != null && body != 0 && _nodes.Count > 0 && !_loading && body != _loadedFor && (_loadedFor == 0 || Environment.TickCount64 - _bodySince > 500) && Environment.TickCount64 >= _nextTry)
+        // Other models, such as after a sculpt, also means other places for the dots.
+        if (_watch.ShouldLoad(() => BoneSkeletonReader.ModelsKey(actor?.Address ?? 0)) && actor != null && _nodes.Count > 0 && !_loading)
             LoadModels(actor);
 
         using var style = Im.Style.Push(ImStyleSingle.FrameRounding, 6f * ImGuiHelpers.GlobalScale)
@@ -355,7 +354,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
                 if (NeuroStyle.Button("Save as template", "template", NeuroStyle.Selected, Wide(1) with { Y = NeuroStyle.TallButton }))
                     SaveTemplate();
             }
-            CtrlHelper.AddHoverText("Saves the pose so your character can wear it in the game.\n\n1. Type a name above and press this.\n2. Go to Profiles and add the new template to your profile.\n\nOnly the parts you ticked under Parts are saved.");
+            CtrlHelper.AddHoverText("Saves the pose so your character can wear it in the game.\n\n1. Type a name above and press this.\n2. Go to NeuroProfiles and add the new template to your profile.\n\nOnly the parts you ticked under Parts are saved.");
 
             if (NeuroStyle.Button("Save as pose file", "file", NeuroStyle.Clipboard, Wide(1)))
                 SaveFile();
@@ -481,19 +480,23 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
         }
     }
 
+    /// <summary>What went wrong with loading, so it goes away once that worked.</summary>
+    private string _loadProblem = string.Empty;
+
     private void LoadModels(ICharacter actor)
     {
-        _nextTry = Environment.TickCount64 + 3000;
+        _watch.Started();
         try
         {
             if (_models.FindSources(out var problem, actor, true) is not { } sources)
             {
-                _message = problem;
+                _message = _loadProblem = problem;
+                _watch.Failed();
                 return;
             }
 
+            ModelMeshLoader.Shown = BoneSkeletonReader.ShownParts(actor.Address);
             _loading = true;
-            _loadedFor = BoneSkeletonReader.DrawnBody(actor.Address);
             Task.Run(() =>
             {
                 try
@@ -515,7 +518,8 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
         }
         catch (Exception ex)
         {
-            _message = "Could not ask Penumbra for the models. Is it loaded?";
+            _message = _loadProblem = "Could not ask Penumbra for the models. Is it loaded?";
+            _watch.Failed();
             _logger.Error($"Finding the models for the pose editor failed: {ex}");
         }
     }

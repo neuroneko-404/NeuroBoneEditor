@@ -53,7 +53,7 @@ public sealed class MeshRasterizer
                 var tones = part != null && part.Tones.Length == corners.Length ? part.Tones : null;
                 var (thin, places) = (facets ? null : part?.SeeThrough, part?.Texture);
                 // Strands of fur stand every way, also sideways to the view. Full light and shadow would turn short fur into dark speckles.
-                var fur = part?.Group is "Ear" or "Tail";
+                var fur = part?.Kind is "Ear" or "Tail";
                 var shades = !facets && part != null && part.Shades.Length == corners.Length ? part.Shades : null;
                 for (var t = 0; t + 2 < indices.Length; t += 3)
                 {

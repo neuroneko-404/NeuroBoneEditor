@@ -206,7 +206,7 @@ public partial class BoneEditorPanel
         using (Im.Disabled(!_showMeshes))
             _partsMenu.DrawRightEnd(_configuration, _modelParts, reload);
         if (DrawIconButton("ReloadModels", FontAwesomeIcon.SyncAlt, "Reload models\nLoads the body in this view again.\nPress this if you changed clothes or mods and still see the old ones here. Your edits stay.", false))
-            _modelsFor = 0;
+            _modelWatch.Reset();
     }
 
     private void CopyCreatorPart()

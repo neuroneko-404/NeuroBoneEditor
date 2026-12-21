@@ -68,6 +68,9 @@ public class NeuroLinkTab : ITab<MainTabType>
         using var style = Im.Style.Push(ImStyleSingle.FrameRounding, 6f * ImGuiHelpers.GlobalScale)
             .Push(ImStyleDouble.ButtonTextAlign, new Vector2(0.5f, 0.5f));
 
+        if (_store.IsDamaged)
+            NeuroStyle.Problem("Your saved presets could not be read, so nothing you change here is kept. The file is damaged: neurolink.json in the folder of this plugin. Put a backup in its place, or take it away to start over, and turn the plugin off and on.");
+
         var available = Im.ContentRegion.Available;
         var listWidth = MathF.Min(260f * ImGuiHelpers.GlobalScale, available.X * 0.4f);
         using (var list = Im.Child.Begin("neuroPresetList"u8, new Vector2(listWidth, available.Y), true))

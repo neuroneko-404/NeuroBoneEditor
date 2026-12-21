@@ -187,7 +187,7 @@ public sealed class NeuroLinkApplier(
             }
             else if (!_sculpts.Settings.WarningAccepted)
             {
-                results.Add("Sculpt: skipped, read the warning in the Sculpt tab first");
+                results.Add("Sculpt: skipped, read the warning in the NeuroSculpt tab first");
             }
             else if (_sculpts.Find(preset.SculptId) is { } sculpt)
             {

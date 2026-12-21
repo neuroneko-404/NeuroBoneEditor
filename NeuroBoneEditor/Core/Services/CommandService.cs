@@ -110,7 +110,7 @@ public class CommandService : IDisposable
         if (argumentList.Length == 2)
             subArgumentList = argumentList[1].Split(',', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-        bool isTurningOffAllProfiles = subArgumentList != null && subArgumentList.Length != 2 && argumentList[0] == "disable";
+        bool isTurningOffAllProfiles = subArgumentList != null && subArgumentList.Length != 2 && argumentList[0].ToLowerInvariant() is "disable" or "disabled" or "off" or "false";
 
         if (argumentList.Length != 2 || subArgumentList == null || (subArgumentList.Length != 2 && !isTurningOffAllProfiles))
         {
@@ -158,6 +158,9 @@ public class CommandService : IDisposable
                 case "toggle":
                 case "switch":
                     break;
+                default:
+                    _chatService.PrintInChat(new SeStringBuilder().AddRed(argumentList[0], true).AddText(" is not valid. Use enable, disable or toggle.").BuiltString);
+                    return;
             }
 
             Profile? targetProfile = null;

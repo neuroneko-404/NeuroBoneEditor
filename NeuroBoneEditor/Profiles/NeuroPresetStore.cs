@@ -95,6 +95,10 @@ public sealed class NeuroPresetStore
     // After a file could not be read, saving would wipe what is still in it.
     private bool _locked;
 
+    /// <summary>The saved presets could not be read. Nothing is saved then, so they can still be rescued.</summary>
+    public bool IsDamaged
+        => _locked;
+
     public readonly List<NeuroPreset> Presets = new();
 
     public NeuroLinkSettings Settings { get; private set; } = new();
@@ -230,6 +234,7 @@ public sealed class NeuroPresetStore
         catch (Exception ex)
         {
             _logger.Error($"Could not load the NeuroLink settings: {ex}");
+            Features.Sculpt.SculptPresetStore.KeepDamaged(_logger, _settingsPath);
         }
     }
 
