@@ -61,7 +61,8 @@ public static class SculptBestFit
         return best;
 
         SculptCheck? Look(SculptFitResult result)
-            => SculptCheck.Of(piece, piece.Part.Positions.Select((p, v) => p + result.Offsets[piece.Spots[v]]).ToArray(), skin, below);
+            => SculptCheck.Of(piece, piece.Part.Positions.Select((p, v) => p + result.Offsets[piece.Spots[v]]).ToArray(), skin, below,
+                piece.Shape.Base.Select((p, v) => p + result.Offsets[v]).ToArray());
     }
 
     /// <summary>Skin that shows is worst. Lying further off and stretching count a little, so they are only taken when they help.</summary>

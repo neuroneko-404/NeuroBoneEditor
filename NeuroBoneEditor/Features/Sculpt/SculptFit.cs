@@ -424,7 +424,9 @@ public sealed class SculptFit
         if (own.Length == 0 || theirs > 0.95f || head > 0.5f || Find(place, new LimbShare(limbs, theirs > 0.5f)) is not { Found: true } touch)
             return null;
 
-        var follow = Fade(MathF.Abs(touch.Height), 0.015f, 0.06f) * (1f - theirs);
+        // The bones of a hand are the same for every body, while its fingers can lie another way. The closest skin would be that of another finger.
+        var hand = own.Where(o => (LimbShare.Of(o.Bone) & 8) != 0).Sum(o => o.Weight);
+        var follow = Fade(MathF.Abs(touch.Height), 0.015f, 0.06f) * (1f - theirs) * (1f - Math.Clamp(hand * 2f, 0f, 1f));
         if (follow < 0.01f)
             return null;
 
@@ -690,7 +692,12 @@ public sealed class SculptFit
 
         var below = piece.Key.EndsWith("_sho", StringComparison.Ordinal) ? ShoeHeight : 0f;
         if (piece.MadeFor == null)
-            return Fit(fresh ? new SculptMesh(piece.Shape.Models) : piece.Shape, piece.Skin, gap, snug, below, piece.IsLoose, piece.IsBulky, original);
+        {
+            var clothes = fresh ? new SculptMesh(piece.Shape.Models) : piece.Shape;
+            return WithOwnHands(piece, clothes) is { } own
+                ? own.Fit.Fit(clothes, piece.Skin, gap, snug, below, piece.IsLoose, piece.IsBulky, original, own.Steps)
+                : Fit(clothes, piece.Skin, gap, snug, below, piece.IsLoose, piece.IsBulky, original);
+        }
 
         // Together with the skin it was made for, so it is known how it should lie.
         var both = new SculptMesh([piece.Part, piece.MadeFor]);
@@ -708,6 +715,114 @@ public sealed class SculptFit
         return result with { Offsets = offsets };
     }
 
+    /// <summary>
+    /// Gloves that bring hands of their own: the game takes the bare hands away then, whichever ones are worn, so those say nothing.
+    /// The body to fit to has the hands of the gloves instead, joined to its own arms.
+    /// </summary>
+    /// <returns>That body, and how far every spot of the gloves goes along with its hands. Null if it brings no hands.</returns>
+    private (SculptFit Fit, Vector3[] Steps)? WithOwnHands(SculptPiece piece, SculptMesh clothes)
+    {
+        if (!piece.Key.EndsWith("_glv", StringComparison.Ordinal))
+            return null;
+
+        var drawn = new bool[clothes.Base.Length];
+        foreach (var spot in clothes.Parts.SelectMany(p => p.Indices))
+            drawn[spot] = true;
+        var skin = Enumerable.Range(0, drawn.Length).Where(v => piece.Skin[v] && drawn[v]).ToArray();
+        if (skin.Count(v => clothes.Limbs[v].Hand > 0.5f) < 200)
+            return null;
+
+        ViewerModelPart At(ViewerModelPart model, Vector3[] places, int[] indices, string slot)
+            => new()
+            {
+                Label = model.Label, Group = "Body", Slot = slot, Positions = places, Indices = indices, BoneNames = model.BoneNames, InfluenceStart = model.InfluenceStart,
+                InfluenceBones = model.InfluenceBones, InfluenceWeights = model.InfluenceWeights, Texture = model.Texture, IsSkin = model.IsSkin
+            };
+
+        var arms = new List<ViewerModelPart>();
+        for (var m = 0; m < _body.Models.Count; m++)
+        {
+            var (model, joined) = (_body.Models[m], _body.Joined[m]);
+            if (SculptMesh.GroupOf(model.Group) == SculptGroup.Body && model.Slot != "glv")
+                arms.Add(At(model, joined.Select(s => _sculpted ? _body.Current[s] : _body.Base[s]).ToArray(), model.Indices, model.Slot));
+        }
+
+        var mesh = new SculptMesh(arms);
+        var bare = new SculptFit(mesh, false);
+        if (bare.IsEmpty || !mesh.Limbs.Any(l => l.Limbs.X + l.Limbs.Y > 0.5f))
+            return null;
+
+        // Where the hands meet the arms, they go onto them. The rest of the hand stays how the maker had it.
+        var edges = mesh.Parts.SelectMany(p => OpenEdges(p.Indices, _ => true)).Select(e => (A: mesh.Base[e.A], B: mesh.Base[e.B])).ToArray();
+        var middles = new PointTree(edges.Select(e => (e.A + e.B) * 0.5f).ToArray());
+        var ends = clothes.Parts.SelectMany(p => OpenEdges(p.Indices, v => piece.Skin[v])).SelectMany(e => new[] { e.A, e.B }).ToHashSet();
+        var found = new Vector3?[drawn.Length];
+        Parallel.ForEach(skin, v =>
+        {
+            var place = clothes.Current[v];
+            if (ends.Contains(v))
+            {
+                Span<int> near = stackalloc int[12];
+                Span<float> squares = stackalloc float[12];
+                var best = 0.01f;
+                for (var i = middles.Nearest(place, 0.03f, near, squares) - 1; i >= 0; i--)
+                {
+                    var (a, b) = edges[near[i]];
+                    var line = b - a;
+                    var along = line.LengthSquared() < 1e-12f ? 0f : Math.Clamp(Vector3.Dot(place - a, line) / line.LengthSquared(), 0f, 1f);
+                    if (Vector3.Distance(a + line * along, place) is var distance && distance < best)
+                        (best, found[v]) = (distance, a + line * along - place);
+                }
+
+                if (found[v] != null)
+                    return;
+            }
+
+            // Past the end of the arm there is nothing below it, only the end beside it.
+            if (bare.Find(place, clothes.Limbs[v]) is { Found: true } touch && touch.Place - place is var way && way.Length() is var length && length < 0.02f
+                && (length < 0.0003f || MathF.Abs(Vector3.Dot(way / length, Vector3.Normalize(touch.Mix(bare._normals)))) > 0.9f))
+                found[v] = way;
+        });
+
+        var known = skin.Where(v => found[v] != null).ToArray();
+        if (known.Length == 0)
+            return null;
+
+        var tree = new PointTree(known.Select(v => clothes.Current[v]).ToArray());
+        var steps = new Vector3[drawn.Length];
+        Parallel.For(0, steps.Length, v =>
+        {
+            Span<int> near = stackalloc int[24];
+            Span<float> squares = stackalloc float[24];
+            var there = drawn[v] ? tree.Nearest(clothes.Current[v], 0.05f, near, squares) : 0;
+            var (sum, total) = (Vector3.Zero, 0f);
+            for (var i = 0; i < there; i++)
+            {
+                var other = known[near[i]];
+                if (!clothes.Limbs[v].Matches(clothes.Limbs[other]))
+                    continue;
+
+                var share = 1f / (squares[i] + 0.000004f);
+                sum += found[other]!.Value * share;
+                total += share;
+            }
+
+            // The fabric over the arm is fitted to the arm itself, so it only goes along close to the hands.
+            if (total > 0f)
+                steps[v] = found[v] ?? sum / total * Fade(MathF.Sqrt(squares[0]), 0f, 0.05f);
+        });
+
+        for (var m = 0; m < clothes.Models.Count; m++)
+        {
+            var (model, joined) = (clothes.Models[m], clothes.Joined[m]);
+            var hands = model.Indices.Chunk(3).Where(t => t.All(i => i < joined.Length && piece.Skin[joined[i]])).SelectMany(t => t).ToArray();
+            if (hands.Length > 0)
+                arms.Add(At(model, joined.Select(s => clothes.Current[s] + steps[s]).ToArray(), hands, "glv"));
+        }
+
+        return (new SculptFit(new SculptMesh(arms), false), steps);
+    }
+
     /// <param name="clothes">The clothes in the shape they have now. They are not changed here.</param>
     /// <param name="skin">The spots that are skin the clothes bring along. They show the body the clothes were made for.</param>
     /// <param name="gap">How far above the skin the innermost layer should be, in meters.</param>
@@ -716,7 +831,9 @@ public sealed class SculptFit
     /// <param name="loose">It came from a slot that can hold anything. Only what hangs on the body is fitted then.</param>
     /// <param name="bulky">It can be something big that only touches the body, such as the wings many mods put in the slot of a necklace.</param>
     /// <param name="original">How much the folds and lines of the fabric stay as the maker had them, from 0 to 1. At 0 the fabric bends along with every bump of the body.</param>
-    public SculptFitResult Fit(SculptMesh clothes, bool[] skin, float gap, float snug, float keepBelow, bool loose = false, bool bulky = false, float original = 0f)
+    /// <param name="hands">For gloves with hands of their own, which are part of this body then: how far every spot goes along with them.</param>
+    public SculptFitResult Fit(SculptMesh clothes, bool[] skin, float gap, float snug, float keepBelow, bool loose = false, bool bulky = false, float original = 0f,
+        Vector3[]? hands = null)
     {
         var onBody = loose ? OnBody(clothes) : null;
         var count = clothes.Base.Length;
@@ -736,6 +853,10 @@ public sealed class SculptFit
         float Keep(int v)
             => (onBody == null ? 1f : 1f - Fade(onBody[v], 0.2f, 0.8f)) * (1f - Math.Clamp(clothes.Limbs[v].Hand * 2f, 0f, 1f)) * (keepBelow <= 0f ? 1f : 1f - Fade(clothes.Base[v].Y, keepBelow, keepBelow + 0.06f));
 
+        // Around the wrist the hand of a glove was moved onto the arm, so the fabric there may have to rise. Fingers stay as they were made.
+        float Rises(int v)
+            => hands == null ? Keep(v) : MathF.Max(Keep(v), Math.Clamp(hands[v].Length() / 0.0002f, 0f, 1f));
+
         var links = Links(clothes, drawn);
         // Not for shoes: the laces and straps would pull the stiff shoe out of shape.
         var together = keepBelow > 0f ? links : Bridge(clothes, skin, drawn, links, BridgeReach);
@@ -746,7 +867,7 @@ public sealed class SculptFit
             => float.IsNaN(made[v]) ? height : height - made[v] + gap;
 
         int Inside()
-            => Enumerable.Range(0, count).Count(v => !skin[v] && touches[v].Found && touches[v].Height < -0.0005f && Keep(v) > 0.99f);
+            => Enumerable.Range(0, count).Count(v => !skin[v] && touches[v].Found && touches[v].Height < -0.0005f && Keep(v) > (hands == null ? 0.99f : 0.01f));
 
         Look();
         var before = Inside();
@@ -759,7 +880,16 @@ public sealed class SculptFit
                 places[v] = pinned[v] ?? places[v];
         }
 
-        if (_skinMap.Match(clothes, places, drawn) is { Length: > 0 } matched)
+        if (hands != null)
+        {
+            for (var v = 0; v < count; v++)
+            {
+                places[v] += hands[v];
+                if (skin[v])
+                    pinned[v] = places[v];
+            }
+        }
+        else if (_skinMap.Match(clothes, places, drawn) is { Length: > 0 } matched)
         {
             // The same skin on the other body, so there is nothing left to guess for these.
             // Only where it agrees with the skin around it: one wrong match would be a dent.
@@ -928,7 +1058,7 @@ public sealed class SculptFit
         Parallel.For(0, count, v =>
         {
             // Evening out and keeping shapes can leave a spot just under the skin.
-            if (skin[v] || touches[v] is not { Found: true, Height: > -0.012f } touch || Keep(v) < 0.99f)
+            if (skin[v] || touches[v] is not { Found: true, Height: > -0.012f } touch || Rises(v) < 0.99f)
                 return;
 
             // Where this body sticks out, it has to be covered, also if the other body had a fold there.
@@ -945,7 +1075,7 @@ public sealed class SculptFit
             if (Above(places[v], touch.Mix(_ways), clothes.Limbs[v]) is > 0f and var above)
                 rise[v] = MathF.Max(rise[v], above + gap * 0.25f);
         });
-        Cover(clothes, skin, places, made, gap * 0.25f, rise, Keep);
+        Cover(clothes, skin, places, made, gap * 0.25f, rise, Rises);
         for (var soft = 0; soft < 5 + (int)(12f * original); soft++)
         {
             var last = rise;
@@ -956,7 +1086,7 @@ public sealed class SculptFit
         Parallel.For(0, count, v =>
         {
             if (rise[v] > 0f && touches[v].Found && !skin[v])
-                places[v] += touches[v].Mix(_ways) * (rise[v] * Keep(v));
+                places[v] += touches[v].Mix(_ways) * (rise[v] * Rises(v));
         });
         var unlayered = (Vector3[])places.Clone();
         Layer(clothes, skin, drawn, links, places, Keep, original);
@@ -970,7 +1100,10 @@ public sealed class SculptFit
         }
 
         Look();
-        JoinSkin(clothes, skin, places, touches, Keep);
+        if (hands == null)
+            JoinSkin(clothes, skin, places, touches, Keep);
+        else
+            Pin();
         Look();
 
         var offsets = new Vector3[count];

@@ -41,8 +41,9 @@ public sealed record SculptCheck(float Skin, float? MadeSkin, float Stretch)
 
     /// <param name="places">Where the points of <see cref="SculptPiece.Part"/> are now.</param>
     /// <param name="body">The body it is worn on.</param>
+    /// <param name="own">Where the points of <see cref="SculptPiece.Shape"/> are now, to also look at skin the piece brings itself.</param>
     /// <returns>Null if there is no fabric to look at.</returns>
-    public static SculptCheck? Of(SculptPiece piece, Vector3[] places, Vector3[] body, IReadOnlyList<int[]> bodyTriangles)
+    public static SculptCheck? Of(SculptPiece piece, Vector3[] places, Vector3[] body, IReadOnlyList<int[]> bodyTriangles, Vector3[]? own = null)
     {
         var part = piece.Part;
         var shown = piece.Shown;
@@ -54,6 +55,14 @@ public sealed record SculptCheck(float Skin, float? MadeSkin, float Stretch)
         float? made = piece.Shape.Parts.Count > 1 ? Seen(part.Positions, fabric, piece.Shape.Base, [piece.Shape.Parts[1].Indices], deep)
             : piece.MadeFor is { } skin ? Seen(part.Positions, fabric, skin.Positions, [skin.Indices], deep)
             : null;
+
+        // Gloves and shoes also cover skin they bring themselves.
+        if (Replaces(piece.Key) != null && own is { Length: > 0 } && piece.Shape.Parts.Count > 1)
+        {
+            bodyTriangles = bodyTriangles.Append(piece.Shape.Parts[1].Indices.Select(i => i + body.Length).ToArray()).ToList();
+            body = [..body, ..own];
+        }
+
         return new SculptCheck(Seen(places, fabric, body, bodyTriangles, deep), made, Stretched(part.Positions, places, fabric));
     }
 

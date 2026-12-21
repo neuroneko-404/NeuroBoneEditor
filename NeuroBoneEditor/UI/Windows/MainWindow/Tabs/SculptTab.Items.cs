@@ -718,13 +718,14 @@ public sealed partial class SculptTab
             var sculpted = !(Settings.ClothesFollow && piece.FollowsSkin && body.IsChanged);
             var skin = sculpted ? body.Current.ToArray() : body.Base;
             var places = piece.Part.Positions.Select((p, v) => p + piece.Shape.Offsets[piece.Spots[v]]).ToArray();
+            var own = piece.Shape.Current.ToArray();
             _ = piece.Shown;
             Task.Run(() =>
             {
                 SculptCheck? check = null;
                 try
                 {
-                    check = SculptCheck.Of(piece, places, skin, SculptCheck.Below(piece, body));
+                    check = SculptCheck.Of(piece, places, skin, SculptCheck.Below(piece, body), own);
                 }
                 catch (Exception ex)
                 {
