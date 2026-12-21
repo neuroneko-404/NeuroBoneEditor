@@ -40,7 +40,8 @@ public class NeuroChangeLog
         Add0_2_0_7,
         Add0_2_0_8,
         Add0_2_0_9,
-        Add0_2_1_0
+        Add0_2_1_0,
+        Add0_2_1_1
     };
 
     private readonly PluginConfiguration _configuration;
@@ -484,4 +485,11 @@ public class NeuroChangeLog
             .RegisterEntry("[NeuroFit] 1 neuro whipped 2 min (297 total)"u8)
             .RegisterEntry("[Sculpt] 1 neuro whipped 1 min (107 total)"u8)
             .RegisterEntry("[Other] 1 neuro whipped 1 min (239 total)"u8);
+
+    private static void Add0_2_1_1(Changelog log)
+        => log.NextVersion("Version 0.2.1.1 - You decide when it fits"u8)
+            .RegisterEntry("Changed: nothing is fitted by itself anymore. Loading a mod or picking a size or body shows the clothes as the maker made them."u8)
+            .RegisterEntry("Clothes are only fitted when you press Fit all + save in mod, Only fit or Refit this."u8)
+            .RegisterEntry("[NeuroFit] 1 neuro whipped 1 min (298 total)"u8)
+            .RegisterEntry("[Other] 1 neuro whipped 1 min (240 total)"u8);
 }

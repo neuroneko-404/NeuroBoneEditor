@@ -89,7 +89,7 @@ public sealed partial class SculptTab
         {
             if (NeuroStyle.Button(_choosing ? "Close list" : "Load a mod", "loadmod", NeuroStyle.Clipboard, half))
                 ToggleList();
-            CtrlHelper.AddHoverText("Start here to make clothes from a mod fit your body.\n\n1. Pick a mod from the list. You do not have to wear it.\n2. It is fitted to your body right away, so you can see how it looks.\n3. Happy with it? Press Fit all + save in mod.\n\nThe size closest to your body is picked for you. You can change it under Mod options.\nIt is not magic: the bigger the difference, the more the clothes stretch.\n\nNothing in the mod changes before step 3.");
+            CtrlHelper.AddHoverText("Start here to make clothes from a mod fit your body.\n\n1. Pick a mod from the list. You do not have to wear it.\n2. You see it as the maker made it.\n3. Press Fit all + save in mod to fit it to your body.\n\nThe size closest to your body is picked for you. You can change it under Mod options.\nIt is not magic: the bigger the difference, the more the clothes stretch.\n\nNothing in the mod changes before step 3.");
             Im.Line.Same();
             if (NeuroStyle.Button("Me in game", "loadworn", NeuroStyle.Clipboard, half))
                 AddItem(string.Empty, "What I wear");
@@ -1069,7 +1069,7 @@ public sealed partial class SculptTab
     {
         Step("2. Size of the clothes");
         {
-            CtrlHelper.AddHoverText("Two places, two jobs:\n1. Size, here: the size of the mod. It is set in Penumbra too, so you wear it in the game.\n2. Parts of the mod, at the top right of the view: which parts are shown, only in the view.\n\nChanging the size also changes the view, and the clothes are fitted again.");
+            CtrlHelper.AddHoverText("Two places, two jobs:\n1. Size, here: the size of the mod. It is set in Penumbra too, so you wear it in the game.\n2. Parts of the mod, at the top right of the view: which parts are shown, only in the view.\n\nChanging the size also changes the view, and the clothes are shown as that size.");
         }
 
         if (PenumbraSettings(item) is not { } settings)
@@ -1096,7 +1096,7 @@ public sealed partial class SculptTab
             Im.Line.Same();
             if (NeuroStyle.Button("Keep the game's", "gametoview", NeuroStyle.Choice, half))
                 UseGameOptions(preset, item);
-            CtrlHelper.AddHoverText("Shows the size and options your character wears in the game here in the view, and fits them again.");
+            CtrlHelper.AddHoverText("Shows the size and options your character wears in the game here in the view.");
         }
 
         var enabled = settings.Enabled;
@@ -1116,7 +1116,7 @@ public sealed partial class SculptTab
             _fitAfterLoad = preset;
             LoadItems();
         }
-        CtrlHelper.AddHoverText("Compares all sizes of this mod with your body and shows the closest one.\nThis also happens by itself when you load a mod for the first time.\nThen press Wear this size to wear it in the game too.");
+        CtrlHelper.AddHoverText("Compares all sizes of this mod with your body and shows the closest one. It does not fit it.\nThis also happens by itself when you load a mod for the first time.\nThen press Wear this size to wear it in the game too.");
         NeuroStyle.Note("Sizes are set in Penumbra too. Parts: Parts of the mod, top right of the view.");
         if (_mods.TryGetValue(item.Mod, out var made) && sizes.Any(g => (settings.Chosen.GetValueOrDefault(g.Name) ?? []).Concat(view?.GetValueOrDefault(g.Name) ?? []).Any(o => made.IsRetargeted(g.Name, o))))
         {
@@ -1174,7 +1174,7 @@ public sealed partial class SculptTab
         LoadItems();
     }
 
-    /// <param name="preset">With a group: the view takes the same choice, and the clothes are fitted again.</param>
+    /// <param name="preset">With a group: the view takes the same choice.</param>
     private void ChangePenumbra(SculptItem item, Func<string> change, ClothesPreset? preset = null, string? group = null, List<string>? options = null)
     {
         try
@@ -2019,8 +2019,12 @@ public sealed partial class SculptTab
             if (_stitchPage)
                 return;
 
-            // While making many sizes, each one is saved into the mod right after its fit.
-            var saveIt = fresh.Id == _saveNext && fresh.Item.Mod.Length > 0 ? fresh : null;
+            // Clothes are only fitted when Fit is pressed. The one exception is making many sizes, which was asked for with one click:
+            // each of them is fitted and saved into the mod right after it is loaded.
+            if (fresh.Id != _saveNext)
+                return;
+
+            var saveIt = fresh.Item.Mod.Length > 0 ? fresh : null;
             _saveNext = Guid.Empty;
             if (_pieces.Where(p => p.Item == fresh.Item && p.CanFit && !p.Shape.IsChanged).ToList() is { Count: > 0 } ready)
                 Fit(ready, saveIt);

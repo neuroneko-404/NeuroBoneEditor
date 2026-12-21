@@ -14,7 +14,7 @@ Yes. The first time it starts, Neuro Bone Editor copies them into a folder calle
 ### How do I get the best fit?
 Pick the size closest to your body under **2. Size of the clothes** (left, in NeuroFit) first, then fit. It is not magic: the bigger the difference, the more the clothes stretch.
 
-When you load a mod for the first time, the plugin finds the closest size by itself. **Find my size** in that same step does it again; press **Wear this size** to wear it in the game too.
+Loading a mod only shows it as the maker made it: nothing is fitted until you press **Fit all + save in mod**. The plugin finds the closest size by itself. **Find my size** in that same step does it again; press **Wear this size** to wear it in the game too.
 
 Two places, two jobs: **2. Size of the clothes** (left) picks the size, also in Penumbra. **Parts of the mod** (top right of the view) shows or hides parts, in the game too.
 
