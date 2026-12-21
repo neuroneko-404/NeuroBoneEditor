@@ -29,7 +29,7 @@ public static partial class ModelMeshLoader
     {
         var key = ModModels.KeyOf(gamePath);
         var mdl = new MdlFile(original);
-        if (!mdl.Valid || ModModels.TargetOf(key) == null)
+        if (!mdl.Valid || ModModels.SwitchTargetOf(key) == null)
             return (original, []);
 
         // By their names, so a part has the same toggle in every size of the mod.

@@ -15,6 +15,9 @@ public static class ModOptionWriter
 {
     public const string Folder = "neuro_fit";
     public const string GroupName = "Neuro fit";
+
+    // With a dot, which the folder of a fit never has.
+    private const string Originals = "original.off";
     public const string Off = "Off";
 
     /// <summary>The group with the ticks that hide parts.</summary>
@@ -131,7 +134,9 @@ public static class ModOptionWriter
         if (group?["Options"] is not JArray options || options.OfType<JObject>().FirstOrDefault(o => (string?)o["Name"] == option) is not { } entry)
             return false;
 
-        var models = (entry["Files"] as JObject)?.Properties().Select(p => (string?)p.Value).OfType<string>().ToList() ?? [];
+        // The last fit takes the originals under "Off" along too.
+        var last = options.OfType<JObject>().Count(o => (string?)o["Name"] != Off) == 1;
+        var models = options.OfType<JObject>().Where(o => o == entry || last).SelectMany(o => (o["Files"] as JObject)?.Properties() ?? []).Select(p => (string?)p.Value).OfType<string>().ToList();
         Backup(mod, file, backups);
         entry.Remove();
         group["DefaultSettings"] = 0;
@@ -150,6 +155,8 @@ public static class ModOptionWriter
         }
 
         // The mod does not know about them anymore, so now they can go.
+        if (last)
+            options.Clear();
         DeleteUnused(mod, models, group);
 
         // Without any of these models the ticks have nothing left to hide.
@@ -176,7 +183,7 @@ public static class ModOptionWriter
             {
                 ["Version"] = 0,
                 ["Name"] = SwitchGroup,
-                ["Description"] = "Tick something to hide it. Works while a Neuro fit is on.",
+                ["Description"] = string.Empty,
                 ["Priority"] = 0,
                 ["Type"] = "Multi",
                 ["DefaultSettings"] = 0,
@@ -198,6 +205,8 @@ public static class ModOptionWriter
             }
         }
 
+        // Groups from before had a text here, which showed as an info icon in Penumbra.
+        group["Description"] = string.Empty;
         if (group["Options"] is not JArray options)
             group["Options"] = options = new JArray();
         foreach (var old in options.OfType<JObject>().Where(o => AttributeOf(o) is { } name && dropped.Contains(name)).ToList())
@@ -224,16 +233,15 @@ public static class ModOptionWriter
                 continue;
             }
 
-            if (options.Count >= MaxSwitches || ModModels.TargetOf(part.Key) is not { } target)
+            if (options.Count >= MaxSwitches || ModModels.SwitchTargetOf(part.Key) is not { } target)
                 continue;
 
             var option = NewOption(Free(part.Name, null), together);
             option["Priority"] = 0;
-            option["Manipulations"] = new JArray(new JObject
-            {
-                ["Type"] = "Atr",
-                ["Manipulation"] = new JObject { ["Entry"] = false, ["Slot"] = target.Slot, ["Id"] = target.Id.ToString(), ["Attribute"] = part.Attribute }
-            });
+            var what = new JObject { ["Entry"] = false, ["Slot"] = target.Slot, ["Attribute"] = part.Attribute };
+            if (target.Id is { } id)
+                what["Id"] = id.ToString();
+            option["Manipulations"] = new JArray(new JObject { ["Type"] = "Atr", ["Manipulation"] = what });
             options.Add(option);
         }
 
@@ -256,6 +264,110 @@ public static class ModOptionWriter
         }
 
         return names;
+    }
+
+    /// <summary>
+    /// Lets the toggles work without a fit too: the choice "Off" gets the model as the mod came, but listening to the toggles.
+    /// Only for models of which the mod always uses one and the same file, or "Off" would show the wrong size.
+    /// </summary>
+    /// <param name="originals">For every game path the listening original, or null to take it out.</param>
+    public static void SetOriginals(string mod, IReadOnlyDictionary<string, byte[]?> originals, string backups)
+    {
+        var (meta, together, _, groups) = Open(mod);
+        var (file, group) = groups.FirstOrDefault(g => (string?)g.Group["Name"] == GroupName);
+        if ((group?["Options"] as JArray)?.OfType<JObject>().FirstOrDefault(o => (string?)o["Name"] == Off) is not { } off)
+            return;
+
+        var always = together ? meta["DefaultData"] as JObject : Read(Path.Combine(mod, "default_mod.json"));
+        var others = groups.Where(g => !IsOwnGroup((string?)g.Group["Name"] ?? string.Empty)).Select(g => g.Group).ToList();
+        if (off["Files"] is not JObject files)
+            off["Files"] = files = new JObject();
+        var (replaced, changed) = (new List<string>(), false);
+        foreach (var (gamePath, bytes) in originals)
+        {
+            string? made = null;
+            if (bytes != null && IsAlwaysTheSame(always, others, gamePath))
+            {
+                var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))[..8];
+                made = Path.Combine(Folder, Originals, $"{Path.GetFileNameWithoutExtension(gamePath)}_{hash}.mdl");
+                var target = Path.Combine(mod, made);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.WriteAllBytes(target + ".tmp", bytes);
+                File.Move(target + ".tmp", target, true);
+                made = made.Replace('/', '\\');
+            }
+
+            var old = (string?)files[gamePath];
+            if (old == made)
+                continue;
+
+            changed = true;
+            if (old != null)
+                replaced.Add(old);
+            if (made == null)
+                files.Remove(gamePath);
+            else
+                files[gamePath] = made;
+        }
+
+        if (!changed)
+            return;
+
+        Backup(mod, file, backups);
+        Write(file, together ? meta : group!);
+        DeleteUnused(mod, replaced, group!);
+    }
+
+    /// <summary>Whether the mod uses the same file for a model whatever is chosen, so no sizes or other versions of it.</summary>
+    private static bool IsAlwaysTheSame(JObject? always, List<JObject> groups, string gamePath)
+    {
+        static string Same(string path)
+            => path.Replace('\\', '/').ToLowerInvariant();
+
+        var wanted = Same(gamePath);
+        string? In(JObject? data, string list)
+            => (data?[list] as JObject)?.Properties().FirstOrDefault(p => Same(p.Name) == wanted) is { } found ? Same((string?)found.Value ?? string.Empty) : null;
+
+        var containers = groups.Select(g => (Group: g, All: ((g["Options"] as JArray)?.OfType<JObject>() ?? []).Concat((g["Containers"] as JArray)?.OfType<JObject>() ?? []).ToList())).ToList();
+        var everywhere = containers.SelectMany(c => c.All).Append(always).ToList();
+        if (everywhere.Any(d => In(d, "FileSwaps") != null) || everywhere.Select(d => In(d, "Files")).OfType<string>().Distinct().Count() != 1)
+            return false;
+
+        return In(always, "Files") != null || containers.Any(c => (string?)c.Group["Type"] == "Single" && c.All.Count > 0 && c.All.All(d => In(d, "Files") != null));
+    }
+
+    /// <summary>Gives a fit another name. Its place in the list stays, so Penumbra keeps wearing it.</summary>
+    /// <returns>What is wrong with the name, or null if it worked.</returns>
+    public static string? RenameFit(string mod, string option, string name, string backups)
+    {
+        name = name.Trim();
+        if (name.Length == 0)
+            return "Type a name first.";
+        if (option == Off || name.Equals(Off, StringComparison.OrdinalIgnoreCase))
+            return $"\"{Off}\" is the choice without a fit. Pick another name.";
+
+        return Rename(mod, GroupName, o => (string?)o["Name"] == option, name, backups);
+    }
+
+    /// <summary>Gives a tick another name.</summary>
+    /// <returns>What is wrong with the name, or null if it worked.</returns>
+    public static string? RenameSwitch(string mod, string attribute, string name, string backups)
+        => name.Trim() is { Length: > 0 } wanted ? Rename(mod, SwitchGroup, o => AttributeOf(o) == attribute, wanted, backups) : "Type a name first.";
+
+    private static string? Rename(string mod, string groupName, Func<JObject, bool> which, string name, string backups)
+    {
+        var (meta, together, _, groups) = Open(mod);
+        var (file, group) = groups.FirstOrDefault(g => (string?)g.Group["Name"] == groupName);
+        var options = (group?["Options"] as JArray)?.OfType<JObject>().ToList() ?? [];
+        if (options.FirstOrDefault(which) is not { } entry)
+            return "That is not in the mod anymore.";
+        if (options.Any(o => o != entry && name.Equals((string?)o["Name"], StringComparison.OrdinalIgnoreCase)))
+            return $"There already is a \"{name}\" in this mod. Pick another name.";
+
+        Backup(mod, file, backups);
+        entry["Name"] = name;
+        Write(file, together ? meta : group!);
+        return null;
     }
 
     /// <summary>Takes the ticks out of the mod again. The parts are then always shown.</summary>
@@ -351,6 +463,10 @@ public static class ModOptionWriter
     /// <summary>Whether a file was made by this class, so it already has the fit in it.</summary>
     public static bool IsOurs(string file)
         => file.Replace('\\', '/').Contains($"/{Folder}/", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether a file is the untouched model that is used while no fit is on, see <see cref="SetOriginals"/>.</summary>
+    public static bool IsOriginal(string file)
+        => file.Replace('\\', '/').Contains($"/{Folder}/{Originals}/", StringComparison.OrdinalIgnoreCase);
 
     private static JObject NewOption(string name, bool together)
     {

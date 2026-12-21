@@ -23,6 +23,7 @@ public sealed class RefitterTab(ClothesStore clothes, SculptTab sculpt, NeuroPre
     private string _modSearch = string.Empty;
     private readonly HashSet<string> _openMods = new();
     private (string Folder, string Name, string Fit) _picked;
+    private string _newName = string.Empty;
 
     /// <summary>Goes to the NeuroSculpt tab. Set by the tab bar.</summary>
     public Action? GoToSculpt { get; set; }
@@ -185,7 +186,7 @@ public sealed class RefitterTab(ClothesStore clothes, SculptTab sculpt, NeuroPre
     private static float ListHeight(int rows)
         => Math.Clamp(rows, 2, 8) * (NeuroList.RowHeight + NeuroList.Gap) + Im.Style.WindowPadding.Y * 2f;
 
-    /// <summary>Every mod that has refits saved in it, folded by mod. Pick one to delete it from the mod.</summary>
+    /// <summary>Every mod that has refits saved in it, folded by mod. Pick one to rename it or delete it from the mod.</summary>
     private void DrawMods(List<(string Folder, string Name, List<string> Fits)>? mods)
     {
         if (mods == null)
@@ -233,8 +234,8 @@ public sealed class RefitterTab(ClothesStore clothes, SculptTab sculpt, NeuroPre
                     {
                         var picked = _picked == (folder, name, fit);
                         if (NeuroList.Row($"fit{folder}/{fit}", 1, FontAwesomeIcon.Tshirt, NeuroStyle.Choice, fit, NeuroList.BrightText, string.Empty, NeuroStyle.Choice, picked))
-                            _picked = picked ? default : (folder, name, fit);
-                        CtrlHelper.AddHoverText($"{fit}\nIn Penumbra under the option Neuro fit of this mod.\nClick to pick it, then delete it below.");
+                            (_picked, _newName) = (picked ? default : (folder, name, fit), fit);
+                        CtrlHelper.AddHoverText($"{fit}\nIn Penumbra under the option Neuro fit of this mod.\nClick to pick it, then rename or delete it below.");
                     }
                 }
             }
@@ -242,7 +243,7 @@ public sealed class RefitterTab(ClothesStore clothes, SculptTab sculpt, NeuroPre
 
         if (_picked.Fit == null || !mods.Any(m => m.Folder == _picked.Folder && m.Fits.Contains(_picked.Fit)))
         {
-            NeuroStyle.Note("Pick a refit to delete it from its mod.");
+            NeuroStyle.Note("Pick a refit to rename it or delete it from its mod.");
             return;
         }
 
@@ -250,6 +251,19 @@ public sealed class RefitterTab(ClothesStore clothes, SculptTab sculpt, NeuroPre
         var key = $"{_picked.Folder}/{_picked.Fit}";
         var asking = _sureFit.Key == key && now < _sureFit.Until;
         using var wait = Im.Disabled(sculpt.IsBusy);
+        var rename = 70f * ImGuiHelpers.GlobalScale;
+        Im.Item.SetNextWidth(MathF.Max(1f, Im.ContentRegion.Available.X - rename - Im.Style.ItemSpacing.X));
+        Im.Input.Text("##fitname"u8, ref _newName, "Name..."u8, maxLength: 64);
+        Im.Line.Same();
+        using (Im.Disabled(_newName.Trim().Length == 0 || _newName.Trim() == _picked.Fit))
+        {
+            if (Im.Button("Rename##renamefit"u8, new Vector2(rename, 0)))
+            {
+                _message = sculpt.RenameFit(new SculptItem { Mod = _picked.Folder, Name = _picked.Name }, _picked.Fit, _newName);
+                return;
+            }
+        }
+        CtrlHelper.AddHoverText("Gives this refit the name in the field. It changes in Penumbra too.");
         if (NeuroStyle.Button(asking ? "Sure? Click again to delete" : "Delete from the mod", "deletefit", asking ? NeuroStyle.Selected : NeuroStyle.Choice, new Vector2(Im.ContentRegion.Available.X, 0)))
         {
             var sure = NeuroStyle.SureToDelete(asking);

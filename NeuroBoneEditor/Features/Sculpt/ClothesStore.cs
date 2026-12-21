@@ -16,6 +16,9 @@ public sealed class ClothesPreset
 
     /// <summary>The body these clothes are fitted to. Null for the body of the character.</summary>
     public FitBody? Body { get; set; }
+
+    /// <summary>The fit in the mod that these clothes are saved to. Null to use <see cref="Name"/>.</summary>
+    public string? FitName { get; set; }
 }
 
 /// <summary>The saved clothes: one file each in their own "clothes" folder, apart from the sculpts of the skin.</summary>
@@ -40,7 +43,7 @@ public sealed class ClothesStore
     public ClothesPreset Add(string name, SculptItem item)
     {
         var free = name;
-        for (var i = 2; Presets.Any(p => p.Name == free); i++)
+        for (var i = 2; Presets.Any(p => p.Name == free || p.FitName == free && p.Item.Mod == item.Mod); i++)
             free = $"{name} {i}";
 
         var preset = new ClothesPreset { Name = free, Item = item };
@@ -81,7 +84,7 @@ public sealed class ClothesStore
     /// </summary>
     public void Save(ClothesPreset preset)
     {
-        var copy = new ClothesPreset { Version = preset.Version, Id = preset.Id, Name = preset.Name, Item = preset.Item.Copy(), Body = preset.Body };
+        var copy = new ClothesPreset { Version = preset.Version, Id = preset.Id, Name = preset.Name, Item = preset.Item.Copy(), Body = preset.Body, FitName = preset.FitName };
         lock (_waiting)
         {
             _waiting[preset.Id] = copy;

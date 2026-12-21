@@ -129,7 +129,8 @@ public sealed partial class ModModels
         HashSet<string> Named(string type, string gamePath, bool wanted)
         {
             var key = KeyOf(gamePath);
-            var slot = IsGlasses(key) ? "gls" : key.Split('_')[^1];
+            // Penumbra calls tails and ears by the same name.
+            var slot = IsGlasses(key) ? "gls" : key.Split('_')[^1] is var end && end == "til" ? "zer" : end;
             var id = key.Length > 5 && int.TryParse(key.AsSpan(1, 4), out var number) ? number : -1;
             return switches.Keys.Where(s => s.Type == type && (s.Slot.Length == 0 || s.Slot == slot) && (s.Id < 0 || s.Id == id))
                 .GroupBy(s => s.Name).Where(g => switches[g.OrderByDescending(s => s.Id >= 0).ThenByDescending(s => s.Slot.Length > 0).First()] == wanted)
@@ -220,7 +221,7 @@ public sealed partial class ModModels
         => slot switch
         {
             "Head" => "met", "Body" => "top", "Hands" => "glv", "Legs" => "dwn", "Feet" => "sho",
-            "Ears" => "ear", "Neck" => "nek", "Wrists" => "wrs", "RFinger" => "rir", "LFinger" => "ril", "Hair" => "hir", "Glasses" => "gls",
+            "Ears" => "ear", "Neck" => "nek", "Wrists" => "wrs", "RFinger" => "rir", "LFinger" => "ril", "Hair" => "hir", "Ear" => "zer", "Glasses" => "gls",
             _ => null
         };
 
@@ -234,6 +235,20 @@ public sealed partial class ModModels
             _ => null
         };
         return slot != null && key[0] is 'e' or 'a' && int.TryParse(key.AsSpan(1, Math.Min(4, key.Length - 1)), out var id) ? (slot!, id) : null;
+    }
+
+    /// <summary>Where Penumbra looks for the parts of a model that a toggle hides. Hair, tails and ears can have those too. The number is null if it is not needed.</summary>
+    public static (string Slot, int? Id)? SwitchTargetOf(string key)
+    {
+        if (TargetOf(key) is { } item)
+            return (IsGlasses(key) ? "Glasses" : item.Slot, item.Id);
+
+        return key.Split('_')[^1] switch
+        {
+            "hir" when key[0] == 'h' && int.TryParse(key.AsSpan(1, Math.Min(4, key.Length - 1)), out var id) => ("Hair", id),
+            "til" or "zer" => ("Ear", null),
+            _ => null
+        };
     }
 
     private static string? ItemOf(JObject target)

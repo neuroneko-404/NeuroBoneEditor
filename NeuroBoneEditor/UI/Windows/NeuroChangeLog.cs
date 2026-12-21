@@ -37,7 +37,8 @@ public class NeuroChangeLog
         Add0_2_0_4,
         Add0_2_0_5,
         Add0_2_0_6,
-        Add0_2_0_7
+        Add0_2_0_7,
+        Add0_2_0_8
     };
 
     private readonly PluginConfiguration _configuration;
@@ -445,4 +446,17 @@ public class NeuroChangeLog
             .RegisterEntry("[NeuroLink] 1 neuro whipped 1 min (13 total)"u8)
             .RegisterEntry("[Templates] 1 neuro whipped 1 min (8 total)"u8)
             .RegisterEntry("[Other] 1 neuro whipped 2 min (230 total)"u8);
+
+    private static void Add0_2_0_8(Changelog log)
+        => log.NextVersion("Version 0.2.0.8 - More fits in one mod"u8)
+            .RegisterEntry("New: Save as a new fit. One mod can now have as many Neuro fits as you like, next to each other."u8)
+            .RegisterEntry("New: rename fits and toggles. Click the name under Saved in the mod and type. It changes in Penumbra too."u8)
+            .RegisterEntry("New: delete any fit or toggle you no longer want. The rest of the outfit stays."u8)
+            .RegisterEntry("New: toggles for hair, tails and ears. Toggles for glasses are fixed."u8)
+            .RegisterEntry("Toggles now also work with Neuro fit on Off, for mods with one size. Press Save toggles in mod once for mods you did before."u8)
+            .RegisterEntry("Hid parts by clicking? Save toggles in mod now makes toggles for those parts by itself."u8)
+            .RegisterEntry("Fixed: Save toggles in mod did nothing, without telling why, when there was nothing to tick."u8)
+            .RegisterEntry("[NeuroFit] 1 neuro whipped 3 min (293 total)"u8)
+            .RegisterEntry("[Sculpt] 1 neuro whipped 1 min (105 total)"u8)
+            .RegisterEntry("[Other] 1 neuro whipped 4 min (234 total)"u8);
 }
