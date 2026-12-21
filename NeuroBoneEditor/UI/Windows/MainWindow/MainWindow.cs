@@ -208,4 +208,5 @@ public enum MainTabType
     Sculpt = 6,
     Pose = 7,
     Refitter = 8,
+    Stitch = 9,
 }

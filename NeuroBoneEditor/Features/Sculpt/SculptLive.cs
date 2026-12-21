@@ -186,10 +186,6 @@ public sealed class SculptLive : IDisposable
         return string.Empty;
     }
 
-    /// <summary>The folder of Penumbra, where every mod has its own folder.</summary>
-    public string ModRoot
-        => new GetModDirectory(_pi).Invoke();
-
     /// <summary>Adds a mod written into the folder of Penumbra, and turns it on, over the mods it was made from.</summary>
     /// <param name="from">The folders of the mods it was made from.</param>
     /// <returns>What to tell the user if something went wrong, or empty.</returns>

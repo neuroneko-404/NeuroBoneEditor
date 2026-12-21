@@ -225,7 +225,7 @@ public sealed partial class ModModels
         return slot == null || kind == null ? null : $"{kind}{Number(target["PrimaryId"]):D4}_{slot}";
     }
 
-    /// <summary>Clothes, jewelry and hair: the things that can be laid over the body.</summary>
+    /// <summary>Clothes, jewelry, hair, tails and ears: the things a mod can bring for the body.</summary>
     public static bool IsItem(string gamePath)
         => ItemRegex().IsMatch(gamePath.Replace('\\', '/'));
 
@@ -241,9 +241,10 @@ public sealed partial class ModModels
         {
             "met" => "Hat", "top" => "Top", "glv" => "Gloves", "dwn" => "Legs", "sho" => "Shoes", "ear" => "Earrings",
             "nek" => "Necklace", "wrs" => "Bracelets", "rir" => "Right ring", "ril" => "Left ring", "hir" => "Hair",
+            "til" => "Tail", "zer" => "Ears",
             var other => other
         };
 
-    [GeneratedRegex(@"^chara/(equipment/e\d{4}|accessory/a\d{4}|human/c\d{4}/obj/hair/h\d{4})/model/c\d{4}\w+\.mdl$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^chara/(equipment/e\d{4}|accessory/a\d{4}|human/c\d{4}/obj/(hair/h|tail/t|zear/z)\d{4})/model/c\d{4}\w+\.mdl$", RegexOptions.IgnoreCase)]
     private static partial Regex ItemRegex();
 }
