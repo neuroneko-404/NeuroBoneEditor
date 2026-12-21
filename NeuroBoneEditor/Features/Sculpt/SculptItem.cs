@@ -184,6 +184,10 @@ public sealed class SculptPiece
     public bool IsHair
         => Slot == "hir";
 
+    /// <summary>A tail, or ears such as those of Viera: the view then shows these instead of the character's own.</summary>
+    public SculptGroup Replaces
+        => Slot switch { "hir" => SculptGroup.Hair, "til" => SculptGroup.Tail, "zer" => SculptGroup.Ear, _ => SculptGroup.None };
+
     /// <summary>Slots that can hold anything: on the head, on a finger, or somewhere on the body.</summary>
     public bool IsLoose
         => Slot is "met" or "ear" or "rir" or "ril";

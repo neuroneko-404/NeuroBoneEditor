@@ -1301,15 +1301,15 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         }
 
         var replaced = (_fitPage ? _pieces : []).Where(ReplacesSkin).Select(p => SculptCheck.Replaces(p.Key)).ToHashSet();
-        var hairPiece = _fitPage && _pieces.Any(p => p.IsHair && !p.Item.Hidden.Contains(p.Key));
+        // Hair, a tail or ears from a mod are shown instead of your own, so they are not there twice.
+        var ownHidden = _fitPage ? _pieces.Where(p => !p.Item.Hidden.Contains(p.Key)).Aggregate(SculptGroup.None, (all, p) => all | p.Replaces) : SculptGroup.None;
         for (var i = 0; i < mesh.Parts.Count; i++)
         {
             var (group, indices) = mesh.Parts[i];
             if (group == SculptGroup.Body && replaced.Contains(mesh.Models[i].Slot))
                 continue;
 
-            // In NeuroFit, hair from What I wear is shown as clothes instead, so it is not there twice.
-            var show = (group & _shown) != 0 && !(group == SculptGroup.Hair && hairPiece);
+            var show = (group & _shown) != 0 && (group & ownHidden) == 0;
 
             if (show)
             {
