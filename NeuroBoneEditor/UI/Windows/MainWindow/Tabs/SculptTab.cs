@@ -781,13 +781,6 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         }
         CtrlHelper.AddHoverText("On: shows you as in the game, with your skin and hair colors and the textures of the clothes.\nOff: grey skin and yellow clothes, which shows the shape best for fitting.\nDyes and shine are not shown.");
         Im.Line.Same();
-        if (NeuroStyle.Button(Settings.LivePose ? "Pose: live" : "Pose: T-pose", "livepose", Settings.LivePose ? NeuroStyle.Selected : NeuroStyle.View, Vector2.Zero))
-        {
-            Settings.LivePose = !Settings.LivePose;
-            _store.SaveSettings();
-        }
-        CtrlHelper.AddHoverText("Live: shows you in the pose you have in the game right now, moving along, with your sculpt and fitted clothes on.\nHair then falls as it does in the game.\nT-pose: standing straight. Brushes and fitting only work in the T-pose.");
-        Im.Line.Same();
         if (NeuroStyle.Button(StudioNames[Settings.Studio % 3], "studio", NeuroStyle.View, Vector2.Zero))
         {
                 Settings.Studio = (Settings.Studio + 1) % 3;
@@ -841,7 +834,6 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
     private void DrawScene(SculptMesh mesh, Vector2 min, Vector2 max, Vector2 mouse, Vector2 delta, bool hovered, bool pressed)
     {
-        ReadLivePose();
         var size = max - min;
         var (width, height) = (Math.Clamp((int)MathF.Ceiling(size.X), 1, 4096), Math.Clamp((int)MathF.Ceiling(size.Y), 1, 4096));
         if (_frame)
@@ -864,7 +856,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         }
 
         var overGizmo = UsesGizmo && _gizmo.IsOver(mouse);
-        if (pressed && overGizmo && !LiveNow)
+        if (pressed && overGizmo)
         {
             _gizmo.Press(mouse, (MovesWhole || _spot >= 0) && !_loading && !_fitting);
             _tool = _gizmo.Mode switch { PoseGizmoMode.Position => SculptTool.Move, PoseGizmoMode.Rotation => SculptTool.Rotate, _ => SculptTool.Scale };
@@ -928,7 +920,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
             if (pressed)
             {
-                if (hit is { } start && !LiveNow && !Im.Io.KeyAlt && !_loading && !_fitting && !MovesWhole && !(_shaping && _loadingItems))
+                if (hit is { } start && !Im.Io.KeyAlt && !_loading && !_fitting && !MovesWhole && !(_shaping && _loadingItems))
                 {
                     if (UsesGizmo)
                         _spot = target.SpotAt(start, toViewer);
@@ -1027,42 +1019,6 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         if (_shaping && _piece != null)
             (move, turn) = (_piece.Place.Back(move), Vector3.Transform(turn, Quaternion.Conjugate(_piece.Place.Turn)));
         mesh.Transform(move, turn, _grown, Settings.Limit * 0.001f);
-    }
-
-    private readonly List<BoneNode> _liveNodes = new();
-    private readonly Dictionary<string, Matrix4x4> _liveSkins = new();
-
-    /// <summary>Whether the view shows the pose of the game now. Brushes then wait, as they work on the standing shape.</summary>
-    private bool LiveNow
-        => Settings.LivePose && _liveSkins.Count > 0;
-
-    /// <summary>Main thread: the bones as they are in the game this frame.</summary>
-    private void ReadLivePose()
-    {
-        _liveSkins.Clear();
-        if (!Settings.LivePose || !_live.ReadSkeleton(_liveNodes))
-            return;
-
-        foreach (var node in _liveNodes)
-        {
-            if (node.HasSkin && node.Name.Length > 0)
-                _liveSkins.TryAdd(node.Name, node.Skin);
-        }
-    }
-
-    /// <summary>How each bone of a model is placed on the screen now.</summary>
-    private (Matrix4x4[] Palette, bool[] Has, Matrix4x4 Fallback) Palette(ViewerModelPart part, in Matrix4x4 view)
-    {
-        var palette = new Matrix4x4[part.BoneNames.Length];
-        var has = new bool[palette.Length];
-        for (var i = 0; i < palette.Length; i++)
-        {
-            has[i] = _liveSkins.TryGetValue(part.BoneNames[i], out var skin);
-            palette[i] = skin * view;
-        }
-
-        var fallback = (_liveSkins.TryGetValue(part.Group is "Face" or "Hair" or "Ear" ? PoseModel.Head : "j_kosi", out var main) ? main : Matrix4x4.Identity) * view;
-        return (palette, has, fallback);
     }
 
     private readonly Dictionary<(SculptMesh, int), (int[] Joined, int[] Own, int[] Result)> _ownTriangles = new();
@@ -1299,17 +1255,16 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             if (group == SculptGroup.Body && replaced.Contains(mesh.Models[i].Slot))
                 continue;
 
-            if ((group & _shown) != 0 && (LiveNow || Settings.GameLook && mesh.Models[i].Pictures != null))
+            if ((group & _shown) != 0 && Settings.GameLook && mesh.Models[i].Pictures != null)
             {
                 // Each model on its own corners, so it can show its textures.
                 var (model, joined) = (mesh.Models[i], mesh.Joined[i]);
                 var own = OwnTriangles(mesh, i, group == SculptGroup.Body ? indices : _split[i].Joined, _split[i].Own);
                 if (model.Screen.Length != joined.Length)
                     (model.Screen, model.Tones) = (new Vector3[joined.Length], new Vector3[joined.Length]);
-                var posed = LiveNow ? Palette(model, view) : default;
                 for (var v = 0; v < joined.Length; v++)
                 {
-                    model.Screen[v] = posed.Palette != null ? model.Skin(v, current[joined[v]], posed.Palette, posed.Has, posed.Fallback) : _corners[joined[v]];
+                    model.Screen[v] = _corners[joined[v]];
                     model.Tones[v] = _colors[joined[v]] / (60f + 165f * MathF.Abs(Vector3.Dot(normals[joined[v]], toViewer)));
                 }
 

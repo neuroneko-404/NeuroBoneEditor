@@ -149,11 +149,8 @@ public sealed class ViewerModelPart
     /// if none are left, <paramref name="fallback"/> moves the vertex instead.
     /// </summary>
     public Vector3 Skin(int vertex, Matrix4x4[] palette, bool[] available, in Matrix4x4 fallback)
-        => Skin(vertex, Positions[vertex], palette, available, fallback);
-
-    /// <summary>The same, for a vertex that was moved, such as by a sculpt or a fit. It moves with the same bones.</summary>
-    public Vector3 Skin(int vertex, Vector3 position, Matrix4x4[] palette, bool[] available, in Matrix4x4 fallback)
     {
+        var position = Positions[vertex];
         var sum = Vector3.Zero;
         var total = 0f;
         var end = InfluenceStart[vertex + 1];

@@ -1701,26 +1701,13 @@ public sealed partial class SculptTab
                     _colors[from + v] = own * (60f + 165f * MathF.Abs(Vector3.Dot(piece.Normals[v], toViewer)));
                 }
             });
-            if (LiveNow || Settings.GameLook && piece.Part.Pictures != null && piece != _piece && _lit == default)
+            if (Settings.GameLook && piece.Part.Pictures != null && piece != _piece && _lit == default)
             {
-                // In the colors of the game, on the piece's own corners. In the live pose it moves with the same bones as in the game.
+                // In the colors of the game, on the piece's own corners.
                 var part = piece.Part;
                 if (part.Screen.Length != piece.Places.Length)
                     part.Screen = new Vector3[piece.Places.Length];
-                if (LiveNow)
-                {
-                    var (palette, has, fallback) = Palette(part, view);
-                    Parallel.For(0, piece.Places.Length, v => part.Screen[v] = part.Skin(v, piece.Places[v], palette, has, fallback));
-                }
-                else
-                {
-                    Array.Copy(_corners, from, part.Screen, 0, piece.Places.Length);
-                }
-
-                // Without the colors of the game, the same color as standing straight.
-                if (part.Tones.Length != piece.Places.Length)
-                    part.Tones = new Vector3[piece.Places.Length];
-                Array.Fill(part.Tones, color);
+                Array.Copy(_corners, from, part.Screen, 0, piece.Places.Length);
                 part.UpdateShades();
                 while (_looks.Count < _drawn.Count)
                     _looks.Add(null);
