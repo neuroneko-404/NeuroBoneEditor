@@ -29,6 +29,10 @@ Questions are answered in the [FAQ](docs/FAQ.md).
 
 Sculpting and clothes fitting are experimental, so back up your mods first.
 
+
+<img width="1465" height="1346" alt="image" src="https://github.com/user-attachments/assets/0cfe83c9-8118-459c-9bc2-2aa6ed44a7c4" /> <img width="1468" height="1352" alt="image" src="https://github.com/user-attachments/assets/712c6545-c573-473b-98da-a73e2581572f" />
+
+
 ## Based on Customize+
 Neuro Bone Editor is a modified version (fork) of [Customize+](https://github.com/Aether-Tools/CustomizePlus) 2.2.1.3 by [Risa](https://github.com/RisaDev/) and contributors. It is not made or supported by the Customize+ team, so please do not ask them for help with it.
 
@@ -58,8 +62,5 @@ All files in this repository are licensed under the license listed in LICENSE.md
 *Customize+ includes code previously licensed to it by its contributors under MIT license. The text of the MIT license can be found [here](https://opensource.org/license/mit/). This code has been relicensed under license listed in LICENSE.md file.*
 
 ##### Final Fantasy XIV © SQUARE ENIX CO., LTD. All Rights Reserved. Customize+ and its developers are not affiliated with SQUARE ENIX CO., LTD. in any way.
-
-<img width="1465" height="1346" alt="image" src="https://github.com/user-attachments/assets/0cfe83c9-8118-459c-9bc2-2aa6ed44a7c4" /> <img width="1468" height="1352" alt="image" src="https://github.com/user-attachments/assets/712c6545-c573-473b-98da-a73e2581572f" />
-
 
 
