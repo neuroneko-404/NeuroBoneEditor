@@ -1521,8 +1521,6 @@ public sealed partial class SculptTab
                             // Hair is made of see-through cards, drawn solid they would make it look puffy. The same as in Sculpt.
                             if (piece.Part.Group is "Hair" or "Face" or "Ear" or "Tail")
                                 SeeThrough.Apply(piece.Part, piece.Source.GamePath, files, _live.ReadFile);
-                            if (ModelLook.Wanted)
-                                ModelLook.Apply(piece.Part, piece.Source.GamePath, files, _live.ReadFile);
                         }
 
                         pieces.AddRange(loaded);
@@ -1714,16 +1712,16 @@ public sealed partial class SculptTab
                     _colors[from + v] = own * (60f + 165f * MathF.Abs(Vector3.Dot(piece.Normals[v], toViewer)));
                 }
             });
-            if ((Settings.GameLook && piece.Part.Pictures != null || piece.Part.SeeThrough != null) && piece != _piece && _lit == default)
+            if (piece.Part.SeeThrough != null && piece != _piece && _lit == default)
             {
-                // In the colors of the game, on the piece's own corners.
+                // On the piece's own corners, so its see-through parts can be left out.
                 var part = piece.Part;
                 if (part.Screen.Length != piece.Places.Length)
                     part.Screen = new Vector3[piece.Places.Length];
                 Array.Copy(_corners, from, part.Screen, 0, piece.Places.Length);
                 part.UpdateShades();
 
-                // Without the colors of the game, in the color of clothes, with its see-through parts left out.
+                // In the color of clothes.
                 if (part.Tones.Length != piece.Places.Length)
                     part.Tones = new Vector3[piece.Places.Length];
                 Array.Fill(part.Tones, color);

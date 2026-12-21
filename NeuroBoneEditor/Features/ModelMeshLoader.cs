@@ -127,12 +127,6 @@ public sealed class ViewerModelPart
     /// <summary>For every vertex where its texture is see-through, or null if nothing is.</summary>
     public SeeThrough?[]? SeeThrough;
 
-    /// <summary>The colors in the game for every corner, by its material. Null where they are not known.</summary>
-    public Picture?[]? Pictures;
-
-    /// <summary>Whether one of <see cref="Pictures"/> is see-through, which is drawn after everything solid.</summary>
-    public bool HasSeeThroughColors;
-
     /// <summary>Which of <see cref="PartNames"/> every triangle belongs to. These are the parts a mod can switch on and off.</summary>
     public int[] TriangleParts = Array.Empty<int>();
 
@@ -306,8 +300,6 @@ public static partial class ModelMeshLoader
                     HideEyeShadow(part);
                 if (files != null && part.Group is ("Face" or "Hair" or "Ear" or "Tail"))
                     SeeThrough.Apply(part, gamePath, files, readFile);
-                if (files != null && ModelLook.Wanted)
-                    ModelLook.Apply(part, gamePath, files, readFile);
                 parts.Add(part);
             }
             catch (Exception ex)

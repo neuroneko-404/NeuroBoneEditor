@@ -40,7 +40,6 @@ public sealed class SculptSettings
     public int Studio { get; set; }
 
     /// <summary>Show the colors and textures of the game in the view, instead of grey skin and yellow clothes.</summary>
-    public bool GameLook { get; set; }
 
     /// <summary>How far above the skin fitted clothes lie, in mm.</summary>
     public float FitGap { get; set; } = 2f;

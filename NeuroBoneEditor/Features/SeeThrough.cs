@@ -79,33 +79,6 @@ public sealed class SeeThrough
         return read(file.Textures[file.ShaderPackage.Samplers[normal].TextureIndex].Path) is { Length: > 80 } texture ? Decode(texture, channel) : null;
     }
 
-    /// <summary>A texture as blue, green, red and alpha bytes, at most <see cref="MaxSize"/> wide. Null if it can not be read.</summary>
-    public static (int Width, int Height, byte[] Colors)? DecodeAll(byte[] data)
-    {
-        if (data.Length < 80)
-            return null;
-
-        var format = (TexFile.TextureFormat)BitConverter.ToUInt32(data, 4);
-        int width = BitConverter.ToUInt16(data, 8), height = BitConverter.ToUInt16(data, 10);
-        var sizes = Math.Clamp(data[14] & 0x7F, 1, 13);
-        var size = 0;
-        while (size + 1 < sizes && Math.Max(width, height) > MaxSize)
-        {
-            (width, height) = (Math.Max(1, width / 2), Math.Max(1, height / 2));
-            size++;
-        }
-
-        var start = (int)BitConverter.ToUInt32(data, 28 + size * 4);
-        if (width < 1 || height < 1 || width > 8192 || height > 8192 || start < 80 || start >= data.Length)
-            return null;
-
-        var next = size + 1 < sizes ? (int)BitConverter.ToUInt32(data, 28 + (size + 1) * 4) : data.Length;
-        var bytes = data[start..(next > start && next <= data.Length ? next : data.Length)];
-        var colors = TextureBuffer.FromTextureFormat(TexFile.Attribute.TextureType2D, format, width, height, 1, [bytes.Length], bytes, PlatformId.Win32)
-            .Filter(0, 0, TexFile.TextureFormat.B8G8R8A8).RawData;
-        return colors.Length < width * height * 4 ? null : (width, height, colors);
-    }
-
     /// <param name="channel">0 is blue, 3 is alpha.</param>
     private static SeeThrough? Decode(byte[] data, int channel)
     {
