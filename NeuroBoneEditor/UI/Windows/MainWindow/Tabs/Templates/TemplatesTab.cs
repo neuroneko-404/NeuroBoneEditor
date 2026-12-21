@@ -28,7 +28,7 @@ public class TemplatesTab : TwoPanelLayout, ITab<MainTabType>
     }
 
     public override ReadOnlySpan<byte> Label
-        => "Templates"u8;
+        => "Bone Editor"u8;
 
     public MainTabType Identifier
         => MainTabType.Templates;

@@ -108,7 +108,7 @@ public sealed class ProfileFileSystemCache : NeuroListCache<ProfileFileSystemCac
                 Parent.ProfileManager.SetEnabled(profile, !profile.Enabled);
             hovered = Im.Item.Hovered();
             Im.Tooltip.OnHover(profile.IsTemporary ? "Another plugin made this profile, so it cannot be turned on or off here."
-                : editing ? "Finish bone editing in the Templates tab to turn profiles on or off."
+                : editing ? "Finish bone editing in the Bone Editor tab to turn profiles on or off."
                 : profile.Enabled ? "ON. Click to turn this profile off." : "OFF. Click to turn this profile on.", HoveredFlags.AllowWhenDisabled);
 
             var size = new Vector2(height * 1.1f, height * 0.58f);

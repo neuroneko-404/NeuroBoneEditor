@@ -152,7 +152,7 @@ public class ProfilePanel : IPanel
         if (IsEditing)
         {
             using var color = ImGuiColor.Text.Push(Constants.Colors.Warning);
-            Im.TextWrapped("You are editing bones right now. Press Finish bone editing in the Templates tab to turn profiles on or off."u8);
+            Im.TextWrapped("You are editing bones right now. Press Finish bone editing in the Bone Editor tab to turn profiles on or off."u8);
         }
     }
 
@@ -398,7 +398,7 @@ public class ProfilePanel : IPanel
                         _templateEditorEvent.Invoke(new TemplateEditorEvent.Arguments(TemplateEditorEvent.Type.EditorEnableRequested, template));
                 }
 
-                Im.Tooltip.OnHover(_templateEditorManager.IsEditorActive ? "You are already editing bones. Finish that first in the Templates tab."
+                Im.Tooltip.OnHover(_templateEditorManager.IsEditorActive ? "You are already editing bones. Finish that first in the Bone Editor tab."
                     : template.IsWriteProtected ? "This template is locked."
                     : "Open this template in the bone editor.", HoveredFlags.AllowWhenDisabled);
             }
