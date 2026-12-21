@@ -33,7 +33,8 @@ public class NeuroChangeLog
         Add0_2_0_0,
         Add0_2_0_1,
         Add0_2_0_2,
-        Add0_2_0_3
+        Add0_2_0_3,
+        Add0_2_0_4
     };
 
     private readonly PluginConfiguration _configuration;
@@ -389,4 +390,15 @@ public class NeuroChangeLog
             .RegisterEntry("[NeuroFit] 1 neuro whipped 30 min (280 total)"u8)
             .RegisterEntry("[Sculpt] 1 neuro whipped 6 min (88 total)"u8)
             .RegisterEntry("[Other] 1 neuro whipped 30 min (201 total)"u8);
+
+    private static void Add0_2_0_4(Changelog log)
+        => log.NextVersion("Version 0.2.0.4 - Smooth sculpting"u8)
+            .RegisterHighlight("NeuroSculpt: the big fps drop is gone. With clothes open in NeuroFit, the game could drop to a third of its fps."u8)
+            .RegisterHighlight("NeuroSculpt: sculpting only changes the 3D view. Press Show on me or Update to see it in the game, and the tab tells you so."u8)
+            .RegisterEntry("NeuroSculpt: painting, saving and opening a sculpt no longer make the game wait."u8)
+            .RegisterEntry("NeuroFit: smoother too, also when your clothes follow a sculpt."u8)
+            .RegisterEntry("The option Update while I sculpt is gone, as the game only changes when you ask."u8)
+            .RegisterEntry("[NeuroFit] 1 neuro whipped 6 min (286 total)"u8)
+            .RegisterEntry("[Sculpt] 1 neuro whipped 5 min (93 total)"u8)
+            .RegisterEntry("[Other] 1 neuro whipped 4 min (206 total)"u8);
 }
