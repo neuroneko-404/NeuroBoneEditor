@@ -274,7 +274,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     /// <summary>Pick a piece of the open clothes, then shape it with the brushes.</summary>
     private void DrawBrushTab()
     {
-        var pieces = _pieces.Where(p => p.CanFit && !p.Item.Hidden.Contains(p.Key)).ToList();
+        // Hair, hats and earrings too: they follow the head sculpt by themselves, and can be brushed like the rest.
+        var pieces = _pieces.Where(p => (p.CanFit || p.FollowsHead) && !p.Item.Hidden.Contains(p.Key)).ToList();
         if (pieces.Count == 0)
         {
             NeuroStyle.Note("Open clothes in the Clothes tab first.");
@@ -284,7 +285,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         NeuroStyle.Note(_piece == null ? "1. Pick the piece to shape:" : "Shaping this piece. Click it again to stop.");
         foreach (var piece in pieces)
         {
-            if (NeuroStyle.Button(piece.Label, $"brushpiece{piece.Key}{piece.Item.GetHashCode()}", piece == _piece ? NeuroStyle.Selected : NeuroStyle.Choice, WideButton(1)))
+            if (NeuroStyle.Button(piece.FollowsHead ? $"{piece.Label} (follows your head)" : piece.Label, $"brushpiece{piece.Key}{piece.Item.GetHashCode()}", piece == _piece ? NeuroStyle.Selected : NeuroStyle.Choice, WideButton(1)))
             {
                 Pick(piece == _piece ? null : piece);
                 _shaping = _piece != null;
@@ -298,7 +299,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
         Im.Line.Spacing();
         _shaping = true;
-        if (NeuroStyle.Button("Shrinkwrap this piece", "wrapall", NeuroStyle.Selected, WideButton(1)) && WrapTo(_piece) is { } wrap)
+        if (_piece.FollowsHead)
+            NeuroStyle.Note("This already follows the sculpt of your head, here and in the game. Brush it to change it more.");
+        else if (NeuroStyle.Button("Shrinkwrap this piece", "wrapall", NeuroStyle.Selected, WideButton(1)) && WrapTo(_piece) is { } wrap)
         {
             // Far enough to reach the skin anywhere, also when the limit for brushes is low.
             if (_piece.Shape.WrapAll(wrap, 0.25f))
@@ -306,7 +309,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             _itemMessage = $"Shrinkwrapped {_piece.Label} onto your skin, {Settings.FitGap:F1} mm above it.";
         }
 
-        CtrlHelper.AddHoverText("Lays the whole piece snugly onto your skin, at the gap from Fit settings. Skin never pokes through.\nBest for tights, stockings and bodysuits. Loose clothes such as skirts lose their shape, so use the Shrinkwrap brush on them instead.\nTake it back with the Undo button below.");
+        if (!_piece.FollowsHead)
+            CtrlHelper.AddHoverText("Lays the whole piece snugly onto your skin, at the gap from Fit settings. Skin never pokes through.\nBest for tights, stockings and bodysuits. Loose clothes such as skirts lose their shape, so use the Shrinkwrap brush on them instead.\nTake it back with the Undo button below.");
         NeuroStyle.Note("Or brush on it in the view:");
         DrawBrush();
     }
@@ -337,7 +341,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             if (i % 2 == 1)
                 Im.Line.Same();
             var (tool, name, help) = Tools[i];
-            if (tool == SculptTool.Shrinkwrap && _piece == null)
+            if (tool == SculptTool.Shrinkwrap && (_piece == null || _piece.FollowsHead))
                 continue;
 
             if (NeuroStyle.Button(name, $"tool{i}", tool == _tool ? NeuroStyle.Selected : NeuroStyle.Choice, half))
