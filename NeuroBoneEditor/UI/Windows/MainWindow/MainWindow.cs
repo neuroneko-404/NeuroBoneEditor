@@ -37,7 +37,7 @@ public class MainWindow : LunaWindow, IDisposable
 
     private Action? _actionAfterTabSwitch = null;
 
-    // Settings are shown instead of the tabs, opened with the cogwheel in the title bar.
+    // Settings are shown instead of the tabs, opened with the cogwheel at the right end of the row of tabs.
     private bool _showSettings;
 
     public MainWindow(
@@ -80,15 +80,6 @@ public class MainWindow : LunaWindow, IDisposable
         //override some Luna settings
         AllowClickthrough = true;
         AllowPinning = true;
-
-        var settings = new Luna.TitleBarButton
-        {
-            Icon = Dalamud.Interface.FontAwesomeIcon.Cog,
-            IconOffset = new Vector2(1.5f, 1f),
-            ShowTooltip = () => Im.Tooltip.Set("Settings"u8),
-        };
-        settings.Click += _ => _showSettings = !_showSettings;
-        TitleBarButtons.Add(settings);
     }
 
     public void Dispose()
@@ -122,7 +113,9 @@ public class MainWindow : LunaWindow, IDisposable
                 return;
             }
 
+            var row = Im.Cursor.Position;
             _mainTabBar.Draw();
+            DrawCogwheel(row);
 
             if (_actionAfterTabSwitch != null)
             {
@@ -134,11 +127,21 @@ public class MainWindow : LunaWindow, IDisposable
         _pluginStateBlock.Draw(yPos, CalculatePluginStateLeftEdge(_mainTabBar.Tabs));
     }
 
+    /// <summary>At the right end of the row of tabs. Drawn after them, so the place of what comes next is put back.</summary>
+    private void DrawCogwheel(Vector2 row)
+    {
+        var next = Im.Cursor.Position;
+        Im.Cursor.Position = new Vector2(Im.Window.MaximumContentRegion.X - Im.Style.FrameHeight, row.Y);
+        if (UiHelpers.DrawIconButton(Dalamud.Interface.FontAwesomeIcon.Cog, new Vector2(Im.Style.FrameHeight), "Settings", false))
+            _showSettings = true;
+        Im.Cursor.Position = next;
+    }
+
     private void DrawSettings()
     {
         if (NeuroStyle.Button("< Back", "settingsback", NeuroStyle.Choice, Vector2.Zero))
             _showSettings = false;
-        CtrlHelper.AddHoverText("Back to the tabs. The cogwheel at the top right does the same.");
+        CtrlHelper.AddHoverText("Back to the tabs.");
         Im.Line.Same();
         Im.Text("Settings"u8);
         Im.Separator();

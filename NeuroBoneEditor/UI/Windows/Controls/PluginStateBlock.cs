@@ -110,7 +110,8 @@ public class PluginStateBlock
     private static void DrawMessage(FontAwesomeIcon icon, string message, string? hoverInfo, Vector4 color, float yPos, float messageLeftEdge)
     {
         var itemSpacing = Im.Style.ItemSpacing.X;
-        var rightEdge = Im.Window.MaximumContentRegion.X - itemSpacing;
+        // The cogwheel is at the right end of this row.
+        var rightEdge = Im.Window.MaximumContentRegion.X - Im.Style.FrameHeight - itemSpacing;
         var availableWidth = MathF.Max(0, rightEdge - messageLeftEdge);
         var iconWidth = icon.CalculateSize().X;
 

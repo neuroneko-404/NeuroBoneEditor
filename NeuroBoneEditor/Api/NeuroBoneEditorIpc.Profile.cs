@@ -86,7 +86,10 @@ public partial class NeuroBoneEditorIpc
 
         try
         {
-            return ((int)ErrorCode.Success, JsonConvert.SerializeObject(convertedProfile, _ipcProfileSerializerSettings));
+            var json = JsonConvert.SerializeObject(convertedProfile, _ipcProfileSerializerSettings);
+            // So the log tells what other players are shown, when they see something else than the user does.
+            _logger.Information($"Another plugin asked for profile {profile.UniqueId}: gave {convertedProfile.Bones.Count} bones, {convertedProfile.Bones.Keys.Count(b => b.StartsWith("j_f_", StringComparison.Ordinal))} of the face.");
+            return ((int)ErrorCode.Success, json);
         }
         catch (Exception ex)
         {

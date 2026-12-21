@@ -34,7 +34,8 @@ public class NeuroChangeLog
         Add0_2_0_1,
         Add0_2_0_2,
         Add0_2_0_3,
-        Add0_2_0_4
+        Add0_2_0_4,
+        Add0_2_0_5
     };
 
     private readonly PluginConfiguration _configuration;
@@ -405,4 +406,18 @@ public class NeuroChangeLog
             .RegisterEntry("[NeuroFit] 1 neuro whipped 6 min (286 total)"u8)
             .RegisterEntry("[Sculpt] 1 neuro whipped 5 min (93 total)"u8)
             .RegisterEntry("[Other] 1 neuro whipped 4 min (206 total)"u8);
+
+    private static void Add0_2_0_5(Changelog log)
+        => log.NextVersion("Version 0.2.0.5 - Tidy up your NeuroLink"u8)
+            .RegisterHighlight("NeuroLink: sort your list. Drag presets and folders where you want them, or right-click to rename, move or delete them."u8)
+            .RegisterEntry("NeuroLink: Move and Delete buttons below the list. Deleting a folder keeps a backup of your list."u8)
+            .RegisterEntry("Fixed: a NeuroLink preset with sculpt or fitted clothes on (none) now takes off what you wore before."u8)
+            .RegisterEntry("Fixed: Penumbra no longer lists NeuroBoneEditor as a broken mod."u8)
+            .RegisterEntry("Moved: the Settings cogwheel is now at the right end of the row of tabs."u8)
+            .RegisterEntry("[Sculpt] 1 neuro whipped 9 min (102 total)"u8)
+            .RegisterEntry("[Pose Editor] 1 neuro whipped 4 min (9 total)"u8)
+            .RegisterEntry("[NeuroFit] 1 neuro whipped 3 min (289 total)"u8)
+            .RegisterEntry("[Templates] 1 neuro whipped 3 min (7 total)"u8)
+            .RegisterEntry("[NeuroLink] 1 neuro whipped 2 min (11 total)"u8)
+            .RegisterEntry("[Other] 1 neuro whipped 18 min (224 total)"u8);
 }

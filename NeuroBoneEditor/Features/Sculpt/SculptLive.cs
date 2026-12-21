@@ -73,6 +73,7 @@ public sealed class SculptLive : IDisposable
         _ownFolder = Path.Combine(pi.GetPluginConfigDirectory(), "sculpt_live");
         Directory.CreateDirectory(_ownFolder);
         CleanFolder(_ownFolder, TimeSpan.Zero);
+        TidyLiveFolder();
 
         _penumbraStarted = Initialized.Subscriber(pi, OnPenumbraStarted);
         _settingChanged = ModSettingChanged.Subscriber(pi, OnSettingChanged);
@@ -569,8 +570,7 @@ public sealed class SculptLive : IDisposable
     public void Show(SculptPreset? preset, IEnumerable<Guid> clothes)
     {
         _takeNew = true;
-        if (preset != null)
-            _store.Settings.Shown = preset.Id;
+        _store.Settings.Shown = preset?.Id ?? Guid.Empty;
         ShowClothes(clothes);
     }
 
@@ -883,6 +883,7 @@ public sealed class SculptLive : IDisposable
             {
                 var folder = Path.Combine(mods, LiveFolder);
                 Directory.CreateDirectory(folder);
+                Introduce(Path.Combine(mods, OwnFolderName));
                 return folder;
             }
         }
@@ -892,6 +893,62 @@ public sealed class SculptLive : IDisposable
         }
 
         return _ownFolder;
+    }
+
+    /// <summary>Penumbra calls every folder without a meta.json a broken mod, so this one gets a name and says what it is.</summary>
+    private void Introduce(string folder)
+    {
+        var file = Path.Combine(folder, "meta.json");
+        if (File.Exists(file))
+            return;
+
+        try
+        {
+            File.WriteAllText(file, new Newtonsoft.Json.Linq.JObject
+            {
+                ["FileVersion"] = 3,
+                ["Name"] = "Neuro Bone Editor (sculpt you wear now)",
+                ["Author"] = "Neuro Bone Editor",
+                ["Description"] = "Not a mod to turn on. Neuro Bone Editor keeps the sculpt you wear here, so sync plugins can show it to others. It goes away by itself.",
+                ["Version"] = "1.0",
+                ["Website"] = string.Empty,
+                ["ModTags"] = new Newtonsoft.Json.Linq.JArray(),
+            }.ToString());
+        }
+        catch (Exception ex)
+        {
+            _logger.Debug($"Could not describe the sculpt folder: {ex.Message}");
+        }
+    }
+
+    /// <summary>Takes our folder out of the folder of Penumbra when no sculpt needs it. Files a sync plugin can still be reading stay for now.</summary>
+    private void TidyLiveFolder()
+    {
+        try
+        {
+            var mods = new GetModDirectory(_pi).Invoke();
+            if (mods.Length == 0)
+                return;
+
+            var folder = Path.Combine(mods, OwnFolderName);
+            var live = Path.Combine(mods, LiveFolder);
+            if (!Directory.Exists(folder))
+                return;
+
+            CleanFolder(live, TimeSpan.FromMinutes(10));
+            if (Directory.Exists(live) && !Directory.EnumerateFileSystemEntries(live).Any())
+                Directory.Delete(live);
+
+            // Only when nothing but our own description is left in it.
+            if (!Directory.Exists(live) && Directory.EnumerateFileSystemEntries(folder).All(f => Path.GetFileName(f) is "meta.json" or "default_mod.json"))
+                Directory.Delete(folder, true);
+            else
+                Introduce(folder);
+        }
+        catch (Exception ex)
+        {
+            _logger.Debug($"Could not tidy the sculpt folder: {ex.Message}");
+        }
     }
 
     /// <summary>The untouched body, fitted to the character's race.</summary>
@@ -1022,6 +1079,10 @@ public sealed class SculptLive : IDisposable
             // Happens when Penumbra was closed first, which takes the sculpt off as well.
             _logger.Debug($"Could not take the sculpt off: {ex.Message}");
         }
+
+        // Not while new files are being written into it.
+        if (redraw && !_working)
+            TidyLiveFolder();
     }
 
     private void Redraw()

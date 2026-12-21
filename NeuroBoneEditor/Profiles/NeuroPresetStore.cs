@@ -9,7 +9,7 @@ public sealed class NeuroPreset
     public Guid Id { get; set; }
     public string Name { get; set; } = "New preset";
 
-    /// <summary>Where it stands in the list, with / between folders. Empty for presets made here.</summary>
+    /// <summary>The folder it is in, with / between folders. Empty for none.</summary>
     public string Group { get; set; } = string.Empty;
 
     public Guid ProfileId { get; set; }
@@ -55,6 +55,11 @@ public sealed class NeuroPreset
 
     public static readonly Guid NoSculpt = new("5c0197a0-0000-4000-8000-000000000001");
     public static readonly Guid NoMoodle = new("5c0197a0-0000-4000-8000-000000000002");
+
+    /// <summary>Still in the folders that were copied from Dynamic Bridge.</summary>
+    [JsonIgnore]
+    public bool IsCopied
+        => NeuroPresetStore.IsIn(Group, DynamicBridgeImport.GroupRoot);
 
     [JsonIgnore]
     public int LinkCount
@@ -197,6 +202,79 @@ public sealed class NeuroPresetStore
 
         foreach (var character in Settings.AtLogin.Where(p => p.Value == preset.Id).Select(p => p.Key).ToList())
             SetAtLogin(character, null);
+    }
+
+    /// <summary>Whether a folder is this one, or somewhere in it.</summary>
+    public static bool IsIn(string group, string folder)
+        => group == folder || group.StartsWith(folder + "/", StringComparison.Ordinal);
+
+    /// <summary>Puts a preset in a folder.</summary>
+    /// <param name="before">The preset it goes above, or null for the end.</param>
+    public void Move(NeuroPreset preset, string group, NeuroPreset? before = null)
+    {
+        if (preset == before || !Presets.Remove(preset))
+            return;
+
+        preset.Group = group;
+        var index = before == null ? -1 : Presets.IndexOf(before);
+        Presets.Insert(index < 0 ? Presets.Count : index, preset);
+        Open(group);
+        Save();
+    }
+
+    /// <summary>Gives a folder another name or place. All that is in it goes along.</summary>
+    /// <param name="to">The whole new path. Empty puts the presets outside all folders.</param>
+    public void MoveFolder(string folder, string to)
+    {
+        // Not into itself.
+        if (folder.Length == 0 || IsIn(to, folder))
+            return;
+
+        string Moved(string group)
+            => to.Length == 0 ? group[folder.Length..].TrimStart('/') : to + group[folder.Length..];
+
+        foreach (var preset in Presets.Where(p => IsIn(p.Group, folder)))
+            preset.Group = Moved(preset.Group);
+        Settings.OpenGroups = Settings.OpenGroups.Select(g => IsIn(g, folder) ? Moved(g) : g).Where(g => g.Length > 0).ToHashSet();
+        Open(to);
+        Save();
+    }
+
+    /// <summary>Deletes a folder with every preset in it. The list as it was stays next to the save file.</summary>
+    public void RemoveFolder(string folder)
+    {
+        if (folder.Length == 0 || _locked)
+            return;
+
+        try
+        {
+            if (File.Exists(_savePath))
+                File.Copy(_savePath, _savePath + ".before-delete", true);
+        }
+        catch (Exception ex)
+        {
+            _logger.Error($"Could not make a backup of the NeuroLink presets, so the folder is not deleted: {ex}");
+            return;
+        }
+
+        var gone = Presets.Where(p => IsIn(p.Group, folder)).ToList();
+        Presets.RemoveAll(gone.Contains);
+        if (Selected != null && gone.Contains(Selected))
+            Selected = Presets.FirstOrDefault();
+        var ids = gone.Select(p => p.Id).ToHashSet();
+        foreach (var character in Settings.AtLogin.Where(p => ids.Contains(p.Value)).Select(p => p.Key).ToList())
+            Settings.AtLogin.Remove(character);
+        Settings.OpenGroups.RemoveWhere(g => IsIn(g, folder));
+        SaveSettings();
+        Save();
+    }
+
+    /// <summary>Unfolds a folder and those it is in, so what was put there can be seen.</summary>
+    private void Open(string folder)
+    {
+        for (var end = folder.Length; end > 0; end = folder.LastIndexOf('/', end - 1))
+            Settings.OpenGroups.Add(folder[..end]);
+        SaveSettings();
     }
 
     public void SetProfile(NeuroPreset preset, Profile profile)

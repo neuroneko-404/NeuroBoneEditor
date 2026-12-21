@@ -177,7 +177,16 @@ public sealed class NeuroLinkApplier(
             }
         }
 
-        if (preset.SculptId != Guid.Empty)
+        if (preset.SculptId == Guid.Empty)
+        {
+            // None means none: the sculpt of the look before this one does not belong to it.
+            if (_sculpts.Settings.Shown != Guid.Empty)
+            {
+                _sculptLive.HideSculpt();
+                results.Add("Sculpt: taken off");
+            }
+        }
+        else
         {
             // After the collection and the outfit, as the sculpt is made for the models those bring.
             if (preset.SculptId == NeuroPreset.NoSculpt)
@@ -200,7 +209,15 @@ public sealed class NeuroLinkApplier(
             }
         }
 
-        if (preset.ClothesIds.Count > 0)
+        if (preset.ClothesIds.Count == 0)
+        {
+            if (_sculpts.Settings.ShownClothes.Count > 0)
+            {
+                _sculptLive.ShowClothes([]);
+                results.Add("Fitted clothes: taken off");
+            }
+        }
+        else
         {
             var found = preset.ClothesIds.Where(id => _clothes.Find(id) != null).ToList();
             if (preset.ClothesIds.Contains(NeuroPreset.NoSculpt))
