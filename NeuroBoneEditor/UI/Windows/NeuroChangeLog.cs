@@ -30,7 +30,8 @@ public class NeuroChangeLog
         Add0_1_2_8,
         Add0_1_2_9,
         Add0_1_3_0,
-        Add0_2_0_0
+        Add0_2_0_0,
+        Add0_2_0_1
     };
 
     private readonly PluginConfiguration _configuration;
@@ -346,4 +347,20 @@ public class NeuroChangeLog
             .RegisterEntry("[Pose Editor] 1 neuro whipped 1 min (5 total)"u8)
             .RegisterEntry("[NeuroLink] 1 neuro whipped 1 min (8 total)"u8)
             .RegisterEntry("[Other] 3 neuros whipped 47 min (153 total)"u8);
+
+    private static void Add0_2_0_1(Changelog log)
+        => log.NextVersion("Version 0.2.0.1 - Bug fixes"u8)
+            .RegisterHighlight("Fixed: after logging in or changing mods, the 3D views show your new body by themselves."u8)
+            .RegisterEntry("Fixed: a sculpt is now also put on when your character takes a moment to load after logging in."u8)
+            .RegisterEntry("New: Me in game, in place of What I wear. It shows your body and clothes the way they are in the game right now."u8)
+            .RegisterEntry("Fixed: hair in NeuroStitch shows real strands instead of solid blocks."u8)
+            .RegisterEntry("Fixed: a deleted profile that was set for every character no longer stays on."u8)
+            .RegisterEntry("Fixed: making many sizes at once no longer gets stuck when a body can not be loaded."u8)
+            .RegisterEntry("Fixed: damaged settings files are kept, and NeuroLink tells you when your presets can not be read."u8)
+            .RegisterEntry("Fixed: many small things, such as buttons that did nothing and unclear texts."u8)
+            .RegisterEntry("[NeuroFit] 1 neuro whipped 5 min (249 total)"u8)
+            .RegisterEntry("[Sculpt] 1 neuro whipped 3 min (78 total)"u8)
+            .RegisterEntry("[Templates] 1 neuro whipped 1 min (4 total)"u8)
+            .RegisterEntry("[Eyes and 3D look] 1 neuro whipped 1 min (18 total)"u8)
+            .RegisterEntry("[Other] 1 neuro whipped 6 min (160 total)"u8);
 }
