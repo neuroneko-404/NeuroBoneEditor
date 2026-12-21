@@ -50,7 +50,7 @@ public partial class BoneEditorPanel
             IEnumerable<BoneEditRow> relevantModelBones = null!;
             if (_editorManager.IsEditorActive && _editorManager.EditorProfile != null && _editorManager.EditorProfile.Armatures.Count > 0)
                 relevantModelBones = _isShowLiveBones && _editorManager.EditorProfile.Armatures.Count > 0
-                    ? _editorManager.EditorProfile.Armatures[0].GetAllBones().DistinctBy(x => x.BoneName).Select(x => new BoneEditRow(x))
+                    ? _editorManager.EditorProfile.Armatures[0].GetAllBones().Where(x => x.BoneName.Length > 0).DistinctBy(x => x.BoneName).Select(x => new BoneEditRow(x))
                     : _editorManager.EditorProfile.Armatures[0].BoneTemplateBinding.Where(x => x.Value.Bones.ContainsKey(x.Key))
                         .Select(x => new BoneEditRow(x.Key, x.Value.Bones[x.Key])); //todo: this is awful
             else

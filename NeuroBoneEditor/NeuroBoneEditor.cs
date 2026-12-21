@@ -50,7 +50,7 @@ public sealed class NeuroBoneEditor : IDalamudPlugin
             Logger.Information($"Neuro Bone Editor {VersionHelper.Version} ({ThisAssembly.Git.Commit}+{ThisAssembly.Git.Sha}) [FantasiaPlus] started");
 
             if (!VersionHelper.IsTrustedBuild(pluginInterface)) //for the love of god don't be an asshole and never delete this.
-                Logger.Fatal($"This is not a trusted build of Customize+. This build is installed from: {VersionHelper.GetInstallationSource(pluginInterface)}. Internal name: ({pluginInterface.Manifest.InternalName})");
+                Logger.Warning($"Neuro Bone Editor is a fork, not an official build of Customize+. Please do not ask the makers of Customize+ for help with it. Installed from: {VersionHelper.GetInstallationSource(pluginInterface)}. Internal name: ({pluginInterface.Manifest.InternalName})");
         }
         catch (Exception ex)
         {

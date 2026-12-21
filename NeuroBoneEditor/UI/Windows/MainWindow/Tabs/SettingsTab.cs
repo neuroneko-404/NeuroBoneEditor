@@ -44,7 +44,7 @@ public class SettingsTab : ITab<MainTabType>
     public ReadOnlySpan<byte> Label
         => "Settings"u8;
 
-    /// <summary>Not in the row of tabs: it opens with the cogwheel at the top right of the window.</summary>
+    /// <summary>Not in the row of tabs: it opens with the cogwheel at the right end of that row.</summary>
     public bool IsVisible
         => false;
 

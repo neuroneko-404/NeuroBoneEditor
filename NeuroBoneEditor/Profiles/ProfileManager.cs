@@ -87,6 +87,8 @@ public partial class ProfileManager : IDisposable
     public void Dispose()
     {
         _templateChangedEvent.Unsubscribe(OnTemplateChange);
+        _reloadEvent.Unsubscribe(OnReload);
+        _armatureChangedEvent.Unsubscribe(OnArmatureChange);
     }
 
     /// <summary>
@@ -188,10 +190,8 @@ public partial class ProfileManager : IDisposable
     /// </summary>
     public bool DeleteCharacter(Profile profile, ActorIdentifier actorIdentifier)
     {
-        if (!actorIdentifier.IsValid || !profile.Characters.Any(x => actorIdentifier.MatchesIgnoringOwnership(x)) || profile.IsTemporary)
+        if (!actorIdentifier.IsValid || profile.IsTemporary || !profile.Characters.Remove(actorIdentifier))
             return false;
-
-        profile.Characters.Remove(actorIdentifier);
 
         SaveProfile(profile);
 
@@ -282,10 +282,18 @@ public partial class ProfileManager : IDisposable
 
         var template = profile.Templates[templateIndex];
         profile.Templates.RemoveAt(templateIndex);
+        ForgetDisabled(profile, template);
 
         SaveProfile(profile);
 
         _event.Invoke(new ProfileChanged.Arguments(ProfileChanged.Type.RemovedTemplate, profile, template));
+    }
+
+    /// <summary>A template that is not in the profile any more starts switched on when it is added again.</summary>
+    private static void ForgetDisabled(Profile profile, Template template)
+    {
+        if (!profile.Templates.Contains(template))
+            profile.DisabledTemplates.Remove(template.UniqueId);
     }
 
     public void AddTemplate(Profile profile, Template template)
@@ -312,6 +320,7 @@ public partial class ProfileManager : IDisposable
 
         var oldTemplate = profile.Templates[index];
         profile.Templates[index] = newTemplate;
+        ForgetDisabled(profile, oldTemplate);
 
         SaveProfile(profile);
 
@@ -507,7 +516,10 @@ public partial class ProfileManager : IDisposable
 
         if (profile == null)
         {
-            if (DefaultLocalPlayerProfile?.Enabled == true)
+            // Only the user's own character wears this one, not other players or pets.
+            var (trueIdentifier, _) = _gameObjectService.GetTrueActorForSpecialTypeActor(actorIdentifier);
+            var currentPlayer = _actorManager.GetCurrentPlayer();
+            if (DefaultLocalPlayerProfile?.Enabled == true && (_objectManager.IsInLobby || currentPlayer.IsValid && currentPlayer.Matches(trueIdentifier)))
                 return DefaultLocalPlayerProfile;
 
             return null;

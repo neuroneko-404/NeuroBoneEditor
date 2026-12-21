@@ -22,6 +22,7 @@ public sealed class TemplateHeader : SplitButtonHeader, IDisposable
         TemplateChanged templateChanged,
         PluginConfiguration config,
         TemplateManager manager,
+        TemplateEditorManager editorManager,
         ActorObjectManager objects,
         PopupSystem popupSystem)
     {
@@ -32,7 +33,7 @@ public sealed class TemplateHeader : SplitButtonHeader, IDisposable
         LeftButtons.AddButton(new ExportTemplateButton(fileSystem, popupSystem), 100);
 
         RightButtons.AddButton(incognito, 50);
-        RightButtons.AddButton(new LockedButton(fileSystem, manager), 100);
+        RightButtons.AddButton(new LockedButton(fileSystem, manager, editorManager), 100);
         _fileSystem.Selection.Changed += OnSelectionChanged;
         OnSelectionChanged();
         templateChanged.Subscribe(OnTemplateChanged, TemplateChanged.Priority.DesignHeader);
@@ -78,7 +79,7 @@ public sealed class TemplateHeader : SplitButtonHeader, IDisposable
     public override ReadOnlySpan<byte> Text
         => _config.UISettings.IncognitoMode ? _incognito : _header;
 
-    private sealed class LockedButton(TemplateFileSystem fileSystem, TemplateManager manager) : BaseIconButton<AwesomeIcon>
+    private sealed class LockedButton(TemplateFileSystem fileSystem, TemplateManager manager, TemplateEditorManager editorManager) : BaseIconButton<AwesomeIcon>
     {
         public override bool IsVisible
             => fileSystem.Selection.Selection is not null;
@@ -86,11 +87,15 @@ public sealed class TemplateHeader : SplitButtonHeader, IDisposable
         public override AwesomeIcon Icon
             => ((Template)fileSystem.Selection.Selection!.Value).IsWriteProtected ? LunaStyle.LockedIcon : LunaStyle.UnlockedIcon;
 
+        // Not while its bones are edited: those changes could not be saved in a locked template.
+        public override bool Enabled
+            => !editorManager.IsEditorActive;
+
         public override bool HasTooltip
             => true;
 
         public override void DrawTooltip()
-            => Im.Text(((Template)fileSystem.Selection.Selection!.Value).IsWriteProtected
+            => Im.Text(editorManager.IsEditorActive ? "Finish bone editing first."u8 : ((Template)fileSystem.Selection.Selection!.Value).IsWriteProtected
                 ? "Make this template editable."u8
                 : "Write-protect this template."u8);
 

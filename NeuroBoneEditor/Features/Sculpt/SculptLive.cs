@@ -620,6 +620,8 @@ public sealed class SculptLive : IDisposable
             _logger.Debug($"Could not redraw your character: {ex.Message}");
         }
 
+        if (!_working)
+            TidyLiveFolder();
         Status = "Your character is back to its normal models.";
     }
 

@@ -72,6 +72,7 @@ public class TemplatePanel : IPanel, IDisposable
     public void Dispose()
     {
         _editorEvent.Unsubscribe(OnEditorEvent);
+        _fileSystem.Selection.Changed -= SelectorSelectionChanged;
     }
 
     private void DrawPanel()
@@ -79,7 +80,7 @@ public class TemplatePanel : IPanel, IDisposable
         if (_fileSystem.Selection.Selection is null)
             return;
 
-        using (var disabled = Im.Disabled(Selection.IsWriteProtected))
+        using (var disabled = Im.Disabled(Selection.IsWriteProtected && !_boneEditor.IsEditorActive))
         {
             DrawBasicSettings();
         }
@@ -89,7 +90,9 @@ public class TemplatePanel : IPanel, IDisposable
 
     private (bool isEditorAllowed, bool isEditorActive) CanToggleEditor()
     {
-        return ((_fileSystem.Selection.Selection is not null ? !Selection.IsWriteProtected : false) || _configuration.PluginEnabled, _boneEditor.IsEditorActive);
+        // Finishing is always allowed, or there would be no way out of the editor.
+        var active = _boneEditor.IsEditorActive;
+        return (active || _configuration.PluginEnabled && _fileSystem.Selection.Selection is not null && !Selection.IsWriteProtected, active);
     }
 
     private void DrawBasicSettings()
@@ -167,7 +170,12 @@ public class TemplatePanel : IPanel, IDisposable
 
         //Ugly hack because selection isn't yet changed at the time this is executed.
         //I don't like it, but I'm dealing with rewriting the entire UI right now, this isn't a priority.
-        _frameworkManager.RegisterDelayed("editorenable", () => _boneEditor.EnableEditor(Selection), TimeSpan.FromMilliseconds(500));
+        _frameworkManager.RegisterDelayed("editorenable", () =>
+        {
+            // Something else can be selected by now, or nothing.
+            if (_fileSystem.Selection.Selection is not null && !Selection.IsWriteProtected)
+                _boneEditor.EnableEditor(Selection);
+        }, TimeSpan.FromMilliseconds(500));
     }
 
     private void OnEditorEvent(in TemplateEditorEvent.Arguments args)
@@ -179,9 +187,7 @@ public class TemplatePanel : IPanel, IDisposable
         if (template == null)
             return;
 
-        (bool isEditorAllowed, bool isEditorActive) = CanToggleEditor();
-
-        if (!isEditorAllowed || isEditorActive)
+        if (!_configuration.PluginEnabled || template.IsWriteProtected || _boneEditor.IsEditorActive)
             return;
 
         if (_fileSystem.Selection.Selection == null || Selection != template)

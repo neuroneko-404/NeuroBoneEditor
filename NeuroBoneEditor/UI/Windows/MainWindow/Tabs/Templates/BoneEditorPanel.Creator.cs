@@ -50,6 +50,7 @@ public partial class BoneEditorPanel
         }
 
         var rows = _editorManager.EditorProfile.Armatures[0].GetAllBones()
+            .Where(x => x.BoneName.Length > 0)
             .DistinctBy(x => x.BoneName)
             .Select(x => new BoneEditRow(x))
             .Where(x => InCreatorPart(_creatorPart, BoneData.GetBoneFamily(x.BoneCodeName)))

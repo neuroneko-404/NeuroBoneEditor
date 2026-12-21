@@ -35,7 +35,8 @@ public class NeuroChangeLog
         Add0_2_0_2,
         Add0_2_0_3,
         Add0_2_0_4,
-        Add0_2_0_5
+        Add0_2_0_5,
+        Add0_2_0_6
     };
 
     private readonly PluginConfiguration _configuration;
@@ -420,4 +421,18 @@ public class NeuroChangeLog
             .RegisterEntry("[Templates] 1 neuro whipped 3 min (7 total)"u8)
             .RegisterEntry("[NeuroLink] 1 neuro whipped 2 min (11 total)"u8)
             .RegisterEntry("[Other] 1 neuro whipped 18 min (224 total)"u8);
+
+    private static void Add0_2_0_6(Changelog log)
+        => log.NextVersion("Version 0.2.0.6 - Bug fixes"u8)
+            .RegisterEntry("Fixed: locking a template while you edit its bones no longer traps you in the editor."u8)
+            .RegisterEntry("Fixed: Back to saved also works for a bone you dragged back to zero."u8)
+            .RegisterEntry("Fixed: a template you remove from a profile and add again is switched on again."u8)
+            .RegisterEntry("Fixed: copying a whole profile keeps the sizes you set apart for child bones."u8)
+            .RegisterEntry("Fixed: a broken pose file now gives a clear message, and Undo in the Pose Editor no longer has empty steps."u8)
+            .RegisterEntry("[Sculpt] 1 neuro whipped 2 min (104 total)"u8)
+            .RegisterEntry("[NeuroLink] 1 neuro whipped 1 min (12 total)"u8)
+            .RegisterEntry("[Templates] 1 neuro whipped 1 min (8 total)"u8)
+            .RegisterEntry("[Pose Editor] 1 neuro whipped 1 min (10 total)"u8)
+            .RegisterEntry("[NeuroFit] 1 neuro whipped 1 min (290 total)"u8)
+            .RegisterEntry("[Other] 1 neuro whipped 4 min (228 total)"u8);
 }

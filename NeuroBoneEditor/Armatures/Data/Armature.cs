@@ -191,7 +191,7 @@ public unsafe class Armature
 
                     for (var i = 0; i < newPose->Skeleton->Bones.Length; i++)
                     {
-                        if (newPose->Skeleton->Bones[i].Name.String != _partialSkeletons[2][i].BoneName)
+                        if ((newPose->Skeleton->Bones[i].Name.String ?? string.Empty) != _partialSkeletons[2][i].BoneName)
                             return true;
                     }
                 }
@@ -262,38 +262,32 @@ public unsafe class Armature
 
                 for (var boneIndex = 0; boneIndex < currentPose->Skeleton->Bones.Length; ++boneIndex)
                 {
-                    if (currentPose->Skeleton->Bones[boneIndex].Name.String is string boneName &&
-                        boneName != null)
+                    // Every bone needs its place in the list, also one without a name, or the numbers after it are wrong.
+                    var boneName = currentPose->Skeleton->Bones[boneIndex].Name.String ?? string.Empty;
+                    //time to build a new bone
+                    ModelBone newBone = new(arm, boneName, pSkeleIndex, boneIndex);
+                    NeuroBoneEditor.Logger.Verbose($"Created new bone: {boneName} on {pSkeleIndex}->{boneIndex} arm: {arm._localId}");
+
+                    if (currentPose->Skeleton->ParentIndices[boneIndex] is short parentIndex
+                        && parentIndex >= 0)
                     {
-                        //time to build a new bone
-                        ModelBone newBone = new(arm, boneName, pSkeleIndex, boneIndex);
-                        NeuroBoneEditor.Logger.Verbose($"Created new bone: {boneName} on {pSkeleIndex}->{boneIndex} arm: {arm._localId}");
-
-                        if (currentPose->Skeleton->ParentIndices[boneIndex] is short parentIndex
-                            && parentIndex >= 0)
-                        {
-                            newBone.AddParent(pSkeleIndex, parentIndex);
-                            newPartials[pSkeleIndex][parentIndex].AddChild(pSkeleIndex, boneIndex);
-                        }
-
-                        foreach (var mb in newPartials.SelectMany(x => x))
-                        {
-                            if (AreTwinnedNames(boneName, mb.BoneName))
-                            {
-                                newBone.AddTwin(mb.PartialSkeletonIndex, mb.BoneIndex);
-                                mb.AddTwin(pSkeleIndex, boneIndex);
-                                break;
-                            }
-                        }
-
-                        //linking is performed later
-
-                        newPartials.Last().Add(newBone);
+                        newBone.AddParent(pSkeleIndex, parentIndex);
+                        newPartials[pSkeleIndex][parentIndex].AddChild(pSkeleIndex, boneIndex);
                     }
-                    else
+
+                    foreach (var mb in newPartials.SelectMany(x => x))
                     {
-                        NeuroBoneEditor.Logger.Error($"Failed to process bone @ <{pSkeleIndex}, {boneIndex}> while parsing bones from {cBase->ToString()}");
+                        if (AreTwinnedNames(boneName, mb.BoneName))
+                        {
+                            newBone.AddTwin(mb.PartialSkeletonIndex, mb.BoneIndex);
+                            mb.AddTwin(pSkeleIndex, boneIndex);
+                            break;
+                        }
                     }
+
+                    //linking is performed later
+
+                    newPartials.Last().Add(newBone);
                 }
             }
 
@@ -330,6 +324,9 @@ public unsafe class Armature
 
     private static bool AreTwinnedNames(string name1, string name2)
     {
+        if (name1.Length == 0 || name2.Length == 0)
+            return false;
+
         return name1[^1] == 'r' ^ name2[^1] == 'r'
             && name1[^1] == 'l' ^ name2[^1] == 'l'
             && name1[0..^1] == name2[0..^1];

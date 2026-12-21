@@ -65,6 +65,8 @@ public sealed class Template : ISavable, IFileSystemValue<Template>
                 PropagateTranslation = ipcBone.PropagateTranslation,
                 PropagateRotation = ipcBone.PropagateRotation,
                 PropagateScale = ipcBone.PropagateScale,
+                ChildScaling = ipcBone.ChildScaling,
+                ChildScalingIndependent = ipcBone.ChildScaleIndependent,
             };
         }
     }

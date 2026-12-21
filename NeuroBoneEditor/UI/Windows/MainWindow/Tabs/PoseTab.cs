@@ -607,6 +607,8 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
         Im.Text(hint);
     }
 
+    private bool _dragMoved;
+
     private string DrawScene(PoseModel pose, Vector2 min, Vector2 max, Vector2 mouse, Vector2 delta, bool hovered, bool pressed)
     {
         var ui = ImGuiHelpers.GlobalScale;
@@ -635,13 +637,17 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
         }
         else if (pressed && _gizmo.IsDragging)
         {
-            pose.Remember();
+            _dragMoved = false;
         }
 
         if (_gizmo.IsDragging && bone >= 0)
         {
             if (!pressed && delta != Vector2.Zero)
             {
+                // Only once it really moves, or a click would be an undo step that does nothing.
+                if (!_dragMoved)
+                    pose.Remember();
+                _dragMoved = true;
                 pose.Set(bone, _gizmo.Drag(pose.Pose[bone], Im.Io.KeyShift ? delta * 0.2f : delta, _scale));
                 if (Twin(bone) is var twin and >= 0)
                     pose.Mirror(bone, twin);

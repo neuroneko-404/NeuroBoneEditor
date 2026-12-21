@@ -194,7 +194,14 @@ public class TemplateEditorManager : IDisposable
 
         var targetTemplate = _templateManager.GetTemplate(CurrentlyEditedTemplateId);
         if (targetTemplate == null)
-            throw new Exception($"Fatal editor error: Template with ID {CurrentlyEditedTemplateId} not found in template manager");
+        {
+            // Another plugin removed it meanwhile. Keep the work as a new template, instead of leaving the user stuck in the editor.
+            _logger.Warning($"Template {CurrentlyEditedTemplateId} was deleted while it was edited, saving the changes as a new one");
+            _templateManager.Create(_currentlyEditedTemplateOriginal.Name, CurrentlyEditedTemplate!.Bones, false);
+            HasChanges = false;
+            DisableEditor();
+            return;
+        }
 
         if (asCopy)
         {
@@ -282,8 +289,9 @@ public class TemplateEditorManager : IDisposable
         if (!IsEditorActive || IsEditorPaused)
             return false;
 
+        // A bone that was dragged back to nothing is gone from the edited copy, but can still be in the saved one.
         if (!CurrentlyEditedTemplate!.Bones.ContainsKey(boneName))
-            return false;
+            return _currentlyEditedTemplateOriginal.Bones.TryGetValue(boneName, out var saved) && ModifyBoneTransform(boneName, OnlyAttribute(saved, attribute));
 
         Vector3? originalValue = null!;
         bool originalPropagationState = false;
@@ -334,6 +342,27 @@ public class TemplateEditorManager : IDisposable
             HasChanges = true;
 
         return true;
+    }
+
+    private static BoneTransform OnlyAttribute(BoneTransform saved, BoneAttribute attribute)
+    {
+        var transform = new BoneTransform();
+        switch (attribute)
+        {
+            case BoneAttribute.Position:
+                transform.UpdateAttribute(attribute, saved.Translation, saved.PropagateTranslation);
+                break;
+            case BoneAttribute.Rotation:
+                transform.UpdateAttribute(attribute, saved.Rotation, saved.PropagateRotation);
+                break;
+            case BoneAttribute.Scale:
+                transform.UpdateAttribute(attribute, saved.Scaling, saved.PropagateScale);
+                transform.ChildScaling = saved.ChildScaling;
+                transform.ChildScalingIndependent = saved.ChildScalingIndependent;
+                break;
+        }
+
+        return transform;
     }
 
     public bool ModifyBoneTransform(string boneName, BoneTransform transform)

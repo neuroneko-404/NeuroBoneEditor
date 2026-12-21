@@ -43,7 +43,15 @@ public sealed class AnamnesisImportButton(
                 if (selectedFilePath is null)
                     return;
 
-                var bones = poseFileBoneLoader.LoadBoneTransformsFromFile(selectedFilePath);
+                Dictionary<string, BoneTransform>? bones = null;
+                try
+                {
+                    bones = poseFileBoneLoader.LoadBoneTransformsFromFile(selectedFilePath);
+                }
+                catch (Exception ex)
+                {
+                    Logger.GlobalPluginLogger.Error($"Could not read pose file: {ex}");
+                }
 
                 if (bones != null)
                 {
@@ -59,7 +67,7 @@ public sealed class AnamnesisImportButton(
                 else
                 {
                     messageService.NotificationMessage(
-                        $"Error parsing anamnesis pose file at '{path}'", NotificationType.Error);
+                        $"Error parsing anamnesis pose file at '{selectedFilePath}'", NotificationType.Error);
                 }
             }
             else
