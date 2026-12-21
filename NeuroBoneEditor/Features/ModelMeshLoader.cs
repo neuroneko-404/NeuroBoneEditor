@@ -818,8 +818,15 @@ public static partial class ModelMeshLoader
             return mask;
 
         // Files of mods can be named with a drive in front.
+        // Not for files of the game itself: a mod often keeps its files under the same names, and those have other parts.
+        if (key.StartsWith("chara/", StringComparison.Ordinal))
+            return null;
+
         foreach (var (file, bits) in shown)
         {
+            if (file.StartsWith("chara/", StringComparison.Ordinal))
+                continue;
+
             if (key.EndsWith(file, StringComparison.Ordinal) || file.EndsWith(key, StringComparison.Ordinal))
                 return bits;
         }
@@ -862,7 +869,12 @@ public static partial class ModelMeshLoader
             off |= ~live & (mdl.Attributes.Length >= 32 ? uint.MaxValue : (1u << mdl.Attributes.Length) - 1);
         for (var i = 0; attributes is { } on && i < Math.Min(mdl.Attributes.Length, 32); i++)
         {
-            if (AttributeRegex().Match(mdl.Attributes[i]) is { Success: true } match && (on >> (char.ToLowerInvariant(match.Groups[1].Value[0]) - 'a') & 1) == 0)
+            if (AttributeRegex().Match(mdl.Attributes[i]) is not { Success: true } match)
+                continue;
+
+            // The parts picked here count, also when the game has not drawn the character again yet.
+            off &= ~(1u << i);
+            if ((on >> (char.ToLowerInvariant(match.Groups[1].Value[0]) - 'a') & 1) == 0)
                 off |= 1u << i;
         }
 

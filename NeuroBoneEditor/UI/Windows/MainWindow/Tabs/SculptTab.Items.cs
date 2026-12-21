@@ -1144,8 +1144,8 @@ public sealed partial class SculptTab
         CtrlHelper.AddHoverText("Moves the whole piece without changing its shape.\nPick Move, Rotate or Scale under Brush, then drag the arrows or rings in the corner of the view.");
         Im.Line.Same();
         if (NeuroStyle.Button("Shape it", $"shape{piece.Key}", _shaping ? NeuroStyle.Selected : NeuroStyle.Choice, half))
-            (_shaping, _spot) = (true, -1);
-        CtrlHelper.AddHoverText("Changes the shape of this piece with the brushes, the same way as on the skin.\nGood for fixing a small spot where skin pokes through.");
+            (_shaping, _spot, _brushTab) = (true, -1, true);
+        CtrlHelper.AddHoverText("Opens the Brush tab, to change the shape of this piece with the brushes, the same way as on the skin.\nGood for fixing a small spot where skin pokes through.");
 
         using (Im.Disabled(!item.Places.ContainsKey(piece.Key)))
         {
@@ -1479,7 +1479,7 @@ public sealed partial class SculptTab
                     try
                     {
                         List<ModModels.Model> models;
-                        var modFiles = item.Mod.Length == 0 ? null : new Dictionary<string, string>(sources.Files, StringComparer.OrdinalIgnoreCase);
+                        var modFiles = item.Mod.Length == 0 ? null : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                         if (item.Mod.Length == 0)
                         {
                             // Hair you wear is part of you, the same as in Sculpt, so it is not here a second time.
@@ -1500,6 +1500,9 @@ public sealed partial class SculptTab
                                 options = pick?.Options ?? options;
                             }
                             models = mod.Find(options, all: modFiles);
+                            // The files of the mod win over those the character wears now, such as the same item without the mod.
+                            foreach (var (gamePath, file) in sources.Files)
+                                modFiles!.TryAdd(gamePath, file);
                         }
 
                         if (models.Count == 0)
