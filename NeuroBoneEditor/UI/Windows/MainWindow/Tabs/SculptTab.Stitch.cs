@@ -651,7 +651,7 @@ public sealed partial class SculptTab
     private string FindElsewhere(string gamePath, List<SculptPiece> pieces, string folder, Dictionary<string, List<Dictionary<string, string>>> known)
     {
         var now = _live.Resolve(gamePath);
-        if (Path.IsPathRooted(now))
+        if (StitchWriter.IsChanged(gamePath, now))
             return now;
 
         static string Plain(string mod)
@@ -678,7 +678,7 @@ public sealed partial class SculptTab
 
         foreach (var files in copies)
         {
-            if (files.TryGetValue(gamePath, out var file) && Path.IsPathRooted(file) && _live.ReadFile(file, gamePath) is { Length: > 0 })
+            if (files.TryGetValue(gamePath, out var file) && StitchWriter.IsChanged(gamePath, file) && _live.ReadFile(file, gamePath) is { Length: > 0 })
                 return file;
         }
 
@@ -711,7 +711,7 @@ public sealed partial class SculptTab
                 => FindElsewhere(path, pieces, sources.ModFolder, known);
             // Some mods only bring another size of a piece: then its materials are in the mod it was made for.
             byte[]? Read(string file, string path)
-                => _live.ReadFile(file, path) ?? (Path.IsPathRooted(file) || !path.EndsWith(".mtrl", StringComparison.OrdinalIgnoreCase) || Elsewhere(path) is not { } other || !Path.IsPathRooted(other) ? null : _live.ReadFile(other, path));
+                => _live.ReadFile(file, path) ?? (Path.IsPathRooted(file) || !path.EndsWith(".mtrl", StringComparison.OrdinalIgnoreCase) || Elsewhere(path) is not { } other || !StitchWriter.IsChanged(path, other) ? null : _live.ReadFile(other, path));
             List<global::Penumbra.GameData.Data.RacialDeformer>? Steps(ushort race)
                 => race == sources.Race || race == 0 || sources.Race == 0 || pbd == null ? null : ModelMeshLoader.GetDeformers(pbd, sources.Race, race);
             var hosts = pieces.ToDictionary(p => p, HostOf);
@@ -868,7 +868,7 @@ public sealed partial class SculptTab
             // Two pieces of one mod can share a material. Other clashes would give one of them the wrong colors, so then nothing is made.
             if (failed.Length == 0 && problems.FirstOrDefault(p => p.Contains(" both change ", StringComparison.Ordinal)) is { } clash)
                 failed = clash;
-            if (failed.Length == 0 && StitchWriter.Missing(files, owner, _live.ReadFile, Elsewhere) is { Count: > 0 } lost && !anyway)
+            if (failed.Length == 0 && StitchWriter.Missing(files, owner, _live.ReadFile, _live.InGame, Elsewhere) is { Count: > 0 } lost && !anyway)
             {
                 failed = $"The mod of {lost[0].Piece} is not complete: its file {lost[0].File} could not be found, so the game would not show that part. If it is an extra size for another mod, turn that other mod on too. Else install it again, or use another copy of it.";
                 _stitchBroken = true;

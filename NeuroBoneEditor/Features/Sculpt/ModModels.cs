@@ -78,7 +78,7 @@ public sealed partial class ModModels
     /// <summary>The models that are on with these options. Follows the order Penumbra uses: the highest priority wins, then the last group.</summary>
     /// <param name="fits">Also look at the options this plugin added. Without them, it finds the models as the mod came.</param>
     /// <param name="changes">If given, gets everything these options tell the game about items, the most important first.</param>
-    /// <param name="all">If given, gets every file of these options, by game path: also materials and textures.</param>
+    /// <param name="all">If given, gets every file of these options, by game path: also materials and textures. One without a folder on disk is a file of the game itself.</param>
     public List<Model> Find(IReadOnlyDictionary<string, List<string>> chosen, bool fits = false, Dictionary<string, string>? all = null, List<JObject>? changes = null)
     {
         var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -101,6 +101,13 @@ public sealed partial class ModModels
 
             if (data == null)
                 return;
+
+            // "Use this file of the game there instead", which mods made with an item swap often have for their textures.
+            foreach (var (gamePath, other) in data["FileSwaps"] as JObject ?? [])
+            {
+                if ((string?)other is { Length: > 0 } swap)
+                    all?.TryAdd(gamePath.Replace('\\', '/').ToLowerInvariant(), swap.Replace('\\', '/').ToLowerInvariant());
+            }
 
             if (data["Manipulations"] is JArray told)
                 changes?.AddRange(told.OfType<JObject>());

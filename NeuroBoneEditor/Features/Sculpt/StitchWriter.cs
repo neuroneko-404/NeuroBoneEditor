@@ -48,7 +48,7 @@ public static partial class StitchWriter
         {
             // Two mods that bring skin along: one is enough, and it is not what they are for.
             var skin = SkinRegex().IsMatch(material);
-            if (skin && into.ContainsKey(material.ToLowerInvariant()) || !files.TryGetValue(material, out var file) || !Path.IsPathRooted(file))
+            if (skin && into.ContainsKey(material.ToLowerInvariant()) || !files.TryGetValue(material, out var file) || !IsChanged(material, file))
                 continue;
 
             if (read(file, material) is not { Length: > 0 } bytes)
@@ -83,7 +83,7 @@ public static partial class StitchWriter
         {
             // Textures of the game itself stay where they are.
             var texture = TexturePath(entry);
-            if (!texture.Contains('.') || !files.TryGetValue(texture, out var file) || !Path.IsPathRooted(file))
+            if (!texture.Contains('.') || !files.TryGetValue(texture, out var file) || !IsChanged(texture, file))
                 continue;
 
             if (read(file, texture) is not { Length: > 0 } picture)
@@ -110,6 +110,10 @@ public static partial class StitchWriter
         return changed ? mtrl.Write() : material;
     }
 
+    /// <summary>Whether a mod puts something else in this place: a file of its own, or another file of the game.</summary>
+    public static bool IsChanged(string gamePath, string file)
+        => Path.IsPathRooted(file) || !file.Replace('\\', '/').Equals(gamePath.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The name the game asks for: older materials have a mark that puts two dashes in front of the name of the file.</summary>
     private static string TexturePath(MtrlFile.Texture texture)
         => texture.DX11 && texture.Path.Contains('/') ? texture.Path.Insert(texture.Path.LastIndexOf('/') + 1, "--") : texture.Path;
@@ -118,9 +122,11 @@ public static partial class StitchWriter
     /// The game does not show a model at all when one of its materials or textures is missing, so that is checked before the mod is made.
     /// Textures another mod brings are copied along.
     /// </summary>
-    /// <param name="resolve">What the game uses for a path now: a file of a mod, or the path itself.</param>
+    /// <param name="inGame">Whether the game itself has a file. Only asked, as reading them all is slow, and a few of its textures can not be read from here.</param>
+    /// <param name="resolve">What the game uses for a path now: a file of a mod, another file of the game, or the path itself.</param>
     /// <returns>The files that are nowhere, with the piece they belong to.</returns>
-    public static List<(string File, string Piece)> Missing(Dictionary<string, byte[]> into, Dictionary<string, string> owner, Func<string, string, byte[]?> read, Func<string, string> resolve)
+    public static List<(string File, string Piece)> Missing(Dictionary<string, byte[]> into, Dictionary<string, string> owner, Func<string, string, byte[]?> read, Func<string, bool> inGame,
+        Func<string, string> resolve)
     {
         var missing = new List<(string, string)>();
         foreach (var (path, bytes) in into.Where(f => f.Key.EndsWith(".mdl", StringComparison.Ordinal)).ToList())
@@ -130,13 +136,13 @@ public static partial class StitchWriter
             foreach (var material in ModelJoiner.UsedMaterials(mdl).Where(m => !SkinRegex().IsMatch(m) && !m.Contains("chara/", StringComparison.OrdinalIgnoreCase) && m.Contains('.')))
             {
                 var places = folders.Select(f => $"{f}/{GameName(path, Path.GetFileName(material))}".ToLowerInvariant()).ToList();
-                if (places.Any(p => into.ContainsKey(p) || read(p, p) is { Length: > 0 }))
+                if (places.Any(p => into.ContainsKey(p) || inGame(p)))
                     continue;
 
                 var copied = false;
                 foreach (var place in places)
                 {
-                    if (resolve(place) is var file && Path.IsPathRooted(file) && read(file, place) is { Length: > 0 } other)
+                    if (resolve(place) is var file && IsChanged(place, file) && read(file, place) is { Length: > 0 } other)
                         (into[place], owner[place], copied) = (other, owner[path], true);
                 }
 
@@ -149,11 +155,11 @@ public static partial class StitchWriter
         {
             foreach (var texture in new MtrlFile(bytes).Textures.Select(TexturePath).Where(t => t.EndsWith(".tex", StringComparison.OrdinalIgnoreCase)))
             {
-                if (into.ContainsKey(texture.ToLowerInvariant()) || read(texture, texture) is { Length: > 0 })
+                if (into.ContainsKey(texture.ToLowerInvariant()) || inGame(texture))
                     continue;
 
                 var now = resolve(texture);
-                if (Path.IsPathRooted(now) && read(now, texture) is { Length: > 0 } other)
+                if (IsChanged(texture, now) && read(now, texture) is { Length: > 0 } other)
                     (into[texture.ToLowerInvariant()], owner[texture.ToLowerInvariant()]) = (other, owner[path]);
                 else
                     missing.Add((Path.GetFileName(texture), owner[path]));

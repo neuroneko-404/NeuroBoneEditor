@@ -504,6 +504,10 @@ public sealed class SculptLive : IDisposable
             ? AnyCase(resolved) is { } file ? File.ReadAllBytes(file) : null
             : _data.GetFile(_data.FileExists(resolved) ? resolved : gamePath)?.Data;
 
+    /// <summary>Whether the game itself has this file, without reading it.</summary>
+    public bool InGame(string gamePath)
+        => gamePath.Contains('/') && _data.FileExists(gamePath);
+
     /// <summary>
     /// The file, even when its name has other capitals than the mod says. Windows does not mind those, so mods are full of them,
     /// but on Linux the file would not be found.
