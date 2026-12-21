@@ -139,7 +139,7 @@ public partial class BoneEditorPanel
             CtrlHelper.AddHoverText("Puts copied changes onto the same bones they were copied from. It does not matter which tab is open.\nWhat you changed on those bones before is replaced. Press Undo if you did not want that.");
         }
 
-        if (FlowButton(_viewTPose ? "Pose: T-pose" : "Pose: live", "tpose", edge, _viewTPose ? NeuroStyle.Selected : null))
+        if (FlowButton(_viewTPose ? "Back to live pose" : "T-pose", "tpose", edge, _viewTPose ? NeuroStyle.Selected : null))
         {
             _viewTPose = !_viewTPose;
             ResetView();
