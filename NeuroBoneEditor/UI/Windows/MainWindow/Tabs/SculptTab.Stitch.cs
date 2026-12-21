@@ -92,7 +92,7 @@ public sealed partial class SculptTab
     {
         NeuroStyle.Note("Mix clothes: open two mods, tick the top of one and the legs of the other, then stitch.");
         Im.Line.Spacing();
-        NeuroStyle.Note("Ears of one mod, tail of another: open both. Take the tick at Tail away for the first, and the tick at Ears for the second. They become one.");
+        NeuroStyle.Note("Ears of one mod, tail of another: open both. Take the tick at Tail away for the first, and the tick at Ears for the second. They become one. You can only use 1 tail and 1 pair of ears.");
         Im.Line.Spacing();
         NeuroStyle.Note("Wear a hat and a top as one item: press Change at the hat, then Sew onto, and pick the top. Now the hat comes with the top, and your hat slot is free.");
         Im.Line.Spacing();
@@ -164,9 +164,6 @@ public sealed partial class SculptTab
             {
                 _stitchOnto[(piece.Item, piece.Key)] = (worn, $"{(worn[0] == 't' ? "tail" : "ears")} {int.Parse(worn[1..])}, the one you have", piece.Slot);
             }
-
-            if (piece.Slot == "til" && !_stitchOut.Contains((piece.Item, piece.Key)))
-                OneOfEach(piece);
         }
         if (shown.Count == 0)
         {
@@ -190,11 +187,7 @@ public sealed partial class SculptTab
             if (Im.Checkbox($"{piece.Label}", ref inside))
             {
                 if (inside)
-                {
                     _stitchOut.Remove((piece.Item, piece.Key));
-                    if (piece.Slot == "til")
-                        OneOfEach(piece);
-                }
                 else
                 {
                     _stitchOut.Add((piece.Item, piece.Key));
@@ -286,7 +279,13 @@ public sealed partial class SculptTab
         }
         CtrlHelper.AddHoverText("Makes a new mod in Penumbra with these pieces, the way you see them here, and turns it on.\nTheir materials and textures are copied along.");
         if (_stitchMessage.Length > 0)
-            Im.TextWrapped(_stitchMessage);
+        {
+            if (_stitchMessage.StartsWith("Not stitched", StringComparison.Ordinal) || _stitchMessage.StartsWith("Stitching did not work", StringComparison.Ordinal))
+                NeuroStyle.Problem(_stitchMessage);
+            else
+                Im.TextWrapped(_stitchMessage);
+        }
+
         if (!_stitchBroken)
             return;
 
@@ -365,10 +364,13 @@ public sealed partial class SculptTab
     /// </summary>
     private void DrawEarsAndTail(SculptPiece piece)
     {
-        if (piece.Slot != "til" || OpenClothes.FirstOrDefault(p => p.Item == piece.Item) is not { } preset)
+        if (piece.Slot is not ("til" or "zer") || OpenClothes.FirstOrDefault(p => p.Item == piece.Item) is not { } preset)
             return;
 
         var both = PartsOfTail(piece);
+        // Also for a mod with only a tail or only ears: then the tick of the piece itself is the one to take away.
+        if (Double(piece) is { Length: > 0 } twice)
+            NeuroStyle.Problem($"Two {twice}! Your character can only have 1 tail and 1 pair of ears. Take the tick away at the ones you do not want.");
         if (both.Ears.Count == 0 || both.Tail.Count == 0)
             return;
 
@@ -384,20 +386,11 @@ public sealed partial class SculptTab
                 foreach (var part in these)
                     piece.Switch(part, on);
                 AfterHiding(preset);
-                // You have one tail and one pair of ears, so the ones of another mod make room.
-                if (on)
-                {
-                    foreach (var other in OtherTails(piece))
-                        Snip(other, head);
-                }
             }
             CtrlHelper.AddHoverText(head
                 ? "This tail mod has ears in it. Take the tick away to snip the ears off."
                 : "Take the tick away to snip the tail off and keep only the ears.\nThen open another tail mod too: both are stitched into one.");
         }
-
-        if (OtherTails(piece).Count > 0)
-            NeuroStyle.Note("You get one pair of ears and one tail. Tick the ones you want, the others make room.");
     }
 
     /// <summary>The parts of a tail model that are ears, and those that are the tail. Parts the mod itself hides do not count.</summary>
@@ -416,51 +409,21 @@ public sealed partial class SculptTab
     {
         string? Spot(SculptPiece p)
             => _stitchOnto.TryGetValue((p.Item, p.Key), out var onto) ? onto.Id : StitchWriter.IdOf(p.Source.GamePath);
-        return StitchPieces().Where(p => p != piece && p.Slot == "til" && HostOf(p) == null && Spot(p) == Spot(piece)
+        return StitchPieces().Where(p => p != piece && p.Slot == piece.Slot && HostOf(p) == null && Spot(p) == Spot(piece)
             && ModelMeshLoader.ModelRace(p.Source.GamePath) == ModelMeshLoader.ModelRace(piece.Source.GamePath)).ToList();
     }
 
-    /// <summary>Snips the ears or the tail off a tail model. If nothing would be left of it, it is left out instead.</summary>
-    private void Snip(SculptPiece piece, bool ears)
+    /// <summary>What this tail and another one in the same spot both have: "tails", "pairs of ears" or both. Empty if there is one of each.</summary>
+    private string Double(SculptPiece piece)
     {
-        var both = PartsOfTail(piece);
-        var (off, rest) = ears ? (both.Ears, both.Tail) : (both.Tail, both.Ears);
-        if (!Shows(piece, off))
-            return;
-
-        if (!Shows(piece, rest) || OpenClothes.FirstOrDefault(p => p.Item == piece.Item) is not { } preset)
-        {
-            _stitchOut.Add((piece.Item, piece.Key));
-            return;
-        }
-
-        foreach (var part in off)
-            piece.Switch(part, false);
-        AfterHiding(preset);
-    }
-
-    /// <summary>Two tail mods often both have ears and a tail. Together that is double, and too much for the game, so one of each is kept.</summary>
-    private void OneOfEach(SculptPiece piece)
-    {
-        foreach (var other in OtherTails(piece))
-        {
-            var (mine, theirs) = (PartsOfTail(piece), PartsOfTail(other));
-            var (ears, tail) = (Shows(piece, mine.Ears) && Shows(other, theirs.Ears), Shows(piece, mine.Tail) && Shows(other, theirs.Tail));
-            if (ears && tail)
-            {
-                // The one that was there first keeps its tail, the new one brings the ears.
-                Snip(other, true);
-                Snip(piece, false);
-            }
-            else if (ears)
-            {
-                Snip(Shows(piece, mine.Tail) ? piece : other, true);
-            }
-            else if (tail)
-            {
-                Snip(Shows(piece, mine.Ears) ? piece : other, false);
-            }
-        }
+        var mine = PartsOfTail(piece);
+        var others = OtherTails(piece).Select(p => (Piece: p, Parts: PartsOfTail(p))).ToList();
+        var found = new List<string>();
+        if (Shows(piece, mine.Tail) && others.Any(o => Shows(o.Piece, o.Parts.Tail)))
+            found.Add("tails");
+        if (Shows(piece, mine.Ears) && others.Any(o => Shows(o.Piece, o.Parts.Ears)))
+            found.Add("pairs of ears");
+        return string.Join(" and two ", found);
     }
 
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ViewerModelPart, bool[]> _onHead = new();
@@ -729,6 +692,13 @@ public sealed partial class SculptTab
             List<global::Penumbra.GameData.Data.RacialDeformer>? Steps(ushort race)
                 => race == sources.Race || race == 0 || sources.Race == 0 || pbd == null ? null : ModelMeshLoader.GetDeformers(pbd, sources.Race, race);
             var hosts = pieces.ToDictionary(p => p, HostOf);
+
+            // The character has room for one of each. Said before anything else, as it is easy to fix.
+            if (pieces.Where(p => p.Slot is "til" or "zer" && HostOf(p) == null).Select(Double).FirstOrDefault(d => d.Length > 0) is { } twice)
+            {
+                _stitchMessage = $"Not stitched, nothing was made. You can only use 1 tail and 1 pair of ears, and now there are two {twice}. Take the tick away at the ones you do not want.";
+                return;
+            }
 
             // Pieces that hold others go first, so there is something to sew onto.
             foreach (var piece in pieces.OrderBy(p => hosts[p] == null ? 0 : 1))

@@ -11,6 +11,8 @@ public static class NeuroStyle
     public static readonly Vector4 Choice = new(0.64f, 0.81f, 0.96f, 1f);
     public static readonly Vector4 Clipboard = new(0.80f, 0.73f, 0.96f, 1f);
     public static readonly Vector4 View = new(0.68f, 0.90f, 0.79f, 1f);
+    // Only for what is wrong and why.
+    public static readonly Vector4 Wrong = new(1.00f, 0.42f, 0.42f, 1f);
     public static readonly Vector4 DarkText = new(0.10f, 0.08f, 0.15f, 1f);
 
     public static bool Button(string label, string id, Vector4 color, Vector2 size)
@@ -101,6 +103,13 @@ public static class NeuroStyle
     /// <param name="asking">Whether the button already asked "Sure?".</param>
     public static bool SureToDelete(bool asking)
         => asking || DeleteWithoutAsking || Im.Io.KeyControl;
+
+    /// <summary>Red text that tells what is wrong, and why.</summary>
+    public static void Problem(string text)
+    {
+        using var red = Im.Color.Push(ImGuiColor.Text, Wrong);
+        Im.TextWrapped(text);
+    }
 
     /// <summary>Quiet text that explains something.</summary>
     public static void Note(string text)
