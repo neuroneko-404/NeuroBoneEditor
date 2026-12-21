@@ -228,6 +228,10 @@ public sealed class SculptLive : IDisposable
     public bool OpenInPenumbra(SculptItem item)
         => new OpenMainWindow(_pi).Invoke(global::Penumbra.Api.Enums.TabType.Mods, item.Mod, item.Name) == PenumbraApiEc.Success;
 
+    /// <summary>Main thread only: the bones of the character as they are now.</summary>
+    public bool ReadSkeleton(List<BoneNode> nodes)
+        => _objects.LocalPlayer is { } player && BoneSkeletonReader.Read(player.Address, nodes);
+
     /// <summary>Main thread only: remembers the skin and hair colors of the character, for the view that shows the look in the game.</summary>
     public void ReadColors()
     {
