@@ -249,6 +249,7 @@ public sealed partial class SculptTab
         if (_fitting || _loadingItems)
             return;
 
+        TakeStored(true);
         var fitted = preset.Item.Fitted.Count > 0 || preset.Item.Shapes.Count > 0;
         var otherBody = preset.Body?.Mod != body?.Mod;
         var baseName = BaseName(preset);
@@ -393,6 +394,7 @@ public sealed partial class SculptTab
         if (_bodyChanged != Guid.Empty || _fitAfterLoad != null || _fitting || _loadingItems || _loading)
             return;
 
+        TakeStored(true);
         var (from, body) = _sizesToMake.Dequeue();
         var name = $"{BaseName(from)} ({body.Label})";
         var made = _clothes.Presets.FirstOrDefault(p => p.Name == name && p.Item.Mod == from.Item.Mod)

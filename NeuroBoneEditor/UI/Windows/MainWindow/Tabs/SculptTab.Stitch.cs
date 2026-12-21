@@ -688,6 +688,7 @@ public sealed partial class SculptTab
     /// <param name="anyway">Also when a mod is not complete, so some part of it will not show.</param>
     private void Stitch(List<SculptPiece> pieces, bool anyway = false)
     {
+        TakeStored(true);
         if (_sources is not { } sources)
             return;
 

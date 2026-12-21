@@ -23,12 +23,11 @@ public sealed class ViewerPartsMenu
     private static readonly Vector3 Dimmed = new(0.55f);
 
     /// <summary>A model, or with a piece one part of it. Without a model it is the whole group.</summary>
-    private readonly record struct Spot(string Group, string? Model = null, string? Piece = null);
+    internal readonly record struct Spot(string Group, string? Model = null, string? Piece = null);
 
     // Only the bare character is shown at first.
     private readonly HashSet<string> _groupsOff = [Clothes];
     private readonly HashSet<Spot> _off = [];
-    private readonly ConditionalWeakTable<ViewerModelPart, int[]> _triangles = new();
     private Spot? _lit;
     private int _version;
 
@@ -54,47 +53,71 @@ public sealed class ViewerPartsMenu
     private bool IsOn(ViewerModelPart part)
         => !_groupsOff.Contains(part.Group) && !_off.Contains(new Spot(part.Group, part.Label));
 
-    /// <summary>Adds what can be seen of a model to the lists for <see cref="MeshRasterizer.Render"/>.</summary>
-    public void AddTo(ViewerModelPart part, List<(Vector3[], int[])> drawn, List<ViewerModelPart> looks, List<Vector3> tints, int polygons)
+    private Choice? _choice;
+
+    /// <summary>What is hidden and lit up now, to draw a picture with. It stays as it is when something is ticked afterwards.</summary>
+    public Choice Now()
+        => _choice is { } known && known.Version == _version && known.Lit == _lit ? known
+            : _choice = new Choice(_version, _off.ToHashSet(), _lit, _choice?.Version == _version ? _choice : null);
+
+    public sealed class Choice
     {
-        var shown = _triangles.GetValue(part, ShownTriangles);
-        if (_lit is not { } lit)
+        internal readonly int Version;
+        private readonly HashSet<Spot> _off;
+        internal readonly Spot? Lit;
+        private readonly ConditionalWeakTable<ViewerModelPart, int[]> _triangles;
+        private readonly ConditionalWeakTable<ViewerModelPart, Tuple<int[], int[]>> _picked = new();
+
+        /// <param name="before">With the same things hidden, so what was found for it still counts.</param>
+        internal Choice(int version, HashSet<Spot> off, Spot? lit, Choice? before)
         {
-            Add(shown, default);
-            return;
+            (Version, _off, Lit) = (version, off, lit);
+            _triangles = before?._triangles ?? new ConditionalWeakTable<ViewerModelPart, int[]>();
         }
 
-        if (lit.Group != part.Group || lit.Model != null && lit.Model != part.Label)
+        /// <summary>Adds what can be seen of a model to the lists for <see cref="MeshRasterizer.Render"/>.</summary>
+        public void AddTo(ViewerModelPart part, List<(Vector3[], int[])> drawn, List<ViewerModelPart> looks, List<Vector3> tints, int polygons)
         {
-            Add(shown, Dimmed);
-        }
-        else if (lit.Piece == null)
-        {
-            Add(shown, LitColor);
-        }
-        else
-        {
-            Add(Pick(part, t => !IsHidden(part, t) && PieceOf(part, t) == lit.Piece), LitColor);
-            Add(Pick(part, t => !IsHidden(part, t) && PieceOf(part, t) != lit.Piece), Dimmed);
+            var shown = _triangles.GetValue(part, ShownTriangles);
+            if (Lit is not { } lit)
+            {
+                Add(shown, default);
+                return;
+            }
+
+            if (lit.Group != part.Group || lit.Model != null && lit.Model != part.Label)
+            {
+                Add(shown, Dimmed);
+            }
+            else if (lit.Piece == null)
+            {
+                Add(shown, LitColor);
+            }
+            else
+            {
+                var (on, rest) = _picked.GetValue(part, p => Tuple.Create(Pick(p, t => !IsHidden(p, t) && PieceOf(p, t) == lit.Piece), Pick(p, t => !IsHidden(p, t) && PieceOf(p, t) != lit.Piece)));
+                Add(on, LitColor);
+                Add(rest, Dimmed);
+            }
+
+            void Add(int[] indices, Vector3 tint)
+            {
+                drawn.Add((part.Screen, PolygonLook.Simplify(indices, v => part.Positions[v], polygons, part.Group == "Face")));
+                looks.Add(part);
+                tints.Add(tint);
+            }
         }
 
-        void Add(int[] indices, Vector3 tint)
-        {
-            drawn.Add((part.Screen, PolygonLook.Simplify(indices, v => part.Positions[v], polygons, part.Group == "Face")));
-            looks.Add(part);
-            tints.Add(tint);
-        }
+        private int[] ShownTriangles(ViewerModelPart part)
+            => _off.Any(o => o.Piece != null && o.Group == part.Group && o.Model == part.Label) ? Pick(part, t => !IsHidden(part, t)) : part.Indices;
+
+        private bool IsHidden(ViewerModelPart part, int triangle)
+            => _off.Contains(new Spot(part.Group, part.Label, PieceOf(part, triangle)));
+
+        private static int[] Pick(ViewerModelPart part, Func<int, bool> which)
+            => Enumerable.Range(0, part.Indices.Length / 3).Where(which)
+                .SelectMany(t => new[] { part.Indices[t * 3], part.Indices[t * 3 + 1], part.Indices[t * 3 + 2] }).ToArray();
     }
-
-    private int[] ShownTriangles(ViewerModelPart part)
-        => _off.Any(o => o.Piece != null && o.Group == part.Group && o.Model == part.Label) ? Pick(part, t => !IsHidden(part, t)) : part.Indices;
-
-    private bool IsHidden(ViewerModelPart part, int triangle)
-        => _off.Contains(new Spot(part.Group, part.Label, PieceOf(part, triangle)));
-
-    private static int[] Pick(ViewerModelPart part, Func<int, bool> which)
-        => Enumerable.Range(0, part.Indices.Length / 3).Where(which)
-            .SelectMany(t => new[] { part.Indices[t * 3], part.Indices[t * 3 + 1], part.Indices[t * 3 + 2] }).ToArray();
 
     private static string PieceOf(ViewerModelPart part, int triangle)
         => triangle < part.TriangleParts.Length ? part.PartNames[part.TriangleParts[triangle]].Name : string.Empty;
@@ -107,10 +130,7 @@ public sealed class ViewerPartsMenu
             .Select(t => PieceOf(p, t)).Distinct().ToArray());
 
     private void Changed()
-    {
-        _version++;
-        _triangles.Clear();
-    }
+        => _version++;
 
     private void SetGroup(string group, bool shown)
     {

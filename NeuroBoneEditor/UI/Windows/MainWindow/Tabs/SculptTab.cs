@@ -119,8 +119,10 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     public void Dispose()
     {
         FinishStroke();
+        TakeStored(true);
         DisposePictures();
         _store.FinishSaving();
+        _clothes.FinishSaving();
     }
 
     // The same view serves two tabs: Sculpt for the body and NeuroFit for clothes. Clothes only show in NeuroFit.
@@ -205,6 +207,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             OpenPreset();
         if (_store.TakeSaveFailed())
             _message = "Saving the sculpt failed, see the log.";
+        TakeStored();
+        if (_clothes.TakeSaveFailed())
+            _itemMessage = "Saving the clothes failed, see the log.";
 
         using var style = Im.Style.Push(ImStyleSingle.FrameRounding, 6f * ImGuiHelpers.GlobalScale)
             .Push(ImStyleDouble.ButtonTextAlign, new Vector2(0.5f, 0.5f));
@@ -623,6 +628,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         {
             if (NeuroStyle.Button(shown ? "Update" : "Show on me", "show", NeuroStyle.Selected, WideButton(2)))
             {
+                TakeStored(true);
                 _live.Show(preset, Settings.ShownClothes.Concat(clothesToShow.Select(c => c.Id)));
                 _watch.Reset();
             }
@@ -839,26 +845,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
         if (_shaping && _piece != null)
         {
-            StoreShape(_piece);
-            // Changed by hand: the next fit keeps this work. Undone back to how a fit made it: it is that fit again,
-            // so the next fit starts over from how the mod came.
-            var (item, key) = (_piece.Item, _piece.ShapeKey);
-            if (item.FitMarks.TryGetValue(key, out var mark))
-                _fitMarksBefore[(item, key)] = mark;
-            item.FitMarks.Remove(key);
-            if (_fitMarksBefore.TryGetValue((item, key), out var before))
-            {
-                item.FitMarks[key] = before;
-                if (!item.IsJustFitted(key))
-                    item.FitMarks.Remove(key);
-            }
+            StoreLater(_piece);
             _itemsVersion++;
-
-            // Without any shape left, such as after undoing the fit, it is the original again.
-            if (!_piece.Item.Shapes.ContainsKey(_piece.ShapeKey))
-                _piece.Item.Fitted.Remove(_piece.Key);
-            if (ClothesOf(_piece.Item) is { } clothes)
-                Save(clothes);
             return;
         }
 
@@ -928,14 +916,6 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             _frame = true;
         CtrlHelper.AddHoverText("Lost your character? This puts it back in the middle of the view.");
         Im.Line.Same();
-        if (NeuroStyle.Button(StudioNames[Settings.Studio % 3], "studio", NeuroStyle.View, Vector2.Zero))
-        {
-            Settings.Studio = (Settings.Studio + 1) % 3;
-            _store.SaveSettings();
-        }
-
-        CtrlHelper.AddHoverText("The studio box around your character. Click for dark, black or white.\nWhite shows dark clothes best, black shows light clothes best.");
-        Im.Line.Same();
         if (NeuroStyle.Button(_viewPose == null ? "Pose: as made" : $"Pose: {_viewPose.Name}", "stillpose", _viewPose != null ? NeuroStyle.Selected : NeuroStyle.View, Vector2.Zero))
             Im.Popup.Open("##stillpose"u8);
         CtrlHelper.AddHoverText("Shows your character standing still in another pose, such as a T-pose or the two poses of the Vitruvian Man.\nOnly this view changes: your sculpt and clothes stay as they are.\nBrushes work in the pose as made, so pick that one again to brush.");
@@ -957,7 +937,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         var dl = Im.Window.DrawList;
         using (dl.PushClipRect(new global::ImSharp.Rectangle(min, max), true))
         {
-            dl.Shape.RectangleFilled(min, max, (Settings.Studio % 3) switch { 1 => new Rgba32(0, 0, 0, 255), 2 => new Rgba32(245, 245, 245, 255), _ => new Rgba32(22, 18, 28, 255) }, 4f * scale);
+            dl.Shape.RectangleFilled(min, max, new Rgba32(22, 18, 28, 255), 4f * scale);
             if (_mesh != null && !_drawFailed)
             {
                 try
@@ -1185,8 +1165,6 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             (move, turn) = (_piece.Place.Back(move), Vector3.Transform(turn, Quaternion.Conjugate(_piece.Place.Turn)));
         mesh.Transform(move, turn, _grown, Settings.Limit * 0.001f);
     }
-
-    private static readonly string[] StudioNames = ["Studio: dark", "Studio: black", "Studio: white"];
 
     // The still pose shown in the view, or null for the pose the models were made in. Only the view changes.
     private ViewerPose? _viewPose;

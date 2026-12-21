@@ -87,9 +87,6 @@ public sealed class SculptSettings
     /// <summary>The saved clothes that are on the character. The first one wins if two change the same thing.</summary>
     public List<Guid> ShownClothes { get; set; } = new();
 
-    /// <summary>The box around the character in the view: 0 the plugin's dark, 1 black, 2 white.</summary>
-    public int Studio { get; set; }
-
     /// <summary>How far above the skin fitted clothes lie, in mm.</summary>
     public float FitGap { get; set; } = 2f;
 
@@ -281,15 +278,15 @@ public sealed class SculptPresetStore
         }
     }
 
-    private static readonly object Writing = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> Writing = new();
 
     // Through a temporary file, so a crash never leaves half a file behind.
     public static bool Write(Logger logger, string file, object content)
     {
         try
         {
-            // One at a time, as a save in the background can meet one that was asked for by hand.
-            lock (Writing)
+            // One at a time for each file, as a save in the background can meet one that was asked for by hand.
+            lock (Writing.GetOrAdd(file, _ => new object()))
             {
                 var temporary = file + ".tmp";
                 File.WriteAllText(temporary, JsonConvert.SerializeObject(content, Formatting.Indented));

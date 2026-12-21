@@ -1,3 +1,5 @@
+using System.Threading;
+using System.Threading.Tasks;
 using Dalamud.Plugin;
 using Newtonsoft.Json;
 using NeuroBoneEditor.Profiles;
@@ -49,6 +51,10 @@ public sealed class ClothesStore
 
     public bool Remove(ClothesPreset preset)
     {
+        // A save that is still waiting would bring the file back.
+        lock (_waiting)
+            _waiting.Remove(preset.Id);
+        FinishSaving();
         try
         {
             File.Delete(FileOf(preset));
@@ -63,8 +69,64 @@ public sealed class ClothesStore
         return true;
     }
 
-    public bool Save(ClothesPreset preset)
-        => SculptPresetStore.Write(_logger, FileOf(preset), preset);
+    // What is still to be written. Only the last one of each counts.
+    private readonly Dictionary<Guid, ClothesPreset> _waiting = new();
+    private Task _writing = Task.CompletedTask;
+    private bool _isWriting;
+    private int _saveFailed;
+
+    /// <summary>
+    /// Saves the clothes as they are now. Fitted clothes are files of many megabytes, so they are written in the background.
+    /// <see cref="TakeSaveFailed"/> tells if that did not work.
+    /// </summary>
+    public void Save(ClothesPreset preset)
+    {
+        var copy = new ClothesPreset { Version = preset.Version, Id = preset.Id, Name = preset.Name, Item = preset.Item.Copy(), Body = preset.Body };
+        lock (_waiting)
+        {
+            _waiting[preset.Id] = copy;
+            if (_isWriting)
+                return;
+
+            _isWriting = true;
+            _writing = Task.Run(WriteWaiting);
+        }
+    }
+
+    private void WriteWaiting()
+    {
+        while (true)
+        {
+            ClothesPreset next;
+            lock (_waiting)
+            {
+                if (_waiting.Count == 0)
+                {
+                    _isWriting = false;
+                    return;
+                }
+
+                next = _waiting.Values.First();
+                _waiting.Remove(next.Id);
+            }
+
+            if (!SculptPresetStore.Write(_logger, FileOf(next), next))
+                Interlocked.Exchange(ref _saveFailed, 1);
+        }
+    }
+
+    /// <summary>Whether a save did not work. Reading it forgets it.</summary>
+    public bool TakeSaveFailed()
+        => Interlocked.Exchange(ref _saveFailed, 0) != 0;
+
+    /// <summary>Waits for what is still being saved, such as before the plugin stops.</summary>
+    public void FinishSaving()
+    {
+        Task writing;
+        lock (_waiting)
+            writing = _writing;
+        writing.Wait(5000);
+    }
 
     private string FileOf(ClothesPreset preset)
         => Path.Combine(_folder, $"{preset.Id}.json");
@@ -107,6 +169,7 @@ public sealed class ClothesStore
             {
                 sculpts.KeepCopy(sculpt);
                 var taken = sculpt.Items.Where(i => i.Places.Count > 0).Select(i => Add($"{i.Name} ({sculpt.Name})", i.Copy()).Id).ToList();
+                FinishSaving();
                 if (taken.Any(id => !File.Exists(FileOf(Find(id)!))))
                     continue;
 

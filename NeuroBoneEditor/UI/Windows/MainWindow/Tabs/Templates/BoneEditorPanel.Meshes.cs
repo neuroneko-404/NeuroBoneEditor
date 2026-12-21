@@ -18,12 +18,9 @@ public partial class BoneEditorPanel
     private IDalamudPluginInterface? _modelPi;
     private IServiceProvider? _modelServices;
     private volatile List<ViewerModelPart> _modelParts = new();
-    private readonly MeshRasterizer _meshRasterizer = new();
-    private readonly List<(Vector3[] Corners, int[] Indices)> _meshDrawn = new();
-    private readonly List<ViewerModelPart> _meshLooks = new();
-    private IDalamudTextureWrap? _meshImage;
+    // With where every dot is on the picture, and behind those the points the bones turn around.
+    private readonly PosedPicture<Vector2[]> _meshPicture = new("BoneEditorViewer");
     private bool _meshImageFailed;
-    private readonly Dictionary<string, Matrix4x4> _meshBones = new();
     private volatile Dictionary<string, SkinPoint> _skinDots = new();
     private volatile HashSet<string> _usedBones = new();
     private string _modelStatus = "Models not loaded yet.";
@@ -32,11 +29,8 @@ public partial class BoneEditorPanel
     private volatile bool _modelLoading;
     private bool _showMeshes = true;
     private bool _showSkeleton = true;
-    private bool _meshKeyValid;
-    private int _meshKey;
 
     private readonly ViewerPartsMenu _partsMenu = new();
-    private readonly List<Vector3> _meshTints = new();
 
     private void LoadModelsIfNeeded()
     {
@@ -166,10 +160,12 @@ public partial class BoneEditorPanel
         }
     }
 
-    private void DrawMeshLayer(Vector2 min, Vector2 max)
+    /// <param name="marks">Where the dots are now, and behind those the points the bones turn around, from the corner of the view.</param>
+    /// <returns>The same for the picture that is shown, or null without one.</returns>
+    private Vector2[]? DrawMeshLayer(Vector2 min, Vector2 max, Vector2[] marks)
     {
         if (!_showMeshes || _meshImageFailed)
-            return;
+            return null;
 
         var parts = _modelParts;
         var width = Math.Clamp((int)MathF.Ceiling(max.X - min.X), 1, 4096);
@@ -197,84 +193,34 @@ public partial class BoneEditorPanel
         }
 
         if (!any)
-            return;
+            return null;
 
-        var key = hash.ToHashCode();
-        if (!_meshKeyValid || key != _meshKey)
+        try
         {
-            try
+            var textures = (ITextureProvider?)((IServiceProvider?)_modelPi)?.GetService(typeof(ITextureProvider))
+                ?? throw new InvalidOperationException("no texture service");
+            _meshPicture.Update(textures, hash.ToHashCode(), () =>
             {
-                RenderMeshes(parts, width, height, FreeViewSize(max - min) * 0.5f + _viewPan);
-            }
-            catch (Exception ex)
-            {
-                // Stop instead of failing again on every frame.
-                _meshImageFailed = true;
-                _modelStatus = $"Could not draw the meshes: {ex.Message}";
-                _logger.Error($"Drawing the viewer meshes failed: {ex}");
-                return;
-            }
-
-            _meshKey = key;
-            _meshKeyValid = true;
-        }
-
-        if (_meshImage != null)
-            Im.Window.DrawList.Image(_meshImage.Id, min, min + new Vector2(width, height));
-    }
-
-    private void RenderMeshes(List<ViewerModelPart> parts, int width, int height, Vector2 center)
-    {
-        var view = MeshViewMatrix(_viewCenter, _viewYaw, _viewPitch)
-            * Matrix4x4.CreateScale(_viewScale, -_viewScale, _viewScale)
-            * Matrix4x4.CreateTranslation(center.X, center.Y, 0f);
-
-        // Same live bones the skeleton dots are drawn from, so both always agree.
-        _meshBones.Clear();
-        foreach (var node in _viewNodes)
-        {
-            if (node.HasSkin && node.Name.Length > 0)
-                _meshBones.TryAdd(node.Name, node.Skin * view);
-        }
-
-        _meshDrawn.Clear();
-        _meshLooks.Clear();
-        _meshTints.Clear();
-        foreach (var part in parts)
-        {
-            if (!_partsMenu.IsShown(part, parts))
-                continue;
-
-            var palette = new Matrix4x4[part.BoneNames.Length];
-            var available = new bool[part.BoneNames.Length];
-            for (var i = 0; i < palette.Length; i++)
-                available[i] = _meshBones.TryGetValue(part.BoneNames[i], out palette[i]);
-
-            var fallbackBone = part.Group is "Face" or "Hair" or "Ear" ? "j_kao" : "j_kosi";
-            if (!_meshBones.TryGetValue(fallbackBone, out var fallback))
-                fallback = view;
-
-            if (part.Screen.Length != part.Positions.Length)
-                part.Screen = new Vector3[part.Positions.Length];
-
-            const int block = 2048;
-            Parallel.For(0, (part.Positions.Length + block - 1) / block, b =>
-            {
-                var end = Math.Min(part.Positions.Length, (b + 1) * block);
-                for (var v = b * block; v < end; v++)
-                    part.Screen[v] = part.Skin(v, palette, available, fallback);
+                var center = FreeViewSize(max - min) * 0.5f + _viewPan;
+                var view = MeshViewMatrix(_viewCenter, _viewYaw, _viewPitch)
+                    * Matrix4x4.CreateScale(_viewScale, -_viewScale, _viewScale)
+                    * Matrix4x4.CreateTranslation(center.X, center.Y, 0f);
+                // Same live bones the skeleton dots are drawn from, so both always agree.
+                return new PosedPicture<Vector2[]>.Scene(parts.Where(p => _partsMenu.IsShown(p, parts)).ToList(), new Dictionary<string, Matrix4x4>(_viewBones), view, width, height,
+                    _partsMenu.Now(), _configuration.UISettings.PolygonLook, marks);
             });
-            _partsMenu.AddTo(part, _meshDrawn, _meshLooks, _meshTints, _configuration.UISettings.PolygonLook);
+        }
+        catch (Exception ex)
+        {
+            // Stop instead of failing again on every frame.
+            _meshImageFailed = true;
+            _modelStatus = $"Could not draw the meshes: {ex.Message}";
+            _logger.Error($"Drawing the viewer meshes failed: {ex}");
+            return null;
         }
 
-        Parallel.ForEach(_meshLooks.Distinct(), part => part.UpdateShades());
-        _meshRasterizer.Render(width, height, _meshDrawn, null, _meshLooks, _meshTints, _configuration.UISettings.PolygonLook > 0);
-
-        var textures = (ITextureProvider?)((IServiceProvider?)_modelPi)?.GetService(typeof(ITextureProvider))
-            ?? throw new InvalidOperationException("no texture service");
-        var image = textures.CreateFromRaw(RawImageSpecification.Rgba32(width, height), _meshRasterizer.Pixels, "BoneEditorViewer");
-        _meshImage?.Dispose();
-        _meshImage = image;
+        _meshPicture.Show(min);
+        return _meshPicture.Marks;
     }
 
     /// <summary>The same turn and tilt as <see cref="ViewProject"/>, as a matrix. Z is the distance towards the viewer.</summary>

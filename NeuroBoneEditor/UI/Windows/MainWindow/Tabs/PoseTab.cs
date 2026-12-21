@@ -41,7 +41,6 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
     private readonly TemplateManager _templates;
     private readonly Logger _logger;
     private readonly FileDialogManager _files = new();
-    private readonly MeshRasterizer _rasterizer = new();
     private readonly PoseGizmo _gizmo = new();
 
     private sealed record Loaded(List<ViewerModelPart> Parts, Dictionary<string, SkinPoint> Dots);
@@ -78,11 +77,8 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
     private bool _turning;
     private float _moved;
     private readonly List<(string Name, Vector2 Screen)> _dots = new();
-    private readonly List<(Vector3[], int[])> _drawn = new();
-    private readonly List<ViewerModelPart> _looks = new();
-    private readonly List<Vector3> _tints = new();
-    private IDalamudTextureWrap? _image;
-    private int _imageKey;
+    // With where every bone is on the picture.
+    private readonly PosedPicture<Dictionary<string, Vector2>> _picture = new("PoseViewer");
     private bool _drawFailed;
 
     public PoseTab(PluginConfiguration configuration, SculptLive models, IObjectTable objects, ITextureProvider textures, TemplateManager templates, Logger logger)
@@ -102,7 +98,7 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
         => MainTabType.Pose;
 
     public void Dispose()
-        => _image?.Dispose();
+        => _picture.Dispose();
 
     /// <summary>Clothing bones are left out: they belong to the outfit and swing around by themselves.</summary>
     private static PoseGroup GroupOf(string bone)
@@ -655,18 +651,17 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
         var view = BoneEditorPanel.MeshViewMatrix(_center, _yaw, _pitch)
             * Matrix4x4.CreateScale(_scale, -_scale, _scale)
             * Matrix4x4.CreateTranslation(size.X * 0.5f + _pan.X, size.Y * 0.5f + _pan.Y, 0f);
-        DrawMeshes(view, min, size);
+        var spots = DrawMeshes(view, min, size) ?? SpotsOf(view);
 
         // One dot for every bone of the ticked parts.
         var dl = Im.Window.DrawList;
         _dots.Clear();
         for (var i = 0; i < pose.Names.Length; i++)
         {
-            if ((pose.Groups[i] & _groups) == 0 || !_places.TryGetValue(pose.Names[i], out var place))
+            if ((pose.Groups[i] & _groups) == 0 || !spots.TryGetValue(pose.Names[i], out var spot))
                 continue;
 
-            var seen = Vector3.Transform(place, view);
-            _dots.Add((pose.Names[i], min + new Vector2(seen.X, seen.Y)));
+            _dots.Add((pose.Names[i], min + spot));
         }
 
         var overGizmo = !_live && _gizmo.IsOver(mouse);
@@ -775,10 +770,14 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
         _scale = MathF.Min(size.X, size.Y) * (face ? 0.6f : 0.85f) / MathF.Max(0.05f, MathF.Max(extent.X, MathF.Max(extent.Y, extent.Z)));
     }
 
-    private void DrawMeshes(in Matrix4x4 view, Vector2 min, Vector2 size)
+    private Dictionary<string, Vector2> SpotsOf(Matrix4x4 view)
+        => _places.ToDictionary(p => p.Key, p => Vector3.Transform(p.Value, view) is var seen ? new Vector2(seen.X, seen.Y) : default);
+
+    /// <returns>Where the bones are on the picture that is shown, or null without one.</returns>
+    private Dictionary<string, Vector2>? DrawMeshes(Matrix4x4 view, Vector2 min, Vector2 size)
     {
-        if (_shown == null)
-            return;
+        if (_shown is not { } shown)
+            return null;
 
         var (width, height) = (Math.Clamp((int)MathF.Ceiling(size.X), 1, 4096), Math.Clamp((int)MathF.Ceiling(size.Y), 1, 4096));
         var hash = new HashCode();
@@ -800,43 +799,10 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
             hash.Add(_pose!.Version);
         }
 
-        var key = hash.ToHashCode();
-        if (_image == null || key != _imageKey)
-        {
-            _drawn.Clear();
-            _looks.Clear();
-            _tints.Clear();
-            foreach (var part in _shown.Parts)
-            {
-                if (!_partsMenu.IsShown(part, _shown.Parts))
-                    continue;
-
-                var palette = new Matrix4x4[part.BoneNames.Length];
-                var available = new bool[palette.Length];
-                for (var i = 0; i < palette.Length; i++)
-                {
-                    available[i] = _skins.TryGetValue(part.BoneNames[i], out var skin);
-                    palette[i] = skin * view;
-                }
-
-                var fallback = (_skins.TryGetValue(part.Group is "Face" or "Hair" or "Ear" ? PoseModel.Head : "j_kosi", out var main) ? main : Matrix4x4.Identity) * view;
-                if (part.Screen.Length != part.Positions.Length)
-                    part.Screen = new Vector3[part.Positions.Length];
-                Parallel.For(0, (part.Positions.Length + 2047) / 2048, block =>
-                {
-                    for (var v = block * 2048; v < Math.Min(part.Positions.Length, (block + 1) * 2048); v++)
-                        part.Screen[v] = part.Skin(v, palette, available, fallback);
-                });
-                _partsMenu.AddTo(part, _drawn, _looks, _tints, _configuration.UISettings.PolygonLook);
-            }
-
-            Parallel.ForEach(_looks.Distinct(), part => part.UpdateShades());
-            _rasterizer.Render(width, height, _drawn, null, _looks, _tints, _configuration.UISettings.PolygonLook > 0);
-            var image = _textures.CreateFromRaw(RawImageSpecification.Rgba32(width, height), _rasterizer.Pixels, "PoseViewer");
-            _image?.Dispose();
-            (_image, _imageKey) = (image, key);
-        }
-
-        Im.Window.DrawList.Image(_image.Id, min, min + new Vector2(width, height));
+        _picture.Update(_textures, hash.ToHashCode(), () => new PosedPicture<Dictionary<string, Vector2>>.Scene(
+            shown.Parts.Where(p => _partsMenu.IsShown(p, shown.Parts)).ToList(), new Dictionary<string, Matrix4x4>(_skins), view, width, height,
+            _partsMenu.Now(), _configuration.UISettings.PolygonLook, SpotsOf(view)));
+        _picture.Show(min);
+        return _picture.Marks;
     }
 }

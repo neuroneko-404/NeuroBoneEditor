@@ -118,7 +118,7 @@ public sealed partial class SculptTab
 
     /// <summary>Nothing may be opened or deleted while clothes are fitted or painted.</summary>
     public bool IsBusy
-        => _painting || _fitting;
+        => _painting || _fitting || _storing != null;
 
     public bool IsOpen(ClothesPreset preset)
         => Settings.OpenClothes.Contains(preset.Id);
@@ -484,7 +484,10 @@ public sealed partial class SculptTab
             using (Im.Disabled(!item.IsChanged && !shown))
             {
                 if (CtrlHelper.Checkbox("Try on without saving", ref shown))
+                {
+                    TakeStored(true);
                     _live.ShowClothes(shown ? Settings.ShownClothes.Where(c => c != preset.Id).Prepend(preset.Id) : Settings.ShownClothes.Where(c => c != preset.Id));
+                }
             }
             CtrlHelper.AddHoverText("See how it looks in the game before you save anything.\nWear the item in the game, with its mod turned on in Penumbra.\nUntick it to go back.");
         }
@@ -526,6 +529,7 @@ public sealed partial class SculptTab
             {
                 if (Im.Button("Undo all changes##original"u8, WideButton(1)))
                 {
+                    TakeStored(true);
                     item.Shapes.Clear();
                     item.Places.Clear();
                     item.Fitted.Clear();
@@ -1211,6 +1215,7 @@ public sealed partial class SculptTab
     /// <param name="save">Save these clothes into their mod afterwards.</param>
     private void Fit(List<SculptPiece> pieces, ClothesPreset? save = null)
     {
+        TakeStored(true);
         _fitting = true;
         _saveAfterFit = save;
         _itemMessage = string.Empty;
@@ -1256,23 +1261,48 @@ public sealed partial class SculptTab
 
     private void TakeFit(List<(SculptPiece Piece, SculptFitResult Result, bool Fresh)> results)
     {
-        _fitting = false;
-        var save = _saveAfterFit;
-        _saveAfterFit = null;
         var failed = results.Count == 0;
         results = results.Where(r => _pieces.Contains(r.Piece)).ToList();
         if (results.Count == 0)
         {
+            (_fitting, _saveAfterFit) = (false, null);
             _itemMessage = failed ? "Fitting failed, see the log." : "The clothes were loaded again while fitting. Please click it once more.";
             return;
         }
 
-        var (before, after) = (0, 0);
-        foreach (var (piece, result, fresh) in results)
-        {
+        // Still counts as fitting until the shapes are packed.
+        foreach (var (piece, result, _) in results)
             piece.Shape.Apply(result.Offsets);
+        _itemsVersion++;
+        _packing = (results, Task.WhenAll(results.Select(r => PackLater(r.Piece))));
+    }
+
+    private (List<(SculptPiece Piece, SculptFitResult Result, bool Fresh)> Results, Task<string[]> Packs)? _packing;
+
+    private void FinishFit()
+    {
+        if (_packing is not { Packs.IsCompleted: true } packed || _moving || _painting)
+            return;
+
+        _packing = null;
+        _fitting = false;
+        var save = _saveAfterFit;
+        _saveAfterFit = null;
+        if (packed.Packs.IsFaulted)
+        {
+            _itemMessage = "Fitting failed, see the log.";
+            _logger.Error($"Packing fitted clothes failed: {packed.Packs.Exception}");
+            LoadItems(true);
+            return;
+        }
+
+        var (results, packs) = (packed.Results, packed.Packs.Result);
+        var (before, after) = (0, 0);
+        for (var i = 0; i < results.Count; i++)
+        {
+            var (piece, result, fresh) = results[i];
             piece.Item.Fitted.Add(piece.Key);
-            StoreShape(piece);
+            StoreShape(piece, packs[i]);
 
             // Only if it started from how the mod came, or brush work from before would be lost the next time.
             if (fresh)
@@ -1292,16 +1322,69 @@ public sealed partial class SculptTab
         AddToMod(save, _pieces.Where(p => p.Item == save.Item).ToList(), _itemMessage + " ");
     }
 
-    private static void StoreShape(SculptPiece piece)
+    // A shape made with the brushes that is being packed in the background, to be saved after that.
+    private (SculptPiece Piece, Task<string> Pack)? _storing;
+
+    /// <summary>Packs the shape of a piece as it is now, in the background. Empty if it is the original.</summary>
+    private static Task<string> PackLater(SculptPiece piece)
     {
-        var points = piece.Shape.ToPoints();
-        if (points.Count > 0)
+        var later = piece.Shape.ToPointsLater();
+        return Task.Run(() => later() is { Count: > 0 } points ? SculptField.Pack(points) : string.Empty);
+    }
+
+    private static void StoreShape(SculptPiece piece, string pack)
+    {
+        if (pack.Length > 0)
+            piece.Item.Shapes[piece.ShapeKey] = pack;
+        else
+            piece.Item.Shapes.Remove(piece.ShapeKey);
+    }
+
+    private void StoreLater(SculptPiece piece)
+    {
+        // Of strokes on the same piece only the last one counts.
+        if (_storing is { } other && other.Piece != piece)
+            TakeStored(true);
+        _storing = (piece, PackLater(piece));
+    }
+
+    /// <summary>Saves what was made with the brushes once it is packed.</summary>
+    /// <param name="wait">Do not go on without it. For everything that reads or changes the saved shapes.</param>
+    private void TakeStored(bool wait = false)
+    {
+        if (_storing is not var (piece, pack) || !wait && !pack.IsCompleted)
+            return;
+
+        _storing = null;
+        try
         {
-            piece.Item.Shapes[piece.ShapeKey] = SculptField.Pack(points);
+            StoreShape(piece, pack.GetAwaiter().GetResult());
+        }
+        catch (Exception ex)
+        {
+            _itemMessage = "Saving the clothes failed, see the log.";
+            _logger.Error($"Packing the shape of {piece.Key} failed: {ex}");
             return;
         }
 
-        piece.Item.Shapes.Remove(piece.ShapeKey);
+        // Changed by hand: the next fit keeps this work. Undone back to how a fit made it: it is that fit again,
+        // so the next fit starts over from how the mod came.
+        var (item, key) = (piece.Item, piece.ShapeKey);
+        if (item.FitMarks.TryGetValue(key, out var mark))
+            _fitMarksBefore[(item, key)] = mark;
+        item.FitMarks.Remove(key);
+        if (_fitMarksBefore.TryGetValue((item, key), out var before))
+        {
+            item.FitMarks[key] = before;
+            if (!item.IsJustFitted(key))
+                item.FitMarks.Remove(key);
+        }
+
+        // Without any shape left, such as after undoing the fit, it is the original again.
+        if (!item.Shapes.ContainsKey(key))
+            item.Fitted.Remove(piece.Key);
+        if (ClothesOf(item) is { } clothes)
+            Save(clothes);
     }
 
     /// <summary>The toggles picked in other saves of the same mod. All saves share one group of them in Penumbra.</summary>
@@ -1325,6 +1408,7 @@ public sealed partial class SculptTab
 
     private void AddToMod(ClothesPreset preset, List<SculptPiece> pieces, string before = "")
     {
+        TakeStored(true);
         try
         {
             var sources = _sources!;
@@ -1482,6 +1566,7 @@ public sealed partial class SculptTab
     /// <summary>Loads all open clothes again.</summary>
     private void LoadItems(bool keepMessage = false)
     {
+        TakeStored(true);
         var run = ++_itemRun;
         var message = keepMessage ? _itemMessage : string.Empty;
         RefreshWorn();
@@ -1694,6 +1779,8 @@ public sealed partial class SculptTab
             TakeFit(fitted);
         }
 
+        FinishFit();
+
         if (_pieces.Count == 0)
             return;
 
@@ -1732,7 +1819,9 @@ public sealed partial class SculptTab
             }
         }
 
-        Parallel.ForEach(_pieces, piece => piece.Update());
+        // Not in parallel: while clothes are fitted, that would wait for its turn behind the fitting.
+        foreach (var piece in _pieces)
+            piece.Update();
     }
 
     /// <summary>Moves the clothes along with the skin once that was worked out in the background.</summary>
@@ -1822,7 +1911,6 @@ public sealed partial class SculptTab
 
     private void Save(ClothesPreset preset)
     {
-        if (!_clothes.Save(preset))
-            _itemMessage = "Saving the clothes failed, see the log.";
+        _clothes.Save(preset);
     }
 }

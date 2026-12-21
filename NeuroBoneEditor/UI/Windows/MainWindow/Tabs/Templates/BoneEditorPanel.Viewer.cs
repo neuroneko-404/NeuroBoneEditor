@@ -152,7 +152,14 @@ public partial class BoneEditorPanel
             _viewClickable.Add(node.Name.Length > 0 && _viewNames.Add(node.Name) && BoneDotShown(node.Name));
         }
 
-        DrawMeshLayer(min, max);
+        // The picture can be a moment older than the bones. The dots go where they are on the picture, so they never slide over it.
+        var count = _viewNodes.Count;
+        var marks = _viewScreen.Concat(_viewNodes.Select(n => ViewProject(n.Position, origin))).Select(s => s - min).ToArray();
+        if (DrawMeshLayer(min, max, marks) is { } pictured && pictured.Length == marks.Length)
+            marks = pictured;
+        for (var i = 0; i < count; i++)
+            _viewScreen[i] = min + marks[i];
+
         var lineOff = new Rgba32(120, 120, 140, (byte)(_showSkeleton ? 70 : 0));
         var lineOn = new Rgba32(200, 200, 230, (byte)(_showSkeleton ? 170 : 0));
         for (var i = 0; i < _viewNodes.Count; i++)
@@ -204,7 +211,7 @@ public partial class BoneEditorPanel
             var center = _viewScreen[selectedIndex];
 
             // A ring marks the point the bone really turns around, if the dot is somewhere else. It says nothing while moving a bone.
-            var pivot = ViewProject(_viewNodes[selectedIndex].Position, origin);
+            var pivot = min + marks[count + selectedIndex];
             if (_editingAttribute != BoneAttribute.Position && Vector2.Distance(pivot, center) > 6f * scale)
             {
                 dl.Shape.Line(center, pivot, new Rgba32(245, 160, 205, 120), 1.5f * scale);
