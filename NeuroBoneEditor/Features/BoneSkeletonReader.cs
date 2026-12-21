@@ -93,6 +93,37 @@ public static unsafe class BoneSkeletonReader
             : (ushort)0;
     }
 
+    /// <summary>
+    /// Which parts of each model the game shows now, by the name of its file: one bit for every attribute in the file.
+    /// Hair and ears carry versions of some parts, such as bangs for under a hat, and the game shows only one of them.
+    /// </summary>
+    public static Dictionary<string, uint> ShownParts(nint address)
+    {
+        var found = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
+        var characterBase = address == 0 ? null : (CharacterBase*)((Character*)address)->GameObject.DrawObject;
+        if (characterBase == null)
+            return found;
+
+        for (var i = 0; i < characterBase->SlotCount; i++)
+        {
+            var model = characterBase->Models[i];
+            if (model == null || model->ModelResourceHandle == null)
+                continue;
+
+            var name = model->ModelResourceHandle->ResourceHandle.FileName.ToString();
+            // Penumbra puts its own marks in front of files from mods: |...|path
+            if (name.StartsWith('|') && name.IndexOf('|', 1) is > 0 and var end)
+                name = name[(end + 1)..];
+            found[Key(name)] = model->EnabledAttributeIndexMask;
+        }
+
+        return found;
+    }
+
+    /// <summary>The same for a file on disk and for one in the game.</summary>
+    public static string Key(string path)
+        => path.Replace('\\', '/').TrimStart('/').ToLowerInvariant();
+
     /// <summary>The skin and hair colors of the character as the game draws them, or null.</summary>
     public static LookColors? Colors(nint address)
     {

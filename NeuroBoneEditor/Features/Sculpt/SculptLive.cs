@@ -231,8 +231,12 @@ public sealed class SculptLive : IDisposable
     /// <summary>Main thread only: remembers the skin and hair colors of the character, for the view that shows the look in the game.</summary>
     public void ReadColors()
     {
-        if (_objects.LocalPlayer is { } player && BoneSkeletonReader.Colors(player.Address) is { } colors)
+        if (_objects.LocalPlayer is not { } player)
+            return;
+
+        if (BoneSkeletonReader.Colors(player.Address) is { } colors)
             ModelLook.Colors = colors;
+        ModelMeshLoader.Shown = BoneSkeletonReader.ShownParts(player.Address);
     }
 
     /// <summary>The collection the character uses now, which can be another one than when the models were loaded.</summary>

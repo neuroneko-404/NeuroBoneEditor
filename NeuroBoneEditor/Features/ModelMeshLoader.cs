@@ -276,7 +276,7 @@ public static partial class ModelMeshLoader
 
                 // The undressed set still wears sandals; leave those out. Its underwear stays, because there is no skin beneath it.
                 var barefoot = bodyPaths.Contains(gamePath) && gamePath.EndsWith("_sho.mdl", StringComparison.OrdinalIgnoreCase);
-                var part = ReadModel(bytes, gamePath, barefoot);
+                var part = ReadModel(bytes, gamePath, barefoot, shown: ShownNow(resolved));
                 if (part == null)
                 {
                     failures.Add($"{name}: no readable meshes");
@@ -799,7 +799,28 @@ public static partial class ModelMeshLoader
     /// <param name="withoutSkin">Leave out the body that clothes bring along, unless there is nothing else.</param>
     /// <param name="attributes">Which switchable parts are on, one bit each, or null for all.</param>
     /// <param name="strict">With <paramref name="skinOnly"/>: nothing at all if the model has no skin.</param>
-    public static ViewerModelPart? ReadModel(byte[] bytes, string gamePath, bool skinOnly = false, bool withoutSkin = false, ushort? attributes = null, bool strict = false)
+    /// <summary>Which parts of each model the game shows now, by file. Set on the main thread before loading; see <see cref="BoneSkeletonReader.ShownParts"/>.</summary>
+    public static Dictionary<string, uint> Shown = new();
+
+    private static uint? ShownNow(string resolved)
+    {
+        var shown = Shown;
+        var key = BoneSkeletonReader.Key(resolved);
+        if (shown.TryGetValue(key, out var mask))
+            return mask;
+
+        // Files of mods can be named with a drive in front.
+        foreach (var (file, bits) in shown)
+        {
+            if (key.EndsWith(file, StringComparison.Ordinal) || file.EndsWith(key, StringComparison.Ordinal))
+                return bits;
+        }
+
+        return null;
+    }
+
+    /// <param name="shown">Which attributes the game has on for this model, one bit for each attribute in the file. Parts that need one that is off are left out.</param>
+    public static ViewerModelPart? ReadModel(byte[] bytes, string gamePath, bool skinOnly = false, bool withoutSkin = false, ushort? attributes = null, bool strict = false, uint? shown = null)
     {
         var mdl = new MdlFile(bytes);
         if (!mdl.Valid || mdl.LodCount == 0 || mdl.Lods.Length == 0)
@@ -829,6 +850,8 @@ public static partial class ModelMeshLoader
         withoutSkin = withoutSkin && Enumerable.Range(first, Math.Max(0, last - first)).Any(m => !IsSkin(m));
 
         uint off = 0;
+        if (shown is { } live)
+            off |= ~live & (mdl.Attributes.Length >= 32 ? uint.MaxValue : (1u << mdl.Attributes.Length) - 1);
         for (var i = 0; attributes is { } on && i < Math.Min(mdl.Attributes.Length, 32); i++)
         {
             if (AttributeRegex().Match(mdl.Attributes[i]) is { Success: true } match && (on >> (char.ToLowerInvariant(match.Groups[1].Value[0]) - 'a') & 1) == 0)

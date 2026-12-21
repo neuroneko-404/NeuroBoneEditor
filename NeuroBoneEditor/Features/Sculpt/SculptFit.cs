@@ -300,10 +300,11 @@ public sealed class SculptFit
         var middles = new PointTree(edges.Select(e => (e.A + e.B) * 0.5f).ToArray());
         var ends = clothes.Parts.SelectMany(p => OpenEdges(p.Indices, v => skin[v])).SelectMany(e => new[] { e.A, e.B }).Distinct().ToArray();
         var steps = new Dictionary<int, Vector3>();
+        // Taken once: memory taken inside a loop is only given back at the end, which can overflow with many edges.
+        Span<int> near = stackalloc int[12];
+        Span<float> squares = stackalloc float[12];
         foreach (var v in ends)
         {
-            Span<int> near = stackalloc int[12];
-            Span<float> squares = stackalloc float[12];
             var found = middles.Nearest(places[v], 0.03f, near, squares);
             var (best, closest) = (0.006f, Vector3.Zero);
             for (var i = 0; i < found; i++)

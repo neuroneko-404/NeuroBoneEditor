@@ -614,8 +614,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             return;
 
         ModelLook.Wanted = Settings.GameLook;
-        if (Settings.GameLook)
-            _live.ReadColors();
+        _live.ReadColors();
 
         _nextTry = Environment.TickCount64 + 3000;
         _loading = true;
