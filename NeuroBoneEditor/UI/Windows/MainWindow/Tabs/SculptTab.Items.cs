@@ -1747,6 +1747,18 @@ public sealed partial class SculptTab
                 _colors[from + v] = new Vector3(0.95f, 0.95f, 1f) * shade * (60f + 165f * MathF.Abs(Vector3.Dot(normals[v], toViewer)));
             }
 
+            // In the live pose these hands and feet move with the same bones as in the game.
+            if (LiveNow)
+            {
+                for (var m = 0; m < piece.Shape.Models.Count; m++)
+                {
+                    var (model, joined) = (piece.Shape.Models[m], piece.Shape.Joined[m]);
+                    var (palette, has, fallback) = Palette(model, view);
+                    for (var v = 0; v < joined.Length; v++)
+                        _corners[from + joined[v]] = model.Skin(v, place.Apply(current[joined[v]]), palette, has, fallback);
+                }
+            }
+
             _drawn.Add((_corners, PolygonLook.Simplify(piece.Shape.Parts[1].Indices, v => piece.Shape.Base[v], _configuration.UISettings.PolygonLook, false).Select(s => s + from).ToArray()));
             at += current.Count;
         }
