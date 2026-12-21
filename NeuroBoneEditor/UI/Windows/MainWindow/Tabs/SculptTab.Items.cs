@@ -1472,7 +1472,7 @@ public sealed partial class SculptTab
         }
 
         _loadingItems = true;
-        var known = _mods;
+        var (known, withHair) = (_mods, _stitchPage);
         Task.Run(() =>
         {
             var pieces = new List<SculptPiece>();
@@ -1497,8 +1497,8 @@ public sealed partial class SculptTab
                         var told = new List<Newtonsoft.Json.Linq.JObject>();
                         if (item.Mod.Length == 0)
                         {
-                            // Hair you wear is part of you, the same as in Sculpt, so it is not here a second time.
-                            models = sources.Worn.Where(w => ModModels.IsItem(w.GamePath) && !body.Contains(w.GamePath) && !w.GamePath.Contains("/obj/hair/", StringComparison.OrdinalIgnoreCase))
+                            // Hair you wear is part of you, the same as in Sculpt, so it is not here a second time. In NeuroStitch things can be sewn onto it.
+                            models = sources.Worn.Where(w => ModModels.IsItem(w.GamePath) && !body.Contains(w.GamePath) && (withHair || !w.GamePath.Contains("/obj/hair/", StringComparison.OrdinalIgnoreCase)))
                                 .Select(w => new ModModels.Model(w.GamePath, w.Resolved, null)).ToList();
                         }
                         else

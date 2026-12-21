@@ -330,7 +330,7 @@ public class NeuroChangeLog
     private static void Add0_2_0_0(Changelog log)
         => log.NextVersion("Version 0.2.0.0 - NeuroStitch, poses and a calmer look"u8)
             .RegisterHighlight("New NeuroStitch tab: snip pieces off your mods (clothes, tails, ears) and stitch them into one new mod."u8)
-            .RegisterEntry("Sew onto: make a hat part of a top, or join the ears of one mod with the tail of another. Lands on: pick the game item it goes on."u8)
+            .RegisterEntry("Sew onto: make a hat part of a top, a clip part of your hair, or join the ears of one mod with the tail of another. Lands on: pick the game item it goes on, also glasses."u8)
             .RegisterEntry("Ears inside a tail model can be hidden on their own, on any race."u8)
             .RegisterEntry("More still poses (T, A, star, feet together) in NeuroBones, NeuroSculpt, NeuroFit and NeuroStitch."u8)
             .RegisterEntry("Tabs renamed: NeuroBones, NeuroProfiles, NeuroPose, NeuroSculpt, NeuroFit, NeuroStitch, NeuroLink."u8)

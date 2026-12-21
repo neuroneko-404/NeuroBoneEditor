@@ -20,11 +20,11 @@ public static class ModelJoiner
         => Seen(mdl).Select(m => mdl.Meshes[m.Mesh].MaterialIndex).Where(m => m < mdl.Materials.Length).Select(m => mdl.Materials[m]).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Hats and tops can have bones of their own, which only exist while that item is worn. On another item those parts
+    /// Hats, hair and tops can have bones of their own, which only exist while that item is worn. On another item those parts
     /// hang on the head or chest instead, else they would be pulled out of shape.
     /// </summary>
     public static string CommonBone(string bone)
-        => bone.StartsWith("j_ex_met", StringComparison.OrdinalIgnoreCase) ? "j_kao" : bone.StartsWith("j_ex_top", StringComparison.OrdinalIgnoreCase) ? "j_sebo_c" : bone;
+        => bone.StartsWith("j_ex_met", StringComparison.OrdinalIgnoreCase) || bone.StartsWith("j_ex_h", StringComparison.OrdinalIgnoreCase) ? "j_kao" : bone.StartsWith("j_ex_top", StringComparison.OrdinalIgnoreCase) ? "j_sebo_c" : bone;
 
     /// <summary>The meshes of the closest level of detail that can be seen, each with its parts that can be seen.</summary>
     private static List<(int Mesh, List<MdlStructs.SubmeshStruct> Parts)> Seen(MdlFile mdl)
@@ -59,12 +59,45 @@ public static class ModelJoiner
         return found;
     }
 
+    /// <summary>One model for another slot, such as a ring that becomes glasses. Everything seen now stays, and the game does not switch any of it.</summary>
+    /// <exception cref="InvalidOperationException">It does not fit. The message says why, simply.</exception>
+    public static byte[] ForOtherSlot(byte[] model)
+        => Join(model, null, true);
+
+    /// <summary>Hangs a whole model on one bone, for something small that was moved to another place of the body, such as a ring on a face.</summary>
+    public static byte[] HangOn(byte[] model, string bone)
+    {
+        var mdl = new MdlFile(ForOtherSlot(model));
+        mdl.Bones = mdl.Bones.Select(_ => bone).ToArray();
+        return ForOtherSlot(mdl.Write());
+    }
+
+    /// <summary>The model without everything that uses these materials. What is left out stays in it, but can not be seen.</summary>
+    public static byte[] Without(byte[] model, Func<string, bool> material)
+    {
+        var mdl = new MdlFile(model);
+        var lod = mdl.Lods[0];
+        for (int m = lod.MeshIndex; m < Math.Min(lod.MeshIndex + lod.MeshCount, mdl.Meshes.Length); m++)
+        {
+            var mesh = mdl.Meshes[m];
+            if (mesh.MaterialIndex >= mdl.Materials.Length || !material(mdl.Materials[mesh.MaterialIndex]))
+                continue;
+
+            var from = (int)mdl.IndexOffset[0] + 2 * (int)mesh.StartIndex;
+            var indices = mdl.RemainingData.AsSpan(from, Math.Min(2 * (int)mesh.IndexCount, mdl.RemainingData.Length - from));
+            for (var i = 2; i + 1 < indices.Length; i += 2)
+                (indices[i], indices[i + 1]) = (indices[0], indices[1]);
+        }
+
+        return mdl.Write();
+    }
+
     /// <summary>One model with everything of both that can be seen. Only the closest level of detail is kept, the game then uses that one at any distance.</summary>
     /// <param name="foreign">The second is from another slot, such as a hat that goes on a top. What the game switches by slot is then left as it looks now.</param>
     /// <exception cref="InvalidOperationException">The two do not fit in one model. The message says why, simply.</exception>
-    public static byte[] Join(byte[] first, byte[] second, bool foreign = false)
+    public static byte[] Join(byte[] first, byte[]? second, bool foreign = false)
     {
-        var (a, b) = (new MdlFile(first), new MdlFile(second));
+        var (a, b) = (new MdlFile(first), new MdlFile(second ?? first));
         if (!a.Valid || !b.Valid || a.LodCount == 0 || b.LodCount == 0)
             throw new InvalidOperationException("one of the models could not be read");
 
@@ -73,11 +106,13 @@ public static class ModelJoiner
             b.Bones = b.Bones.Select(CommonBone).ToArray();
             b.Attributes = [];
             b.Shapes = [];
+            if (second == null)
+                a = b;
         }
 
         var materials = UsedMaterials(a).Union(UsedMaterials(b), StringComparer.OrdinalIgnoreCase).ToArray();
         if (materials.Length > MaxMaterials)
-            throw new InvalidOperationException($"together they have {materials.Length} materials, but the game can only show {MaxMaterials} in one model. Hide some parts of them with Show / hide");
+            throw new InvalidOperationException($"together they have {materials.Length} materials, but the game can only show {MaxMaterials} in one model. Snip something off: for two tails, untick Ears at one and Tail at the other. For the rest, use Show / hide at the top right of the view");
 
         var bones = a.Bones.Union(b.Bones, StringComparer.Ordinal).ToArray();
         var attributes = a.Attributes.Union(b.Attributes, StringComparer.Ordinal).ToArray();
@@ -175,7 +210,8 @@ public static class ModelJoiner
         }
 
         Add(a);
-        Add(b);
+        if (second != null)
+            Add(b);
         if (meshes.Count == 0)
             throw new InvalidOperationException("everything in them is hidden");
 

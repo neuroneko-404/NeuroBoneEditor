@@ -26,8 +26,9 @@ public static partial class StitchWriter
     /// <param name="into">The files of the new mod, by game path.</param>
     /// <param name="owner">Which piece put each file in <paramref name="into"/>, to say which ones clash.</param>
     /// <param name="name">What to call this piece when telling about a clash.</param>
+    /// <param name="number">A number no other piece of this mod has.</param>
     /// <param name="problems">What went wrong, said simply.</param>
-    public static void AddNeeded(string gamePath, ViewerModelPart part, IReadOnlyDictionary<string, string> files, Func<string, string, byte[]?> read,
+    public static void AddNeeded(string gamePath, int number, ViewerModelPart part, IReadOnlyDictionary<string, string> files, Func<string, string, byte[]?> read,
         Dictionary<string, byte[]> into, Dictionary<string, string> owner, string name, List<string> problems)
     {
         // Every version of each material the mod has, such as v0001 and v0002, as the game picks one by the item it is on.
@@ -39,27 +40,173 @@ public static partial class StitchWriter
             var guess = SeeThrough.MaterialPath(part, gamePath, files, material);
             if (files.ContainsKey(guess))
                 materials.Add(guess);
+            // The name the game really asks for, which can be another than the model says.
+            materials.UnionWith(files.Keys.Where(k => k.EndsWith("/" + GameName(gamePath, file), StringComparison.OrdinalIgnoreCase)));
         }
 
         foreach (var material in materials)
         {
-            if (!Copy(material, files, read, into, owner, name, problems) || !into.TryGetValue(material, out var bytes))
+            // Two mods that bring skin along: one is enough, and it is not what they are for.
+            var skin = SkinRegex().IsMatch(material);
+            if (skin && into.ContainsKey(material.ToLowerInvariant()) || !files.TryGetValue(material, out var file) || !Path.IsPathRooted(file))
                 continue;
 
-            try
-            {
-                foreach (var texture in new MtrlFile(bytes).Textures)
-                {
-                    if (texture.Path.Length > 0 && files.ContainsKey(texture.Path))
-                        Copy(texture.Path, files, read, into, owner, name, problems);
-                }
-            }
-            catch (Exception)
-            {
-                problems.Add($"{name}: a material could not be read, so its textures may be missing");
-            }
+            if (read(file, material) is not { Length: > 0 } bytes)
+                problems.Add($"{name}: {Path.GetFileName(material)} could not be read");
+            else
+                Put(material, WithTextures(bytes, skin ? string.Empty : $"_p{number}", false, files, read, into, owner, name, problems), into, owner, name, problems);
         }
     }
+
+    /// <summary>Copies the textures of a material into the new mod.</summary>
+    /// <param name="suffix">Goes behind their names, so they can not change or be changed by those of another mod.</param>
+    /// <param name="always">Always give them that name. Else only when another piece has the same name for another picture.</param>
+    /// <returns>The material, with those names in it.</returns>
+    private static byte[] WithTextures(byte[] material, string suffix, bool always, IReadOnlyDictionary<string, string> files, Func<string, string, byte[]?> read,
+        Dictionary<string, byte[]> into, Dictionary<string, string> owner, string name, List<string> problems)
+    {
+        MtrlFile mtrl;
+        try
+        {
+            mtrl = new MtrlFile(material);
+        }
+        catch (Exception)
+        {
+            problems.Add($"{name}: a material could not be read, so its textures may be missing");
+            return material;
+        }
+
+        string Renamed(string path)
+            => path.Insert(path.LastIndexOf('.'), suffix);
+        var changed = false;
+        foreach (ref var entry in mtrl.Textures.AsSpan())
+        {
+            // Textures of the game itself stay where they are.
+            var texture = TexturePath(entry);
+            if (!texture.Contains('.') || !files.TryGetValue(texture, out var file) || !Path.IsPathRooted(file))
+                continue;
+
+            if (read(file, texture) is not { Length: > 0 } picture)
+            {
+                problems.Add($"{name}: {Path.GetFileName(texture)} could not be read");
+                continue;
+            }
+
+            var taken = into.TryGetValue(texture.Replace('\\', '/').ToLowerInvariant(), out var there) && !there.AsSpan().SequenceEqual(picture);
+            if (suffix.Length == 0 || !always && !taken)
+            {
+                if (!taken)
+                    Put(texture, picture, into, owner, name, problems);
+                continue;
+            }
+
+            if (!Put(Renamed(texture), picture, into, owner, name, problems))
+                continue;
+
+            entry.Path = Renamed(entry.Path.Replace('\\', '/')).ToLowerInvariant();
+            changed = true;
+        }
+
+        return changed ? mtrl.Write() : material;
+    }
+
+    /// <summary>The name the game asks for: older materials have a mark that puts two dashes in front of the name of the file.</summary>
+    private static string TexturePath(MtrlFile.Texture texture)
+        => texture.DX11 && texture.Path.Contains('/') ? texture.Path.Insert(texture.Path.LastIndexOf('/') + 1, "--") : texture.Path;
+
+    /// <summary>
+    /// The game does not show a model at all when one of its materials or textures is missing, so that is checked before the mod is made.
+    /// Textures another mod brings are copied along.
+    /// </summary>
+    /// <param name="resolve">What the game uses for a path now: a file of a mod, or the path itself.</param>
+    /// <returns>The files that are nowhere, with the piece they belong to.</returns>
+    public static List<(string File, string Piece)> Missing(Dictionary<string, byte[]> into, Dictionary<string, string> owner, Func<string, string, byte[]?> read, Func<string, string> resolve)
+    {
+        var missing = new List<(string, string)>();
+        foreach (var (path, bytes) in into.Where(f => f.Key.EndsWith(".mdl", StringComparison.Ordinal)).ToList())
+        {
+            var mdl = new MdlFile(bytes);
+            var folders = MaterialFolders(path, mdl.Materials, into, read);
+            foreach (var material in ModelJoiner.UsedMaterials(mdl).Where(m => !SkinRegex().IsMatch(m) && !m.Contains("chara/", StringComparison.OrdinalIgnoreCase) && m.Contains('.')))
+            {
+                var places = folders.Select(f => $"{f}/{GameName(path, Path.GetFileName(material))}".ToLowerInvariant()).ToList();
+                if (places.Any(p => into.ContainsKey(p) || read(p, p) is { Length: > 0 }))
+                    continue;
+
+                var copied = false;
+                foreach (var place in places)
+                {
+                    if (resolve(place) is var file && Path.IsPathRooted(file) && read(file, place) is { Length: > 0 } other)
+                        (into[place], owner[place], copied) = (other, owner[path], true);
+                }
+
+                if (!copied)
+                    missing.Add((Path.GetFileName(material), owner[path]));
+            }
+        }
+
+        foreach (var (path, bytes) in into.Where(f => f.Key.EndsWith(".mtrl", StringComparison.Ordinal)).ToList())
+        {
+            foreach (var texture in new MtrlFile(bytes).Textures.Select(TexturePath).Where(t => t.EndsWith(".tex", StringComparison.OrdinalIgnoreCase)))
+            {
+                if (into.ContainsKey(texture.ToLowerInvariant()) || read(texture, texture) is { Length: > 0 })
+                    continue;
+
+                var now = resolve(texture);
+                if (Path.IsPathRooted(now) && read(now, texture) is { Length: > 0 } other)
+                    (into[texture.ToLowerInvariant()], owner[texture.ToLowerInvariant()]) = (other, owner[path]);
+                else
+                    missing.Add((Path.GetFileName(texture), owner[path]));
+            }
+        }
+
+        return missing.Distinct().ToList();
+    }
+
+    /// <summary>
+    /// The name of a material the game really asks for. For tails, ears and hair it puts the number of the model itself in the name,
+    /// whatever the model says: tail 2 with "mt_c0801t0001_b.mtrl" gets "mt_c0801t0002_b.mtrl".
+    /// </summary>
+    private static string GameName(string gamePath, string file)
+    {
+        file = file.ToLowerInvariant();
+        return IdOf(gamePath) is ['t' or 'z' or 'h', ..] ? OwnerRegex().Replace(file, OwnStart(gamePath), 1) : file;
+    }
+
+    /// <summary>What the names of the materials of a model start with, such as "mt_c0801t0002".</summary>
+    private static string OwnStart(string gamePath)
+    {
+        var (id, race) = (IdOf(gamePath)!, ModelMeshLoader.ModelRace(gamePath));
+        if (id[0] == 'h')
+            race = (ushort)global::Penumbra.GameData.Data.MaterialHandling.GetGameGenderRace((GenderRace)race, ushort.Parse(id[1..]));
+        return $"mt_c{race:D4}{id}";
+    }
+
+    /// <summary>A name for a material on another model, that the game asks for just like that.</summary>
+    private static string NameOn(string target, string file)
+    {
+        file = file.ToLowerInvariant();
+        if (OwnerRegex().Match(file) is not { Success: true } start)
+            return IdOf(target) is ['t' or 'z' or 'h', ..] ? $"{OwnStart(target)}_{(file.StartsWith("mt_", StringComparison.Ordinal) ? file[3..] : file)}" : file;
+
+        // Clothes can use the names of any other clothes.
+        return IdOf(target) is ['e' or 'a', ..] && (start.Groups["kind"].Value is "e" or "a") ? file : OwnerRegex().Replace(file, OwnStart(target), 1);
+    }
+
+    /// <summary>Where the material of a model is: in the mod it came from, else in the game.</summary>
+    private static string SourceOf(string gamePath, string file, IReadOnlyDictionary<string, string> files, Func<string, string, byte[]?> read)
+    {
+        var (folder, name) = (Folder(gamePath) + "/", GameName(gamePath, file));
+        bool Ends(string key, string end)
+            => key.EndsWith("/" + end, StringComparison.OrdinalIgnoreCase);
+        var found = files.Keys.Where(k => Ends(k, name) || Ends(k, file))
+            .OrderBy(k => Ends(k, name) ? 0 : 1).ThenBy(k => k.StartsWith(folder, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .ThenBy(k => k.Contains("/v0001/") ? 0 : 1).ThenBy(k => k, StringComparer.Ordinal).FirstOrDefault();
+        return found ?? OfGame(gamePath, name, read);
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^mt_c\d{4}(?<kind>[a-z])\d{4}", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex OwnerRegex();
 
     /// <summary>Puts a file in the new mod, unless another piece already put another file there.</summary>
     /// <returns>Whether it is in the new mod now.</returns>
@@ -71,7 +218,7 @@ public static partial class StitchWriter
             if (there.AsSpan().SequenceEqual(bytes))
                 return true;
 
-            problems.Add($"{owner[gamePath]} and {name} both change {Path.GetFileName(gamePath)}. Leave one of them out.");
+            problems.Add($"{owner[gamePath]} and {name} both change {Path.GetFileName(gamePath)}. Leave one of them out, or put one on another item: press Change, then Lands on.");
             return false;
         }
 
@@ -80,23 +227,7 @@ public static partial class StitchWriter
         return true;
     }
 
-    private static bool Copy(string gamePath, IReadOnlyDictionary<string, string> files, Func<string, string, byte[]?> read,
-        Dictionary<string, byte[]> into, Dictionary<string, string> owner, string name, List<string> problems)
-    {
-        // Only files on disk come from a mod. The others are the game's own.
-        if (!files.TryGetValue(gamePath, out var file) || !Path.IsPathRooted(file))
-            return false;
-
-        if (read(file, gamePath) is not { Length: > 0 } bytes)
-        {
-            problems.Add($"{name}: {Path.GetFileName(gamePath)} could not be read");
-            return false;
-        }
-
-        return Put(gamePath, bytes, into, owner, name, problems);
-    }
-
-    /// <summary>The id in a game path that says which item, tail or ears it is, such as e0052, a0012, t0004 or z0001. Null for anything else.</summary>
+    /// <summary>The id in a game path that says which item, tail or ears it is, such as e0052, a0012, t0004, z0001, or h0110 for hair. Null for anything else.</summary>
     public static string? IdOf(string gamePath)
         => IdRegex().Match(gamePath.Replace('\\', '/')) is { Success: true } found ? found.Groups["id"].Value.ToLowerInvariant() : null;
 
@@ -104,9 +235,22 @@ public static partial class StitchWriter
     public static string MoveTo(string gamePath, string from, string to)
         => gamePath.Replace('\\', '/').ToLowerInvariant().Replace(from, to);
 
-    /// <summary>Whether a piece can be moved onto this id: the same kind, such as a top onto another top, or a tail onto another tail.</summary>
-    public static bool SameKind(string from, string to)
-        => from.Length == 5 && to.Length == 5 && from[0] == to[0] && to[1..].All(char.IsAsciiDigit);
+    /// <summary>Where a piece goes on another item, also one of another slot, such as a ring that goes on glasses.</summary>
+    /// <param name="slot">As in the names of models, such as "met". Glasses use that of hats.</param>
+    public static string TargetPath(string gamePath, string id, string slot)
+    {
+        if (id[0] is not ('e' or 'a'))
+            return MoveTo(gamePath, IdOf(gamePath)!, id);
+
+        return $"chara/{(id[0] == 'a' ? "accessory" : "equipment")}/{id}/model/c{ModelMeshLoader.ModelRace(gamePath):D4}{id}_{slot}.mdl";
+    }
+
+    /// <summary>Whether two models are in the same slot. Hats and glasses are not, although they are named the same.</summary>
+    public static bool SameSlot(string one, string other)
+    {
+        var (a, b) = (ModModels.KeyOf(one), ModModels.KeyOf(other));
+        return a.Split('_')[^1] == b.Split('_')[^1] && ModModels.IsGlasses(a) == ModModels.IsGlasses(b);
+    }
 
     /// <summary>
     /// Moves a model onto another item, tail or ears, the same way the item swap of Penumbra does: the names of its materials
@@ -116,68 +260,74 @@ public static partial class StitchWriter
     /// <param name="model">The model, already fitted.</param>
     /// <param name="files">The files of the mod it came from.</param>
     /// <param name="read">Reads a file of a mod or of the game: the file, and its game path.</param>
+    /// <param name="target">Where it goes, see <see cref="TargetPath"/>.</param>
+    /// <param name="number">A number no other piece of this mod has.</param>
     /// <returns>Where the model goes now.</returns>
-    public static string? Move(string gamePath, byte[] model, string to, IReadOnlyDictionary<string, string> files, Func<string, string, byte[]?> read,
+    /// <exception cref="InvalidOperationException">It does not fit in the other slot.</exception>
+    public static string? Move(string gamePath, byte[] model, string target, int number, IReadOnlyDictionary<string, string> files, Func<string, string, byte[]?> read,
         Dictionary<string, byte[]> into, Dictionary<string, string> owner, string name, List<string> problems)
     {
         gamePath = gamePath.Replace('\\', '/').ToLowerInvariant();
-        if (IdOf(gamePath) is not { } from || !SameKind(from, to))
+        if (IdOf(gamePath) is not { } from || IdOf(target) is not { } to)
         {
-            problems.Add($"{name} can not be moved onto {to}");
+            problems.Add($"{name} can not be moved there");
             return null;
         }
 
+        if (!SameSlot(gamePath, target))
+            model = ModelJoiner.ForOtherSlot(NoSkin(model, target, name, problems));
         var mdl = new MdlFile(model);
-        var target = MoveTo(gamePath, from, to);
-        var (oldFolder, newFolder) = (Folder(gamePath), Folder(target));
-        var materials = new List<(string Old, string New)>();
+        var newFolder = Folder(target);
+        var used = ModelJoiner.UsedMaterials(mdl);
+        var materials = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < mdl.Materials.Length; i++)
         {
             var material = mdl.Materials[i];
-            if (SkinRegex().IsMatch(material) || material.Contains("chara/", StringComparison.OrdinalIgnoreCase))
+            if (!used.Contains(material) || SkinRegex().IsMatch(material) || material.Contains("chara/", StringComparison.OrdinalIgnoreCase) || !material.Contains('.'))
                 continue;
 
-            var renamed = material.Replace(from, to, StringComparison.OrdinalIgnoreCase);
-            materials.Add((material, renamed));
-            mdl.Materials[i] = renamed;
+            var source = SourceOf(gamePath, Path.GetFileName(material), files, read);
+            var renamed = NameOn(target, Path.GetFileName(material).Replace(from, to, StringComparison.OrdinalIgnoreCase));
+            // Two materials that would get the same name keep apart.
+            for (var n = 2; materials.TryGetValue(renamed, out var other) && other != source; n++)
+                renamed = NameOn(target, Path.GetFileName(material).Replace(from, to, StringComparison.OrdinalIgnoreCase)).Replace(".mtrl", $"_{n}.mtrl");
+            materials[renamed] = source;
+            mdl.Materials[i] = "/" + renamed;
         }
+
+        // The game wants every material in the list, also those of parts that are gone.
+        if (Array.FindIndex(mdl.Materials, m => materials.ContainsKey(Path.GetFileName(m))) is >= 0 and var first)
+            mdl.Materials = mdl.Materials.Select(m => used.Contains(m) || materials.ContainsKey(Path.GetFileName(m)) ? m : mdl.Materials[first]).ToArray();
 
         mdl.Bones = mdl.Bones.Select(ModelJoiner.CommonBone).ToArray();
 
         if (!Put(target, mdl.Write(), into, owner, name, problems))
             return null;
 
-        foreach (var (old, renamed) in materials.Distinct())
+        foreach (var (renamed, source) in materials)
         {
-            // The version of the material the mod has, else the one of the game.
-            var file = Path.GetFileName(old);
-            var source = files.Keys.Where(k => k.EndsWith("/" + file, StringComparison.OrdinalIgnoreCase) && k.StartsWith(oldFolder + "/", StringComparison.OrdinalIgnoreCase))
-                .OrderBy(k => k.Contains("/v0001/") ? 0 : 1).ThenBy(k => k, StringComparer.Ordinal).FirstOrDefault()
-                ?? $"{oldFolder}/material/v0001/{file}".ToLowerInvariant();
             if (read(files.GetValueOrDefault(source, source), source) is not { Length: > 0 } bytes)
             {
-                problems.Add($"{name}: its material {file} could not be found");
+                problems.Add($"{name}: its material {Path.GetFileName(source)} could not be found");
                 continue;
             }
 
-            if (!Put($"{newFolder}/material/v0001/{Path.GetFileName(renamed)}", bytes, into, owner, name, problems))
-                continue;
-
-            try
-            {
-                foreach (var texture in new MtrlFile(bytes).Textures)
-                {
-                    if (texture.Path.Length > 0 && files.ContainsKey(texture.Path))
-                        Copy(texture.Path, files, read, into, owner, name, problems);
-                }
-            }
-            catch (Exception)
-            {
-                problems.Add($"{name}: a material could not be read, so its textures may be missing");
-            }
+            Put($"{newFolder}/material/v0001/{renamed}", WithTextures(bytes, $"_p{number}", true, files, read, into, owner, name, problems), into, owner, name, problems);
         }
 
         return target;
+    }
+
+    /// <summary>
+    /// The game only finds the skin of the body for clothes. On jewelry, glasses, hair and tails it looks for a skin that does not exist, so skin stays out there.
+    /// </summary>
+    private static byte[] NoSkin(byte[] model, string target, string name, List<string> problems)
+    {
+        if (IdOf(target) is ['e', ..] && !ModModels.IsGlasses(ModModels.KeyOf(target)) || !ModelJoiner.UsedMaterials(new MdlFile(model)).Any(m => SkinRegex().IsMatch(m)))
+            return model;
+
+        problems.Add($"{name} has bits of skin, which only work on clothes, so those are left out");
+        return ModelJoiner.Without(model, m => SkinRegex().IsMatch(m));
     }
 
     /// <summary>Whether another tail or ears are in this spot of the new mod already, so this one has to be joined with them.</summary>
@@ -198,13 +348,11 @@ public static partial class StitchWriter
     {
         gamePath = gamePath.Replace('\\', '/').ToLowerInvariant();
         target = target.Replace('\\', '/').ToLowerInvariant();
-        string Renamed(string path)
-            => path.Insert(path.LastIndexOf('.'), $"_s{number}");
-
+        if (foreign)
+            model = NoSkin(model, target, name, problems);
         var mdl = new MdlFile(model);
-        var (oldFolder, newFolder) = (Folder(gamePath), Folder(target));
         var used = ModelJoiner.UsedMaterials(mdl);
-        var folders = MaterialFolders(target, into, read);
+        var folders = MaterialFolders(target, new MdlFile(into[target]).Materials, into, read);
         for (var i = 0; i < mdl.Materials.Length; i++)
         {
             var material = mdl.Materials[i];
@@ -212,37 +360,19 @@ public static partial class StitchWriter
                 continue;
 
             var file = Path.GetFileName(material);
-            var source = files.Keys.Where(k => k.EndsWith("/" + file, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(k => k.StartsWith(oldFolder + "/", StringComparison.OrdinalIgnoreCase) ? 0 : 1).ThenBy(k => k.Contains("/v0001/") ? 0 : 1).ThenBy(k => k, StringComparer.Ordinal)
-                .FirstOrDefault() ?? $"{oldFolder}/material/v0001/{file}".ToLowerInvariant();
+            var source = SourceOf(gamePath, file, files, read);
             if (read(files.GetValueOrDefault(source, source), source) is not { Length: > 0 } bytes)
             {
                 problems.Add($"{name}: its material {file} could not be found");
                 continue;
             }
 
-            var mtrl = new MtrlFile(bytes);
-            for (var t = 0; t < mtrl.Textures.Length; t++)
-            {
-                var texture = mtrl.Textures[t].Path;
-                // Textures of the game itself stay where they are.
-                if (!texture.Contains('.') || !files.TryGetValue(texture, out var onDisk) || !Path.IsPathRooted(onDisk))
-                    continue;
-
-                if (read(onDisk, texture) is not { Length: > 0 } picture)
-                {
-                    problems.Add($"{name}: {Path.GetFileName(texture)} could not be read");
-                    continue;
-                }
-
-                if (Put(Renamed(texture), picture, into, owner, name, problems))
-                    mtrl.Textures[t].Path = Renamed(texture).ToLowerInvariant();
-            }
-
-            mdl.Materials[i] = Renamed(material);
-            var written = mtrl.Write();
-            foreach (var version in folders)
-                Put($"{newFolder}/material/v{version:D4}/{Renamed(file)}", written, into, owner, name, problems);
+            // The number keeps names apart from those that are there, and the place in the list from each other.
+            var renamed = NameOn(target, file).Replace(".mtrl", $"_s{number}{(char)('a' + i % 26)}.mtrl");
+            mdl.Materials[i] = "/" + renamed;
+            var written = WithTextures(bytes, $"_s{number}", true, files, read, into, owner, name, problems);
+            foreach (var folder in folders)
+                Put($"{folder}/{renamed}", written, into, owner, name, problems);
         }
 
         try
@@ -258,14 +388,24 @@ public static partial class StitchWriter
     }
 
     /// <summary>
-    /// The numbers of the material folders the game can look in for an item: every color of an item can have its own.
-    /// Tails and ears only have the first.
+    /// The folders the game can look in for the materials of a model. Every color of an item can have its own,
+    /// and many hairstyles use the folder of another race. Tails and ears only have one.
     /// </summary>
-    private static SortedSet<int> MaterialFolders(string target, IReadOnlyDictionary<string, byte[]> into, Func<string, string, byte[]?> read)
+    /// <param name="own">The materials the model has already.</param>
+    private static List<string> MaterialFolders(string target, IEnumerable<string> own, IReadOnlyDictionary<string, byte[]> into, Func<string, string, byte[]?> read)
     {
+        var id = IdOf(target);
+        if (id is ['h', ..])
+        {
+            var race = ModelMeshLoader.ModelRace(target);
+            var races = own.Select(m => HairRaceRegex().Match(m)).Where(m => m.Success).Select(m => ushort.Parse(m.Groups[1].Value))
+                .Append(race).Append((ushort)global::Penumbra.GameData.Data.MaterialHandling.GetGameGenderRace((GenderRace)race, ushort.Parse(id[1..])));
+            return races.Distinct().Select(r => $"chara/human/c{r:D4}/obj/hair/{id}/material/v0001").ToList();
+        }
+
         var found = new SortedSet<int> { 1 };
-        if (IdOf(target) is not ['e' or 'a', ..])
-            return found;
+        if (id is not ['e' or 'a', ..])
+            return [$"{Folder(target)}/material/v0001"];
 
         var folder = Folder(target) + "/material/v";
         foreach (var path in into.Keys.Where(k => k.StartsWith(folder, StringComparison.Ordinal) && k.Length > folder.Length + 4))
@@ -275,8 +415,18 @@ public static partial class StitchWriter
         }
 
         found.UnionWith(Entries(target, read).Select(e => (int)e.Entry[0]).Where(v => v > 0));
-        return found;
+        return found.Select(v => $"{folder}{v:D4}").ToList();
     }
+
+    /// <summary>Where the game itself has a material of a model. Not every item has one in the first folder.</summary>
+    private static string OfGame(string gamePath, string file, Func<string, string, byte[]?> read)
+    {
+        var folders = MaterialFolders(gamePath, [file], new Dictionary<string, byte[]>(), read).Select(f => $"{f}/{file}".ToLowerInvariant()).ToList();
+        return folders.FirstOrDefault(f => read(f, f) is { Length: > 0 }) ?? folders[0];
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"mt_c(\d{4})h\d{4}", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex HairRaceRegex();
 
     /// <summary>What the game knows about every color of an item: six bytes for each, from its .imc file.</summary>
     private static List<(int Variant, byte[] Entry)> Entries(string gamePath, Func<string, string, byte[]?> read)
@@ -310,7 +460,15 @@ public static partial class StitchWriter
     public static List<JObject> Carry(string gamePath, string target, IEnumerable<JObject> changes)
     {
         var found = new List<JObject>();
-        if (ModModels.TargetOf(ModModels.KeyOf(gamePath)) is not { } from || ModModels.TargetOf(ModModels.KeyOf(target)) is not { } to)
+        // For hair: how it swings, and which parts are on.
+        if (IdOf(gamePath) is ['h', ..] hair && hair == IdOf(target))
+        {
+            var number = int.Parse(hair[1..]).ToString();
+            return changes.Where(c => c["Manipulation"] is JObject what && (string?)what["Slot"] == "Hair"
+                && ((string?)c["Type"] == "Est" && (string?)what["SetId"] == number || (string?)c["Type"] is "Atr" or "Shp" && (what["Id"] == null || (string?)what["Id"] == number))).ToList();
+        }
+
+        if (ModModels.TargetOf(ModModels.KeyOf(gamePath)) is not { } from || ModModels.TargetOf(ModModels.KeyOf(target)) is not { } to || !SameSlot(gamePath, target))
             return found;
 
         var moved = from.Id != to.Id;
@@ -427,7 +585,7 @@ public static partial class StitchWriter
     private static string Folder(string gamePath)
         => gamePath[..Math.Max(0, gamePath.IndexOf("/model/", StringComparison.OrdinalIgnoreCase))];
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"^chara/(?:equipment/(?<id>e\d{4})|accessory/(?<id>a\d{4})|human/c\d{4}/obj/(?:tail/(?<id>t\d{4})|zear/(?<id>z\d{4})))/model/", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    [System.Text.RegularExpressions.GeneratedRegex(@"^chara/(?:equipment/(?<id>e\d{4})|accessory/(?<id>a\d{4})|human/c\d{4}/obj/(?:tail/(?<id>t\d{4})|zear/(?<id>z\d{4})|hair/(?<id>h\d{4})))/model/", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
     private static partial System.Text.RegularExpressions.Regex IdRegex();
 
     // The skin of the body, which a model of clothes can bring along. It is found by its own name, wherever the model is.

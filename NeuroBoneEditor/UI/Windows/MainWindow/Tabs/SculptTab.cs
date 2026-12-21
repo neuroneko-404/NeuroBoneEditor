@@ -154,6 +154,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         {
             _stitchPage = stitch;
             Pick(null);
+            // The hair you wear is only a piece in NeuroStitch.
+            if (_mesh != null && OpenClothes.Any(c => c.Item.Mod.Length == 0))
+                LoadItems(true);
         }
 
         if (_fitPage != fit && !_moving && !_painting && !_fitting)

@@ -186,6 +186,30 @@ public sealed class SculptLive : IDisposable
         return string.Empty;
     }
 
+    /// <summary>What the character uses for a path of the game now: the file of a mod, or the path itself.</summary>
+    public string Resolve(string gamePath)
+        => new ResolvePlayerPath(_pi).Invoke(gamePath);
+
+    /// <summary>The folders of the mods that change any of these paths now. The sculpt on the character does not count.</summary>
+    public List<string> ModsOf(Sources sources, IEnumerable<string> gamePaths)
+    {
+        if (_active)
+            new RemoveTemporaryMod(_pi).Invoke(Tag, _collection, Priority);
+        try
+        {
+            return gamePaths.Select(p => ModOf(sources, Resolve(p))).OfType<string>().Distinct().ToList();
+        }
+        finally
+        {
+            if (_active)
+                new AddTemporaryMod(_pi).Invoke(Tag, _collection, _paths, string.Empty, Priority);
+        }
+    }
+
+    /// <summary>The folder of the mod a file belongs to. Null for files of the game.</summary>
+    public static string? ModOf(Sources sources, string file)
+        => Path.IsPathRooted(file) && Path.GetRelativePath(sources.ModFolder, file).Replace('\\', '/').Split('/') is { Length: > 1 } parts && parts[0] != ".." && !Path.IsPathRooted(parts[0]) ? parts[0] : null;
+
     /// <summary>Adds a mod written into the folder of Penumbra, and turns it on, over the mods it was made from.</summary>
     /// <param name="from">The folders of the mods it was made from.</param>
     /// <returns>What to tell the user if something went wrong, or empty.</returns>
@@ -446,10 +470,9 @@ public sealed class SculptLive : IDisposable
                 => found.GroupBy(f => f.Id).Select(g => (Name: string.Join(", ", g.Select(f => f.Name).Distinct().Order().Take(3)) + (g.Select(f => f.Name).Distinct().Count() > 3 ? " and more" : string.Empty), Id: g.Key))
                 .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
             known = Listed();
-            // Glasses are not items but have a list of their own. Both are offered for a hat or glasses, glasses first.
-            if (slot == "met")
+            // Glasses are not items but have a list of their own.
+            if (slot == "gls")
             {
-                found.Clear();
                 try
                 {
                     foreach (var glasses in _data.GetExcelSheet<Lumina.Excel.Sheets.Glasses>())
@@ -464,7 +487,7 @@ public sealed class SculptLive : IDisposable
                     _logger.Warning($"Could not read the glasses of the game: {ex.Message}");
                 }
 
-                known = [.. Listed().Select(g => ($"Glasses: {g.Name}", g.Id)), .. known];
+                known = Listed();
             }
 
             _items[slot] = known;

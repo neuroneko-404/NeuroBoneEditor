@@ -7,6 +7,7 @@ using NeuroBoneEditor.Core.Helpers;
 using NeuroBoneEditor.Features;
 using NeuroBoneEditor.Features.Sculpt;
 using NeuroBoneEditor.UI.Windows.Controls;
+using Penumbra.GameData.Enums;
 using Penumbra.GameData.Files;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs;
@@ -20,8 +21,15 @@ public sealed partial class SculptTab
     private string _stitchName = string.Empty;
     private string _stitchMessage = string.Empty;
     // Where a piece lands in the new mod, when not on its own item: the id, such as e6178 or t0001, and a name for it.
-    private readonly Dictionary<(SculptItem Item, string Key), (string Id, string Name)> _stitchOnto = new();
+    private readonly Dictionary<(SculptItem Item, string Key), (string Id, string Name, string Slot)> _stitchOnto = new();
     private string _ontoSearch = string.Empty;
+    private string _ontoSlot = "met";
+
+    private static readonly (string Slot, string Name)[] OntoSlots =
+    [
+        ("met", "Hat"), ("gls", "Glasses"), ("top", "Top"), ("glv", "Gloves"), ("dwn", "Legs"), ("sho", "Shoes"),
+        ("ear", "Earrings"), ("nek", "Necklace"), ("wrs", "Bracelets"), ("rir", "Right ring"), ("ril", "Left ring"),
+    ];
     private SculptPiece? _ontoPiece;
     // The list is opened outside the row of the piece, so it has the same name where it is opened and drawn.
     private bool _openOnto;
@@ -88,7 +96,9 @@ public sealed partial class SculptTab
         Im.Line.Spacing();
         NeuroStyle.Note("Wear a hat and a top as one item: press Change at the hat, then Sew onto, and pick the top. Now the hat comes with the top, and your hat slot is free.");
         Im.Line.Spacing();
-        NeuroStyle.Note("Put it on another item: press Change, then Lands on, and pick an item of the game. Wear that item to see it.");
+        NeuroStyle.Note("Add something to your hair: open What I wear, press Change at the piece, then Sew onto, and pick your hair.");
+        Im.Line.Spacing();
+        NeuroStyle.Note("Put it on another item: press Change, then Lands on, and pick an item of the game. You can also pick another slot, such as a ring that becomes glasses. Wear that item to see it.");
         Im.Line.Spacing();
         NeuroStyle.Note("Leave out a bow or belt: use Show / hide, at the top right of the view.");
         Im.Line.Spacing();
@@ -138,8 +148,26 @@ public sealed partial class SculptTab
 
     private void DrawStitchPieces()
     {
-        // Hair is not made for an item, so it can not be stitched.
         var shown = _pieces.Where(p => !p.Item.Hidden.Contains(p.Key)).ToList();
+        // The hair you wear only comes along when you ask for it, such as by sewing something onto it.
+        foreach (var hair in shown.Where(p => p.IsHair && p.Item.Mod.Length == 0 && _stitchSeen.Add((p.Item, p.Key))))
+            _stitchOut.Add((hair.Item, hair.Key));
+        foreach (var piece in shown.Where(p => !_loadingItems && !_fitting && (p.Slot is "til" or "zer") && (p.Item.Mod.Length > 0 || shown.Any(o => o.Slot == p.Slot && o.Item.Mod.Length > 0))
+            && _stitchSeen.Add((p.Item, p.Key))))
+        {
+            // Your own tail steps aside for one of a mod, which goes on the tail you have, or you would not see it.
+            if (piece.Item.Mod.Length == 0)
+            {
+                _stitchOut.Add((piece.Item, piece.Key));
+            }
+            else if (WornSpot(piece) is { } worn && worn != StitchWriter.IdOf(piece.Source.GamePath))
+            {
+                _stitchOnto[(piece.Item, piece.Key)] = (worn, $"{(worn[0] == 't' ? "tail" : "ears")} {int.Parse(worn[1..])}, the one you have", piece.Slot);
+            }
+
+            if (piece.Slot == "til" && !_stitchOut.Contains((piece.Item, piece.Key)))
+                OneOfEach(piece);
+        }
         if (shown.Count == 0)
         {
             NeuroStyle.Note("Nothing here yet: open a mod first.");
@@ -162,7 +190,11 @@ public sealed partial class SculptTab
             if (Im.Checkbox($"{piece.Label}", ref inside))
             {
                 if (inside)
+                {
                     _stitchOut.Remove((piece.Item, piece.Key));
+                    if (piece.Slot == "til")
+                        OneOfEach(piece);
+                }
                 else
                 {
                     _stitchOut.Add((piece.Item, piece.Key));
@@ -195,9 +227,16 @@ public sealed partial class SculptTab
     private void DrawStitchChange(SculptPiece piece)
     {
         using var busy = Im.Disabled(_loadingItems || _fitting);
-        if (HostOf(piece) == null)
-            DrawLandsOn(piece);
-        DrawSewOnto(piece);
+        if (piece.IsHair)
+        {
+            NeuroStyle.Note("Hair stays your hair. To add something to it, press Change at that piece, then Sew onto, and pick your hair.");
+        }
+        else
+        {
+            if (HostOf(piece) == null)
+                DrawLandsOn(piece);
+            DrawSewOnto(piece);
+        }
 
         var third = WideButton(3);
         foreach (var (tool, name) in (ReadOnlySpan<(SculptTool, string)>)[(SculptTool.Move, "Move"), (SculptTool.Rotate, "Turn"), (SculptTool.Scale, "Size")])
@@ -248,29 +287,34 @@ public sealed partial class SculptTab
         CtrlHelper.AddHoverText("Makes a new mod in Penumbra with these pieces, the way you see them here, and turns it on.\nTheir materials and textures are copied along.");
         if (_stitchMessage.Length > 0)
             Im.TextWrapped(_stitchMessage);
+        if (!_stitchBroken)
+            return;
+
+        using (Im.Disabled(pieces.Count == 0 || _loadingItems || IsBusy || _moving || _sources == null))
+        {
+            if (NeuroStyle.Button("Make it anyway", "stitchanyway", NeuroStyle.Choice, WideButton(1)))
+                Stitch(pieces, true);
+        }
+        CtrlHelper.AddHoverText("Makes the new mod without the missing file. That part will likely not show in the game, the rest does.");
     }
 
     // Pieces that are sewn onto another one, and that other one.
     private readonly Dictionary<(SculptItem Item, string Key), (SculptItem Item, string Key)> _stitchInto = new();
     private bool _openInto;
+    private readonly HashSet<(SculptItem Item, string Key)> _stitchSeen = new();
+    private bool _stitchBroken;
 
     /// <summary>The piece this one is sewn onto, or null if it is on its own. Also null while that other one is not in the new mod.</summary>
     private SculptPiece? HostOf(SculptPiece piece)
         => _stitchInto.TryGetValue((piece.Item, piece.Key), out var host) ? StitchPieces().FirstOrDefault(p => (p.Item, p.Key) == host) : null;
 
-    /// <summary>Clothes and jewelry can hold other pieces. A piece that is sewn onto another one itself can not.</summary>
+    /// <summary>Any piece can hold other pieces, also a tail or hair, and also one that is not ticked yet. A piece that is sewn onto another one itself can not.</summary>
     private List<SculptPiece> HostsFor(SculptPiece piece)
-        => StitchPieces().Where(p => p != piece && StitchWriter.IdOf(p.Source.GamePath) is ['e' or 'a', ..] && !_stitchInto.ContainsKey((p.Item, p.Key))).ToList();
+        => _pieces.Where(p => p != piece && !p.Item.Hidden.Contains(p.Key) && StitchWriter.IdOf(p.Source.GamePath) != null && HostOf(p) == null).ToList();
 
     private void DrawSewOnto(SculptPiece piece)
     {
-        if (StitchWriter.IdOf(piece.Source.GamePath) == null)
-        {
-            NeuroStyle.Note("Hair can not be stitched yet. It is left out.");
-            return;
-        }
-
-        if (_stitchInto.ContainsValue((piece.Item, piece.Key)))
+        if (StitchPieces().Any(p => HostOf(p) == piece))
         {
             NeuroStyle.Note("Another piece is sewn onto this one.");
             return;
@@ -278,7 +322,7 @@ public sealed partial class SculptTab
 
         if (NeuroStyle.Button(HostOf(piece) is { } host ? $"Sew onto: {host.Label}" : "Sew onto: nothing", "sewonto", NeuroStyle.Choice, WideButton(1)))
             _openInto = true;
-        CtrlHelper.AddHoverText("Makes this piece part of another one, so you wear both with one item.\nFor example a hat that comes with a top: then your hat slot is free.\n\nThe game can show 10 materials in one item. With more it tells you, and then you hide some parts.");
+        CtrlHelper.AddHoverText("Makes this piece part of another one, so you wear both with one item.\nFor example a hat that comes with a top: then your hat slot is free. Or a clip that is part of your hair.\n\nThe game can show 10 materials in one item. With more it tells you, and then you hide some parts.");
     }
 
     private void DrawSewOntoMenu()
@@ -302,11 +346,17 @@ public sealed partial class SculptTab
         {
             using var id = Im.Id.Push($"{host.Item.GetHashCode()}{host.Key}");
             if (Im.Selectable($"{host.Label}: {host.Item.Name}", HostOf(piece) == host))
+            {
                 _stitchInto[key] = (host.Item, host.Key);
+                _stitchOut.Remove((host.Item, host.Key));
+                _stitchInto.Remove((host.Item, host.Key));
+            }
         }
 
         if (hosts.Count == 0)
-            NeuroStyle.TipNote("Tick another piece of clothes or jewelry first.");
+            NeuroStyle.TipNote("Open another mod or What I wear first.");
+        Im.Separator();
+        NeuroStyle.TipNote("These are the pieces you have open. To put it on something you do not have open, such as glasses, use Lands on.");
     }
 
     /// <summary>
@@ -318,9 +368,8 @@ public sealed partial class SculptTab
         if (piece.Slot != "til" || OpenClothes.FirstOrDefault(p => p.Item == piece.Item) is not { } preset)
             return;
 
-        var onHead = _onHead.GetValue(piece.Part, part => ModelMeshLoader.PartsOnHead(part));
-        var parts = piece.Part.PartNames.Select((p, i) => (p.Id, Head: onHead[i], ByMod: piece.ModTurnsOff(p.Attributes))).Where(p => !p.ByMod).ToList();
-        if (parts.All(p => p.Head) || !parts.Any(p => p.Head))
+        var both = PartsOfTail(piece);
+        if (both.Ears.Count == 0 || both.Tail.Count == 0)
             return;
 
         using var disabled = Im.Disabled(_fitting || _painting || _loadingItems);
@@ -328,17 +377,89 @@ public sealed partial class SculptTab
         {
             if (!head)
                 Im.Line.Same();
-            var these = parts.Where(p => p.Head == head).ToList();
-            var on = these.Any(p => !piece.IsOff(p.Id));
+            var these = head ? both.Ears : both.Tail;
+            var on = Shows(piece, these);
             if (Im.Checkbox(head ? "Ears" : "Tail", ref on))
             {
                 foreach (var part in these)
-                    piece.Switch(part.Id, on);
+                    piece.Switch(part, on);
                 AfterHiding(preset);
+                // You have one tail and one pair of ears, so the ones of another mod make room.
+                if (on)
+                {
+                    foreach (var other in OtherTails(piece))
+                        Snip(other, head);
+                }
             }
             CtrlHelper.AddHoverText(head
                 ? "This tail mod has ears in it. Take the tick away to snip the ears off."
                 : "Take the tick away to snip the tail off and keep only the ears.\nThen open another tail mod too: both are stitched into one.");
+        }
+
+        if (OtherTails(piece).Count > 0)
+            NeuroStyle.Note("You get one pair of ears and one tail. Tick the ones you want, the others make room.");
+    }
+
+    /// <summary>The parts of a tail model that are ears, and those that are the tail. Parts the mod itself hides do not count.</summary>
+    private (List<string> Ears, List<string> Tail) PartsOfTail(SculptPiece piece)
+    {
+        var onHead = _onHead.GetValue(piece.Part, part => ModelMeshLoader.PartsOnHead(part));
+        var parts = piece.Part.PartNames.Select((p, i) => (p.Id, Head: onHead[i], ByMod: piece.ModTurnsOff(p.Attributes))).Where(p => !p.ByMod).ToList();
+        return (parts.Where(p => p.Head).Select(p => p.Id).ToList(), parts.Where(p => !p.Head).Select(p => p.Id).ToList());
+    }
+
+    private static bool Shows(SculptPiece piece, List<string> parts)
+        => parts.Any(p => !piece.IsOff(p));
+
+    /// <summary>The other tails that go into the same spot as this one, so they become one with it.</summary>
+    private List<SculptPiece> OtherTails(SculptPiece piece)
+    {
+        string? Spot(SculptPiece p)
+            => _stitchOnto.TryGetValue((p.Item, p.Key), out var onto) ? onto.Id : StitchWriter.IdOf(p.Source.GamePath);
+        return StitchPieces().Where(p => p != piece && p.Slot == "til" && HostOf(p) == null && Spot(p) == Spot(piece)
+            && ModelMeshLoader.ModelRace(p.Source.GamePath) == ModelMeshLoader.ModelRace(piece.Source.GamePath)).ToList();
+    }
+
+    /// <summary>Snips the ears or the tail off a tail model. If nothing would be left of it, it is left out instead.</summary>
+    private void Snip(SculptPiece piece, bool ears)
+    {
+        var both = PartsOfTail(piece);
+        var (off, rest) = ears ? (both.Ears, both.Tail) : (both.Tail, both.Ears);
+        if (!Shows(piece, off))
+            return;
+
+        if (!Shows(piece, rest) || OpenClothes.FirstOrDefault(p => p.Item == piece.Item) is not { } preset)
+        {
+            _stitchOut.Add((piece.Item, piece.Key));
+            return;
+        }
+
+        foreach (var part in off)
+            piece.Switch(part, false);
+        AfterHiding(preset);
+    }
+
+    /// <summary>Two tail mods often both have ears and a tail. Together that is double, and too much for the game, so one of each is kept.</summary>
+    private void OneOfEach(SculptPiece piece)
+    {
+        foreach (var other in OtherTails(piece))
+        {
+            var (mine, theirs) = (PartsOfTail(piece), PartsOfTail(other));
+            var (ears, tail) = (Shows(piece, mine.Ears) && Shows(other, theirs.Ears), Shows(piece, mine.Tail) && Shows(other, theirs.Tail));
+            if (ears && tail)
+            {
+                // The one that was there first keeps its tail, the new one brings the ears.
+                Snip(other, true);
+                Snip(piece, false);
+            }
+            else if (ears)
+            {
+                Snip(Shows(piece, mine.Tail) ? piece : other, true);
+            }
+            else if (tail)
+            {
+                Snip(Shows(piece, mine.Ears) ? piece : other, false);
+            }
         }
     }
 
@@ -356,6 +477,9 @@ public sealed partial class SculptTab
         {
             _ontoPiece = piece;
             _ontoSearch = string.Empty;
+            _ontoSlot = _stitchOnto.TryGetValue((piece.Item, piece.Key), out var picked) && picked.Id[0] is 'e' or 'a'
+                ? ModModels.IsGlasses($"{picked.Id}_{picked.Slot}") ? "gls" : picked.Slot
+                : own[0] is 'e' or 'a' ? OwnSlot(piece) : "gls";
             _openOnto = true;
         }
         CtrlHelper.AddHoverText(own[0] is 't' or 'z'
@@ -363,6 +487,27 @@ public sealed partial class SculptTab
             : "Which item of the game it shows up on. Wear that item, glamour or not, to see it.\n"
             + "Handy when two pieces would take the same spot.\nAll colors of that item show this piece. Best is an item that looks a bit alike, such as a top without sleeves for a top without sleeves.");
     }
+
+    /// <summary>The tail or ears the character has now, such as t0003, for a piece of the same kind and race.</summary>
+    private string? WornSpot(SculptPiece piece)
+        => _sources?.Worn.Concat(_sources.Body).Select(w => w.GamePath).FirstOrDefault(p => p.EndsWith($"_{piece.Slot}.mdl", StringComparison.OrdinalIgnoreCase)
+            && ModelMeshLoader.ModelRace(p) == ModelMeshLoader.ModelRace(piece.Source.GamePath)) is { } path ? StitchWriter.IdOf(path) : null;
+
+    /// <summary>The tails or ears the game has for the race of a piece. Au Ra also have some from 101.</summary>
+    private List<string> Spots(SculptPiece piece, string own)
+    {
+        var race = ModelMeshLoader.ModelRace(piece.Source.GamePath);
+        if (_spots.TryGetValue((race, own[0]), out var known))
+            return known;
+
+        return _spots[(race, own[0])] = Enumerable.Range(1, 20).Concat(Enumerable.Range(101, 20)).Select(n => $"{own[0]}{n:D4}")
+            .Where(id => StitchWriter.MoveTo(piece.Source.GamePath, own, id) is var path && _live.ReadFile(path, path) is { Length: > 0 }).ToList();
+    }
+
+    private readonly Dictionary<(ushort Race, char Kind), List<string>> _spots = new();
+
+    private static string OwnSlot(SculptPiece piece)
+        => ModModels.IsGlasses(piece.Key) ? "gls" : piece.Slot;
 
     private void DrawLandsOnMenu()
     {
@@ -379,10 +524,12 @@ public sealed partial class SculptTab
         var key = (piece.Item, piece.Key);
         void Pick(string id, string name)
         {
-            if (id == own)
+            if (id == own && (own[0] is 't' or 'z' || name == own || _ontoSlot == OwnSlot(piece)))
                 _stitchOnto.Remove(key);
+            else if (own[0] is 't' or 'z' && id[0] == own[0])
+                _stitchOnto[key] = (id, name, piece.Slot);
             else
-                _stitchOnto[key] = (id, name);
+                _stitchOnto[key] = (id, $"{OntoSlots.First(s => s.Slot == _ontoSlot).Name}: {name}", _ontoSlot == "gls" ? "met" : _ontoSlot);
             Im.Popup.CloseCurrent();
         }
 
@@ -390,15 +537,32 @@ public sealed partial class SculptTab
         if (own[0] is 't' or 'z')
         {
             var kind = own[0] == 't' ? "Tail" : "Ears";
-            for (var shape = 1; shape <= 4; shape++)
+            var worn = WornSpot(piece);
+            foreach (var id in Spots(piece, own))
             {
-                var id = $"{own[0]}{shape:D4}";
-                if (Im.Selectable(id == own ? $"{kind} {shape} (its own)" : $"{kind} {shape}", id == current))
+                var shape = int.Parse(id[1..]);
+                if (Im.Selectable($"{kind} {shape}{(id == worn ? " (you have this one)" : id == own ? " (its own)" : string.Empty)}", id == current))
                     Pick(id, $"{kind.ToLowerInvariant()} {shape} ({id})");
             }
 
-            return;
+            Im.Separator();
+            NeuroStyle.TipNote("Or wear it as an item:");
         }
+
+        // Any slot will do, such as a ring that goes on glasses.
+        Im.Item.SetNextWidth(360f * Im.Style.GlobalScale);
+        using (var slots = Im.Combo.Begin("##ontoslot"u8, $"Slot: {OntoSlots.First(s => s.Slot == _ontoSlot).Name}", ComboFlags.HeightLargest))
+        {
+            if (slots)
+            {
+                foreach (var (slot, name) in OntoSlots)
+                {
+                    if (Im.Selectable(name, slot == _ontoSlot))
+                        (_ontoSlot, _ontoSearch) = (slot, string.Empty);
+                }
+            }
+        }
+        CtrlHelper.AddHoverText("Which slot the piece goes in. Pick another one to wear, for example, a ring as glasses.");
 
         if (Im.Selectable($"Its own {ModModels.SlotName(piece.Key).ToLowerInvariant()} ({own})", current == own))
             Pick(own, own);
@@ -410,7 +574,7 @@ public sealed partial class SculptTab
         if (!list)
             return;
 
-        var items = _live.ItemsFor(piece.Slot);
+        var items = _live.ItemsFor(_ontoSlot);
         if (items.Count == 0)
             NeuroStyle.Note("No items found for this slot.");
         var search = _ontoSearch.Trim();
@@ -425,11 +589,124 @@ public sealed partial class SculptTab
         }
     }
 
-    private void Stitch(List<SculptPiece> pieces)
+    /// <summary>
+    /// The files of the mod of a piece, and what it tells the game. For what you wear, that mod is looked up with the options it has now.
+    /// </summary>
+    private (IReadOnlyDictionary<string, string> Files, IReadOnlyList<Newtonsoft.Json.Linq.JObject> Said) FromMod(SculptPiece piece, SculptLive.Sources sources)
+    {
+        if (piece.Item.Mod.Length > 0 || SculptLive.ModOf(sources, piece.Source.File) is not { } folder)
+            return (piece.Files, piece.Changes);
+
+        try
+        {
+            var mod = new ModModels(Path.Combine(sources.ModFolder, folder));
+            var options = mod.Defaults();
+            foreach (var (group, chosen) in _live.ChosenOptions(sources.Collection, folder, string.Empty) ?? new())
+                options[group] = chosen;
+            var (files, said) = (new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase), new List<Newtonsoft.Json.Linq.JObject>());
+            mod.Find(options, true, files, said);
+            // What the character uses now comes first.
+            foreach (var (path, file) in piece.Files)
+                files[path] = file;
+            return (files, said);
+        }
+        catch (Exception ex)
+        {
+            _logger.Debug($"NeuroStitch could not read the mod {folder}: {ex.Message}");
+            return (piece.Files, piece.Changes);
+        }
+    }
+
+    /// <summary>
+    /// The bone something small has to hang on after it was dragged to another place of the body, such as a ring on the face:
+    /// it would follow the finger else. Null if it can keep its own.
+    /// </summary>
+    private string? NewBone(SculptPiece piece, string target, SculptLive.Sources sources)
+    {
+        if (piece.Slot is not ("met" or "ear" or "nek" or "wrs" or "rir" or "ril") || piece.Item.Places.GetValueOrDefault(piece.Key) is not { } place || _mesh is not { } body)
+            return null;
+
+        string? BoneAt(Vector3 spot)
+        {
+            var (nearest, bone) = (float.MaxValue, (string?)null);
+            foreach (var part in body.Models)
+            {
+                for (var v = 0; v < part.Positions.Length && v + 1 < part.InfluenceStart.Length; v++)
+                {
+                    var away = Vector3.DistanceSquared(part.Positions[v], spot);
+                    var (from, to) = (part.InfluenceStart[v], part.InfluenceStart[v + 1]);
+                    if (away >= nearest || from == to)
+                        continue;
+
+                    nearest = away;
+                    var most = Enumerable.Range(from, to - from).MaxBy(i => part.InfluenceWeights[i]);
+                    bone = part.BoneNames[part.InfluenceBones[most]];
+                }
+            }
+
+            // Everything on the head follows the head, not one lip or ear.
+            for (var up = bone; up != null; up = sources.BoneParents.GetValueOrDefault(up))
+            {
+                if (up == "j_kao")
+                    return up;
+            }
+
+            return bone;
+        }
+
+        var (before, after) = (BoneAt(place.Pivot), BoneAt(place.Pivot + place.Move));
+        if (after == null || before == after)
+            return null;
+
+        // On hair, ears, hats and glasses it always follows the head.
+        return StitchWriter.IdOf(target) is ['h' or 'z', ..] || ModModels.KeyOf(target).EndsWith("_met", StringComparison.Ordinal) ? "j_kao" : after;
+    }
+
+    /// <summary>A file a mod lacks: from a mod that is on now, or from another copy of the same mod, such as "Tail (2)".</summary>
+    private string FindElsewhere(string gamePath, List<SculptPiece> pieces, string folder, Dictionary<string, List<Dictionary<string, string>>> known)
+    {
+        var now = _live.Resolve(gamePath);
+        if (Path.IsPathRooted(now))
+            return now;
+
+        static string Plain(string mod)
+            => System.Text.RegularExpressions.Regex.Replace(mod, @"( \(\d+\))+$", string.Empty);
+        if (!known.TryGetValue(folder, out var copies))
+        {
+            known[folder] = copies = [];
+            var names = pieces.Select(p => p.Item.Mod).Where(m => m.Length > 0).Select(Plain).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var copy in Directory.EnumerateDirectories(folder).Where(d => names.Contains(Plain(Path.GetFileName(d)))))
+            {
+                try
+                {
+                    var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    var mod = new ModModels(copy);
+                    mod.Find(mod.Defaults(), all: files);
+                    copies.Add(files);
+                }
+                catch (Exception ex)
+                {
+                    _logger.Debug($"NeuroStitch could not look in {copy}: {ex.Message}");
+                }
+            }
+        }
+
+        foreach (var files in copies)
+        {
+            if (files.TryGetValue(gamePath, out var file) && Path.IsPathRooted(file) && _live.ReadFile(file, gamePath) is { Length: > 0 })
+                return file;
+        }
+
+        return now;
+    }
+
+    /// <param name="anyway">Also when a mod is not complete, so some part of it will not show.</param>
+    private void Stitch(List<SculptPiece> pieces, bool anyway = false)
     {
         if (_sources is not { } sources)
             return;
 
+        _stitchBroken = false;
         try
         {
             PbdFile? pbd = null;
@@ -442,7 +719,15 @@ public sealed partial class SculptTab
             var problems = new List<string>();
             var changes = new List<Newtonsoft.Json.Linq.JObject>();
             var targets = new Dictionary<SculptPiece, string>();
-            var (joined, failed) = (0, string.Empty);
+            var (number, failed) = (0, string.Empty);
+            var known = new Dictionary<string, List<Dictionary<string, string>>>(StringComparer.OrdinalIgnoreCase);
+            string Elsewhere(string path)
+                => FindElsewhere(path, pieces, sources.ModFolder, known);
+            // Some mods only bring another size of a piece: then its materials are in the mod it was made for.
+            byte[]? Read(string file, string path)
+                => _live.ReadFile(file, path) ?? (Path.IsPathRooted(file) || !path.EndsWith(".mtrl", StringComparison.OrdinalIgnoreCase) || Elsewhere(path) is not { } other || !Path.IsPathRooted(other) ? null : _live.ReadFile(other, path));
+            List<global::Penumbra.GameData.Data.RacialDeformer>? Steps(ushort race)
+                => race == sources.Race || race == 0 || sources.Race == 0 || pbd == null ? null : ModelMeshLoader.GetDeformers(pbd, sources.Race, race);
             var hosts = pieces.ToDictionary(p => p, HostOf);
 
             // Pieces that hold others go first, so there is something to sew onto.
@@ -451,7 +736,7 @@ public sealed partial class SculptTab
                 var name = $"{piece.Label} of {piece.Item.Name}";
                 if (StitchWriter.IdOf(piece.Source.GamePath) is not { } own)
                 {
-                    problems.Add($"{name} is hair, which can not be stitched yet");
+                    problems.Add($"{name} can not be stitched");
                     continue;
                 }
 
@@ -488,25 +773,41 @@ public sealed partial class SculptTab
                             failed = $"{name} and {host.Label} are made for other races, and the file to change that could not be read.";
                             break;
                         }
-
-                        List<global::Penumbra.GameData.Data.RacialDeformer>? Steps(ushort race)
-                            => race == sources.Race ? null : ModelMeshLoader.GetDeformers(pbd, sources.Race, race);
-                        model = ModelMeshLoader.ToRace(model, Steps(from), Steps(to), sources.BoneParents);
                     }
 
-                    failed = StitchWriter.Join(piece.Source.GamePath, onto, model, ++joined, true, piece.Files, _live.ReadFile, files, owner, name, problems);
+                    var spotBone = StitchWriter.SameSlot(piece.Source.GamePath, onto) ? null : NewBone(piece, onto, sources);
+                    if (spotBone != null)
+                        model = ModelJoiner.HangOn(ModelMeshLoader.ToRace(model, Steps(from), null, sources.BoneParents), spotBone);
+                    if (spotBone != null || from != to)
+                        model = ModelMeshLoader.ToRace(model, spotBone != null ? null : Steps(from), Steps(to), sources.BoneParents);
+                    failed = StitchWriter.Join(piece.Source.GamePath, onto, model, ++number, true, piece.Files, Read, files, owner, name, problems);
                     if (failed.Length > 0)
                         break;
                     continue;
                 }
 
-                var id = _stitchOnto.GetValueOrDefault((piece.Item, piece.Key)).Id ?? own;
-                var target = StitchWriter.MoveTo(piece.Source.GamePath, own, id);
+                var target = _stitchOnto.TryGetValue((piece.Item, piece.Key), out var spot)
+                    ? StitchWriter.TargetPath(piece.Source.GamePath, spot.Id, spot.Slot) : piece.Source.GamePath.Replace('\\', '/').ToLowerInvariant();
+                var sameSlot = StitchWriter.SameSlot(piece.Source.GamePath, target);
+                if (!sameSlot)
+                {
+                    // The game does not switch parts there, so what is not seen now goes too.
+                    var visible = piece.Part.TriangleParts.ToHashSet();
+                    model = ModelMeshLoader.Hide(model, piece.Part.PartNames.Where((_, i) => !visible.Contains(i)).Select(p => p.Id).ToHashSet()) ?? model;
+                    if (NewBone(piece, target, sources) is { } bone)
+                    {
+                        var steps = Steps(ModelMeshLoader.ModelRace(target));
+                        model = ModelMeshLoader.ToRace(ModelJoiner.HangOn(ModelMeshLoader.ToRace(model, steps, null, sources.BoneParents), bone), null, steps, sources.BoneParents);
+                    }
+                }
+
                 targets[piece] = target;
+                if (piece.Slot is "til" or "zer" && WornSpot(piece) is { } mine && StitchWriter.IdOf(target) is { } lands && lands[0] == mine[0] && lands != mine)
+                    problems.Add($"{name} lands on {lands}, but your character has {mine}, so you will not see it. Press Change, then Lands on, to pick the one you have");
                 // Two tails, or two pairs of ears, become one: such as the ears of one mod and the tail of another.
                 if (StitchWriter.NeedsJoin(target, model, files))
                 {
-                    failed = StitchWriter.Join(piece.Source.GamePath, target, model, ++joined, false, piece.Files, _live.ReadFile, files, owner, name, problems);
+                    failed = StitchWriter.Join(piece.Source.GamePath, target, model, ++number, false, piece.Files, Read, files, owner, name, problems);
                     if (failed.Length > 0)
                         break;
                     continue;
@@ -514,35 +815,46 @@ public sealed partial class SculptTab
 
                 if (files.ContainsKey(target))
                 {
-                    failed = $"{owner[target]} and {name} are on the same item. Press Change at one of them, and pick another item with Lands on.";
+                    failed = piece.IsHair ? $"{owner[target]} and {name} are the same hairstyle. Take the tick away at one of them."
+                        : $"{owner[target]} and {name} are on the same item. Press Change at one of them, and pick another item with Lands on.";
                     break;
                 }
 
-                var told = StitchWriter.Carry(piece.Source.GamePath, target, piece.Changes);
+                var (own2, saidByMod) = FromMod(piece, sources);
+                var told = StitchWriter.Carry(piece.Source.GamePath, target, saidByMod);
                 changes.AddRange(told);
                 // Put on another item, tail or ears, the way the item swap of Penumbra does it.
-                if (id != own)
+                if (!target.Equals(piece.Source.GamePath.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase))
                 {
-                    if (StitchWriter.Move(piece.Source.GamePath, model, id, piece.Files, _live.ReadFile, files, owner, name, problems) == null)
+                    if (StitchWriter.Move(piece.Source.GamePath, model, target, ++number, piece.Files, Read, files, owner, name, problems) == null)
                     {
-                        failed = $"{name} could not be put on {id}.";
+                        failed = $"{name} could not be put on {spot.Name}.";
                         break;
                     }
 
-                    changes.AddRange(StitchWriter.Versions(target, piece.Source.Attributes, _live.ReadFile));
+                    changes.AddRange(StitchWriter.Versions(target, sameSlot ? piece.Source.Attributes : null, _live.ReadFile));
                     changes.AddRange(StitchWriter.Races(target, sources.Race));
                     continue;
                 }
 
                 if (piece.Source.Attributes is { } parts && !told.Any(c => (string?)c["Type"] == "Imc"))
                     changes.AddRange(StitchWriter.Versions(target, parts, _live.ReadFile, true));
+                // The game has to look for the model of this race, also when the mod it came from is off.
+                if (Path.IsPathRooted(piece.Source.File) && !told.Any(c => (string?)c["Type"] == "Eqdp"))
+                    changes.AddRange(StitchWriter.Races(target, sources.Race));
                 StitchWriter.Put(target, model, files, owner, name, problems);
-                StitchWriter.AddNeeded(piece.Source.GamePath, piece.Part, piece.Files, _live.ReadFile, files, owner, name, problems);
+                StitchWriter.AddNeeded(piece.Source.GamePath, ++number, piece.Part, own2, Read, files, owner, name, problems);
             }
 
             // Two pieces of one mod can share a material. Other clashes would give one of them the wrong colors, so then nothing is made.
             if (failed.Length == 0 && problems.FirstOrDefault(p => p.Contains(" both change ", StringComparison.Ordinal)) is { } clash)
                 failed = clash;
+            if (failed.Length == 0 && StitchWriter.Missing(files, owner, _live.ReadFile, Elsewhere) is { Count: > 0 } lost && !anyway)
+            {
+                failed = $"The mod of {lost[0].Piece} is not complete: its file {lost[0].File} could not be found, so the game would not show that part. If it is an extra size for another mod, turn that other mod on too. Else install it again, or use another copy of it.";
+                _stitchBroken = true;
+            }
+
             if (failed.Length > 0 || files.Count == 0)
             {
                 _stitchMessage = failed.Length > 0 ? $"Not stitched, nothing was made. {failed}" : "Nothing to stitch: " + string.Join("; ", problems.Distinct());
@@ -552,10 +864,20 @@ public sealed partial class SculptTab
             var title = _stitchName.Trim().Length > 0 ? _stitchName.Trim() : AutoName(pieces);
             var folder = StitchWriter.FreeFolder(sources.ModFolder, title);
             StitchWriter.Write(sources.ModFolder, folder, title, files, pieces.Select(p => p.Item.Name).Where(n => n.Length > 0), changes);
-            var answer = _live.AddNewMod(sources, folder, pieces.Select(p => p.Item.Mod));
+            // Whatever changes the same files now has to go below the new mod, also an older one made here, or it would not be seen.
+            // The same item made for another race counts too: such a mod can tell the game to use that one.
+            var races = sources.Race == 0 ? [] : ((GenderRace)sources.Race).Dependencies().Select(r => $"/c{(ushort)r:D4}").ToList();
+            var below = _live.ModsOf(sources, files.Keys.Concat(targets.Values.Where(t => !t.Contains("/human/")).SelectMany(t => races.Select(r => t.Replace($"/c{ModelMeshLoader.ModelRace(t):D4}", r)))));
+            var answer = _live.AddNewMod(sources, folder, pieces.Select(p => p.Item.Mod).Concat(below));
+            if (_live.IsShown)
+                _live.Refresh();
             var others = problems.Distinct().ToList();
             _stitchMessage = (answer.Length > 0 ? answer : $"Stitched {pieces.Count} piece{(pieces.Count == 1 ? string.Empty : "s")} into the new mod \"{title}\". It is on in Penumbra.")
                 + (others.Count > 0 ? "\nBut: " + string.Join("; ", others) : string.Empty);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _stitchMessage = $"Not stitched, nothing was made: {ex.Message}.";
         }
         catch (Exception ex)
         {
