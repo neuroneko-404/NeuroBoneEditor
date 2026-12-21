@@ -1066,8 +1066,10 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
         if (_wrapBody is not { } known || known.Body != body || known.Version != _itemsVersion)
         {
-            var places = body.Current.ToArray();
-            _wrapBody = known = (body, _itemsVersion, new PointTree(places), places, body.Normals.ToArray());
+            // Only the skin of the body: not hair, ears or the tail, which can lie over it.
+            var spots = body.Parts.Where(p => p.Group == SculptGroup.Body).SelectMany(p => p.Indices).Distinct().ToArray();
+            var places = spots.Select(s => body.Current[s]).ToArray();
+            _wrapBody = known = (body, _itemsVersion, new PointTree(places), places, spots.Select(s => body.Normals[s]).ToArray());
         }
 
         var (place, gap) = (piece.Place, Settings.FitGap * 0.001f);
