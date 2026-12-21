@@ -8,18 +8,31 @@ namespace NeuroBoneEditor.Features;
 public readonly record struct ViewerBoneEdit(Vector3 Translation, Quaternion Rotation, Vector3 Scaling,
     bool Propagate, bool PropagateRotation, bool PropagateScale, Vector3? ChildScaling);
 
-/// <summary>Replaces the live pose in the viewer with a still T-pose. The character in the game is not touched.</summary>
+/// <summary>A still pose for the viewer, instead of the live one.</summary>
+/// <param name="Name">Shown on the button.</param>
+/// <param name="ArmDegrees">How far the arms point up from straight out to the side. Below zero points them down.</param>
+/// <param name="LegDegrees">How far each leg points away from straight down.</param>
+/// <param name="Help">Shown when hovering it.</param>
+public sealed record ViewerPose(string Name, float ArmDegrees, float LegDegrees, string Help)
+{
+    public static readonly ViewerPose T = new("T-pose", 0f, 30f, "Arms straight out, legs apart. Every part is easy to reach.");
+    public static readonly ViewerPose A = new("A-pose", -45f, 8f, "Arms down at an angle, legs a little apart. Shoulders and armpits look the most natural, the way 3D models are made.");
+    public static readonly ViewerPose Star = new("Star", 25f, 30f, "Like the Vitruvian Man: arms raised a little, legs wide apart. Good for the sides, armpits and inner legs.");
+    public static readonly ViewerPose Together = new("Feet together", 0f, 2f, "Like the Vitruvian Man: arms straight out, legs closed. Shows how legs and hips look when standing.");
+
+    public static readonly ViewerPose[] All = [T, A, Star, Together];
+}
+
+/// <summary>Replaces the live pose in the viewer with a still pose. The character in the game is not touched.</summary>
 public static class ViewerTPose
 {
-    /// <summary>How far each leg points away from straight down, in degrees.</summary>
-    public const float LegSpreadDegrees = 30f;
-
     /// <summary>
-    /// Overwrite the live positions in <paramref name="nodes"/> with a T-pose, then put the bone edits on top.
+    /// Overwrite the live positions in <paramref name="nodes"/> with a still pose, then put the bone edits on top.
     /// All other bones, including the face, stay in the neutral pose the models were made in.
     /// </summary>
-    public static void Apply(List<BoneNode> nodes, IReadOnlyDictionary<string, ViewerBoneEdit> edits)
+    public static void Apply(List<BoneNode> nodes, IReadOnlyDictionary<string, ViewerBoneEdit> edits, ViewerPose? pose = null)
     {
+        pose ??= ViewerPose.T;
         var count = nodes.Count;
 
         // The face and hair skeletons repeat a few body bones. Treat repeats as one bone,
@@ -44,7 +57,7 @@ public static class ViewerTPose
                 continue;
 
             var fromParent = parents[i] >= 0 ? moved[parents[i]] : Matrix4x4.Identity;
-            moved[i] = fromParent * LimbTurn(nodes, byName, i, fromParent);
+            moved[i] = fromParent * LimbTurn(nodes, byName, i, fromParent, pose);
             Split(nodes[i].Rest * moved[i], out scales[i], out rotations[i], out positions[i]);
         }
 
@@ -58,19 +71,19 @@ public static class ViewerTPose
         for (var i = 0; i < count; i++)
         {
             var s = source[i];
-            var pose = Join(scales[s], rotations[s], positions[s]);
+            var placed = Join(scales[s], rotations[s], positions[s]);
             var usable = Matrix4x4.Invert(nodes[s].Rest, out var inverseRest);
             nodes[i] = nodes[i] with
             {
                 Position = positions[s],
-                Skin = usable ? inverseRest * pose : Matrix4x4.Identity,
+                Skin = usable ? inverseRest * placed : Matrix4x4.Identity,
                 HasSkin = usable
             };
         }
     }
 
-    // Arms go straight out to the sides; legs are turned outwards from the hip.
-    private static Matrix4x4 LimbTurn(List<BoneNode> nodes, Dictionary<string, int> byName, int index, in Matrix4x4 fromParent)
+    // Arms go out to the sides at the angle of the pose; legs are turned outwards from the hip.
+    private static Matrix4x4 LimbTurn(List<BoneNode> nodes, Dictionary<string, int> byName, int index, in Matrix4x4 fromParent, ViewerPose pose)
     {
         var name = nodes[index].Name;
         var end = name switch
@@ -96,12 +109,13 @@ public static class ViewerTPose
         if (name.StartsWith("j_asi", StringComparison.Ordinal))
         {
             var current = MathF.Atan2(direction.X * side, -direction.Y);
-            turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, side * (LegSpreadDegrees * MathF.PI / 180f - current));
+            turn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, side * (pose.LegDegrees * MathF.PI / 180f - current));
         }
         else
         {
             direction = Vector3.Normalize(direction);
-            var target = new Vector3(side, 0f, 0f);
+            var up = pose.ArmDegrees * MathF.PI / 180f;
+            var target = new Vector3(side * MathF.Cos(up), MathF.Sin(up), 0f);
             var axis = Vector3.Cross(direction, target);
             if (axis.Length() < 1e-6f)
                 return Matrix4x4.Identity;

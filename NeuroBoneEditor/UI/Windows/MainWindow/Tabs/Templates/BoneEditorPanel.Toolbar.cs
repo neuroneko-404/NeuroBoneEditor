@@ -1,4 +1,5 @@
 using NeuroBoneEditor.Core.Data;
+using NeuroBoneEditor.Features;
 using NeuroBoneEditor.Core.Helpers;
 using NeuroBoneEditor.Templates.Data;
 using NeuroBoneEditor.UI.Windows.Controls;
@@ -24,6 +25,30 @@ public partial class BoneEditorPanel
 
     /// <summary>A button next to the last item, or on a new line if the window is too narrow.</summary>
     /// <param name="color">None for a plain button.</param>
+    // The live pose, or one of the still poses.
+    private void DrawPoseMenu()
+    {
+        using var menu = Im.Popup.Begin("##viewpose"u8);
+        if (!menu)
+            return;
+
+        if (Im.Selectable("Live: as in the game right now"u8, _viewPose == null))
+        {
+            _viewPose = null;
+            ResetView();
+        }
+
+        foreach (var pose in ViewerPose.All)
+        {
+            if (Im.Selectable(pose.Name, pose == _viewPose))
+            {
+                _viewPose = pose;
+                ResetView();
+            }
+            CtrlHelper.AddHoverText(pose.Help);
+        }
+    }
+
     private static bool FlowButton(string label, string id, float right, Vector4? color, float minWidth = 0)
     {
         var width = MathF.Max(minWidth, Im.Font.CalculateSize($"{label}").X + 2 * Im.Style.FramePadding.X);
@@ -139,14 +164,10 @@ public partial class BoneEditorPanel
             CtrlHelper.AddHoverText("Puts copied changes onto the same bones they were copied from. It does not matter which tab is open.\nWhat you changed on those bones before is replaced. Press Undo if you did not want that.");
         }
 
-        if (FlowButton(_viewTPose ? "Back to live pose" : "T-pose", "tpose", edge, _viewTPose ? NeuroStyle.Selected : null))
-        {
-            _viewTPose = !_viewTPose;
-            ResetView();
-        }
-        CtrlHelper.AddHoverText(_viewTPose
-            ? "Shows your character as it stands in the game right now."
-            : "Shows your character standing still with the arms out, so every part is easy to reach.\nOnly this view changes. In the game your character keeps moving.");
+        if (FlowButton(_viewPose == null ? "Pose: live" : $"Pose: {_viewPose.Name}", "tpose", edge, _viewPose != null ? NeuroStyle.Selected : null))
+            Im.Popup.Open("##viewpose"u8);
+        CtrlHelper.AddHoverText("Shows your character standing still in a pose, so every part is easy to reach.\nOnly this view changes. In the game your character keeps moving.");
+        DrawPoseMenu();
 
         if (FlowButton("Re-center view", "recenter", edge, null))
             ResetView();

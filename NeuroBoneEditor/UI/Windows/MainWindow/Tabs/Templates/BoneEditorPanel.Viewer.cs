@@ -27,7 +27,8 @@ public partial class BoneEditorPanel
     private int _viewFramedPart = -1;
     private string? _viewSelected;
     private bool _creatorShowViewer = true;
-    private bool _viewTPose;
+    // The still pose shown instead of the live one, or null for the live pose.
+    private ViewerPose? _viewPose;
     private readonly Dictionary<string, ViewerBoneEdit> _viewEdits = new();
 
     private void DrawSkeletonViewer()
@@ -45,10 +46,10 @@ public partial class BoneEditorPanel
         {
             var address = GetEditedCharacterAddress();
             haveSkeleton = address != 0 && BoneSkeletonReader.Read(address, _viewNodes);
-            if (haveSkeleton && _viewTPose)
+            if (haveSkeleton && _viewPose != null)
             {
                 CollectViewEdits();
-                ViewerTPose.Apply(_viewNodes, _viewEdits);
+                ViewerTPose.Apply(_viewNodes, _viewEdits, _viewPose);
             }
 
             _viewBones.Clear();
