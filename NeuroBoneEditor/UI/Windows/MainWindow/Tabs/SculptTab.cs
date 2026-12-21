@@ -613,6 +613,10 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         if (_loading || _painting)
             return;
 
+        ModelLook.Wanted = Settings.GameLook;
+        if (Settings.GameLook)
+            _live.ReadColors();
+
         _nextTry = Environment.TickCount64 + 3000;
         _loading = true;
         _message = "Loading your body...";
@@ -766,6 +770,17 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         if (NeuroStyle.Button("Re-center view", "center", NeuroStyle.View, Vector2.Zero))
             _frame = true;
         CtrlHelper.AddHoverText("Lost your character? This puts it back in the middle of the view.");
+        Im.Line.Same();
+        if (NeuroStyle.Button(Settings.GameLook ? "Game look: on" : "Game look: off", "gamelook", Settings.GameLook ? NeuroStyle.Selected : NeuroStyle.View, Vector2.Zero) && !_loading)
+        {
+            Settings.GameLook = !Settings.GameLook;
+            _store.SaveSettings();
+            ModelLook.Wanted = Settings.GameLook;
+            _live.ReadColors();
+            _otherBodies.Clear();
+            LoadModels();
+        }
+        CtrlHelper.AddHoverText("On: shows you as in the game, with your skin and hair colors and the textures of the clothes.\nOff: grey skin and yellow clothes, which shows the shape best for fitting.\nDyes and shine are not shown.");
         Im.Line.Same();
         if (NeuroStyle.Button(StudioNames[Settings.Studio % 3], "studio", NeuroStyle.View, Vector2.Zero))
         {
@@ -1007,6 +1022,33 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         mesh.Transform(move, turn, _grown, Settings.Limit * 0.001f);
     }
 
+    private readonly Dictionary<(SculptMesh, int), (int[] Joined, int[] Own, int[] Result)> _ownTriangles = new();
+
+    /// <summary>The triangles of one model that are drawn, by its own corners: those drawn joined, and those it draws itself.</summary>
+    private int[] OwnTriangles(SculptMesh mesh, int index, int[] joinedIndices, int[] own)
+    {
+        if (_ownTriangles.TryGetValue((mesh, index), out var known) && known.Joined == joinedIndices && known.Own == own)
+            return known.Result;
+
+        var wanted = new HashSet<(int, int, int)>();
+        for (var t = 0; t + 2 < joinedIndices.Length; t += 3)
+            wanted.Add((joinedIndices[t], joinedIndices[t + 1], joinedIndices[t + 2]));
+
+        var (model, joined) = (mesh.Models[index], mesh.Joined[index]);
+        var result = new List<int>(own);
+        for (var t = 0; t + 2 < model.Indices.Length; t += 3)
+        {
+            var (a, b, c) = (model.Indices[t], model.Indices[t + 1], model.Indices[t + 2]);
+            if (wanted.Contains((joined[a], joined[b], joined[c])))
+                result.AddRange([a, b, c]);
+        }
+
+        if (_ownTriangles.Count > 64)
+            _ownTriangles.Clear();
+        _ownTriangles[(mesh, index)] = (joinedIndices, own, result.ToArray());
+        return result.ToArray();
+    }
+
     private static readonly string[] StudioNames = ["Studio: dark", "Studio: black", "Studio: white"];
 
     private (SculptMesh Body, int Version, PointTree Tree, Vector3[] Places, Vector3[] Normals)? _wrapBody;
@@ -1214,7 +1256,24 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             if (group == SculptGroup.Body && replaced.Contains(mesh.Models[i].Slot))
                 continue;
 
-            if ((group & _shown) != 0)
+            if ((group & _shown) != 0 && Settings.GameLook && mesh.Models[i].Pictures != null)
+            {
+                // Each model on its own corners, so it can show its textures.
+                var (model, joined) = (mesh.Models[i], mesh.Joined[i]);
+                var own = OwnTriangles(mesh, i, group == SculptGroup.Body ? indices : _split[i].Joined, _split[i].Own);
+                if (model.Screen.Length != joined.Length)
+                    (model.Screen, model.Tones) = (new Vector3[joined.Length], new Vector3[joined.Length]);
+                for (var v = 0; v < joined.Length; v++)
+                {
+                    model.Screen[v] = _corners[joined[v]];
+                    model.Tones[v] = _colors[joined[v]] / (60f + 165f * MathF.Abs(Vector3.Dot(normals[joined[v]], toViewer)));
+                }
+
+                model.UpdateShades();
+                _drawn.Add((model.Screen, PolygonLook.Simplify(own, v => model.Positions[v], look, group == SculptGroup.Face)));
+                _looks.Add(model);
+            }
+            else if ((group & _shown) != 0)
             {
                 if (group != SculptGroup.Body)
                     indices = _split[i].Joined;
@@ -1246,7 +1305,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
         while (_looks.Count < _drawn.Count)
             _looks.Add(null);
-        _rasterizer.Render(width, height, _drawn, _colors, _looks, facets: look > 0);
+        _rasterizer.Render(width, height, _drawn, _colors, _looks, facets: look > 0, look: Settings.GameLook);
         var image = _textures.CreateFromRaw(RawImageSpecification.Rgba32(width, height), _rasterizer.Pixels, "SculptViewer");
         _image?.Dispose();
         (_image, _imageKey, _imageView) = (image, key, view);

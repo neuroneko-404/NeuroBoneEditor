@@ -77,7 +77,8 @@ public sealed partial class ModModels
 
     /// <summary>The models that are on with these options. Follows the order Penumbra uses: the highest priority wins, then the last group.</summary>
     /// <param name="fits">Also look at the options this plugin added. Without them, it finds the models as the mod came.</param>
-    public List<Model> Find(IReadOnlyDictionary<string, List<string>> chosen, bool fits = false)
+    /// <param name="all">If given, gets every file of these options, by game path: also materials and textures.</param>
+    public List<Model> Find(IReadOnlyDictionary<string, List<string>> chosen, bool fits = false, Dictionary<string, string>? all = null)
     {
         var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var masks = new Dictionary<string, ushort>(StringComparer.OrdinalIgnoreCase);
@@ -90,6 +91,8 @@ public sealed partial class ModModels
             {
                 foreach (var (gamePath, file) in list)
                 {
+                    if (all != null && (string?)file is { Length: > 0 } any && !any.Contains(".."))
+                        all.TryAdd(gamePath.Replace('\\', '/').ToLowerInvariant(), Path.Combine(_folder, any.Replace('\\', '/')));
                     if (IsItem(gamePath) && (string?)file is { Length: > 0 } path)
                         files.TryAdd(gamePath.Replace('\\', '/').ToLowerInvariant(), path.Replace('\\', '/'));
                 }

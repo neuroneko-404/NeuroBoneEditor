@@ -1475,6 +1475,7 @@ public sealed partial class SculptTab
                     try
                     {
                         List<ModModels.Model> models;
+                        var modFiles = item.Mod.Length == 0 ? null : new Dictionary<string, string>(sources.Files, StringComparer.OrdinalIgnoreCase);
                         if (item.Mod.Length == 0)
                         {
                             models = sources.Worn.Where(w => ModModels.IsItem(w.GamePath) && !body.Contains(w.GamePath))
@@ -1493,12 +1494,25 @@ public sealed partial class SculptTab
                                 size = (wanted.Id, pick);
                                 options = pick?.Options ?? options;
                             }
-                            models = mod.Find(options);
+                            models = mod.Find(options, all: modFiles);
                         }
 
                         if (models.Count == 0)
                             problems.Add(item.Mod.Length == 0 ? "you wear nothing" : $"{item.Name} has no clothes, hats, jewelry or hair with these options");
-                        pieces.AddRange(ModelMeshLoader.LoadItem(item, copy.Shapes, models, pbd, sources.Race, sources.BoneParents, m => _live.ReadFile(m.File, m.GamePath), problems, mods.GetValueOrDefault(item.Mod) is { } from ? from.WithSkin : null));
+                        var loaded = ModelMeshLoader.LoadItem(item, copy.Shapes, models, pbd, sources.Race, sources.BoneParents, m => _live.ReadFile(m.File, m.GamePath), problems, mods.GetValueOrDefault(item.Mod) is { } from ? from.WithSkin : null);
+                        if (ModelLook.Wanted)
+                        {
+                            // The colors in the game: the files of the mod first, then those the character uses.
+                            var files = modFiles ?? sources.Files;
+                            foreach (var piece in loaded)
+                            {
+                                if (modFiles != null)
+                                    modFiles[piece.Source.GamePath.ToLowerInvariant()] = piece.Source.File;
+                                ModelLook.Apply(piece.Part, piece.Source.GamePath, files, _live.ReadFile);
+                            }
+                        }
+
+                        pieces.AddRange(loaded);
                     }
                     catch (Exception ex)
                     {
@@ -1687,6 +1701,21 @@ public sealed partial class SculptTab
                     _colors[from + v] = own * (60f + 165f * MathF.Abs(Vector3.Dot(piece.Normals[v], toViewer)));
                 }
             });
+            if (Settings.GameLook && piece.Part.Pictures != null && piece != _piece && _lit == default)
+            {
+                // In the colors of the game, on the piece's own corners.
+                var part = piece.Part;
+                if (part.Screen.Length != piece.Places.Length)
+                    part.Screen = new Vector3[piece.Places.Length];
+                Array.Copy(_corners, from, part.Screen, 0, piece.Places.Length);
+                part.UpdateShades();
+                while (_looks.Count < _drawn.Count)
+                    _looks.Add(null);
+                _drawn.Add((part.Screen, PolygonLook.Simplify(piece.Shown, v => piece.Places[v], _configuration.UISettings.PolygonLook, false)));
+                _looks.Add(part);
+                continue;
+            }
+
             _drawn.Add((_corners, PolygonLook.Simplify(_pieceIndices[i], v => piece.Places[v - from], _configuration.UISettings.PolygonLook, false)));
         }
 

@@ -39,6 +39,9 @@ public sealed class SculptSettings
     /// <summary>The box around the character in the view: 0 the plugin's dark, 1 black, 2 white.</summary>
     public int Studio { get; set; }
 
+    /// <summary>Show the colors and textures of the game in the view, instead of grey skin and yellow clothes.</summary>
+    public bool GameLook { get; set; }
+
     /// <summary>How far above the skin fitted clothes lie, in mm.</summary>
     public float FitGap { get; set; } = 2f;
 

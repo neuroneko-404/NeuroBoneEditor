@@ -26,7 +26,8 @@ public sealed class MeshRasterizer
     /// <param name="parts">The model of every mesh or null, to paint its eyes and leave out what is see-through on its textures.</param>
     /// <param name="tints">A color (0 to 1) to mix into every mesh, or zero to leave it grey.</param>
     /// <param name="facets">Show every triangle flat and with its edges, and without what is see-through.</param>
-    public void Render(int width, int height, IReadOnlyList<(Vector3[] Corners, int[] Indices)> meshes, Vector3[]? colors = null, IReadOnlyList<ViewerModelPart?>? parts = null, IReadOnlyList<Vector3>? tints = null, bool facets = false)
+    /// <param name="look">Paint models in their colors in the game, where those are known.</param>
+    public void Render(int width, int height, IReadOnlyList<(Vector3[] Corners, int[] Indices)> meshes, Vector3[]? colors = null, IReadOnlyList<ViewerModelPart?>? parts = null, IReadOnlyList<Vector3>? tints = null, bool facets = false, bool look = false)
     {
         Width = width;
         Height = height;
@@ -55,11 +56,14 @@ public sealed class MeshRasterizer
                 // Strands of fur stand every way, also sideways to the view. Full light and shadow would turn short fur into dark speckles.
                 var fur = part?.Group is "Ear" or "Tail";
                 var shades = !facets && part != null && part.Shades.Length == corners.Length ? part.Shades : null;
+                var pictures = look && !facets && part?.Pictures is { } inColor && inColor.Length == corners.Length && part.Texture.Length == corners.Length ? inColor : null;
                 for (var t = 0; t + 2 < indices.Length; t += 3)
                 {
                     var (a, b, c) = (indices[t], indices[t + 1], indices[t + 2]);
                     var light = shades == null ? default : new Vector3(shades[a], shades[b], shades[c]);
-                    if (eye != null && eye[a].X + eye[b].X + eye[c].X is var known && !float.IsNaN(known))
+                    if (pictures?[a] is { } picture && places![a].X + places[b].X + places[c].X is var mapped && !float.IsNaN(mapped) && (eye == null || float.IsNaN(eye[a].X + eye[b].X + eye[c].X)))
+                        DrawTriangle(corners[a], corners[b], corners[c], top, bottom, false, new Vector3(places[a], 0f), new Vector3(places[b], 0f), new Vector3(places[c], 0f), false, thin?[a], 1f, fur && light != default ? new Vector3(0.45f) + light * 0.55f : light, picture: picture);
+                    else if (eye != null && eye[a].X + eye[b].X + eye[c].X is var known && !float.IsNaN(known))
                         DrawTriangle(corners[a], corners[b], corners[c], top, bottom, false, new Vector3(eye[a], 0f), new Vector3(eye[b], 0f), new Vector3(eye[c], 0f), true, light: light, tint: tint, lines: facets, toneA: tones?[a] ?? default, toneB: tones?[b] ?? default, toneC: tones?[c] ?? default);
                     else if (thin?[a] is { } shown && places![a].X + places[b].X + places[c].X is var painted && !float.IsNaN(painted))
                         DrawTriangle(corners[a], corners[b], corners[c], top, bottom, false, new Vector3(places[a], 0f), new Vector3(places[b], 0f), new Vector3(places[c], 0f), false, shown, part!.Group == "Face" ? 0.4f : 0.8f, fur && light != default ? new Vector3(0.45f) + light * 0.55f : light, tint, tones?[a] ?? default, tones?[b] ?? default, tones?[c] ?? default);
@@ -100,7 +104,7 @@ public sealed class MeshRasterizer
         return tint == default ? 0xFF000000u | (Math.Min(255u, grey + 8u) << 16) | (grey << 8) | grey : Pack(tint * grey);
     }
 
-    private void DrawTriangle(Vector3 a, Vector3 b, Vector3 c, int top, int bottom, bool colored = false, Vector3 colorA = default, Vector3 colorB = default, Vector3 colorC = default, bool eye = false, SeeThrough? thin = null, float dark = 1f, Vector3 light = default, Vector3 tint = default, Vector3 toneA = default, Vector3 toneB = default, Vector3 toneC = default, bool lines = false)
+    private void DrawTriangle(Vector3 a, Vector3 b, Vector3 c, int top, int bottom, bool colored = false, Vector3 colorA = default, Vector3 colorB = default, Vector3 colorC = default, bool eye = false, SeeThrough? thin = null, float dark = 1f, Vector3 light = default, Vector3 tint = default, Vector3 toneA = default, Vector3 toneB = default, Vector3 toneC = default, bool lines = false, Picture? picture = null)
     {
         var low = Vector3.Min(a, Vector3.Min(b, c));
         var high = Vector3.Max(a, Vector3.Max(b, c));
@@ -160,6 +164,17 @@ public sealed class MeshRasterizer
                         // As bright as the colored corners of the other meshes, so both fit together.
                         tint = toneA + (toneB - toneA) * weightB + (toneC - toneA) * weightC;
                         color = Pack(tint * (60f + 165f * (shade - 0.30f) / 0.70f) * dark);
+                    }
+
+                    if (picture != null)
+                    {
+                        // The colors as in the game, with soft light so the shape still shows.
+                        var seen = picture.At(colorA.X + (colorB.X - colorA.X) * weightB + (colorC.X - colorA.X) * weightC, colorA.Y + (colorB.Y - colorA.Y) * weightB + (colorC.Y - colorA.Y) * weightC);
+                        _pixels[at] = Pack(seen * (255f * (0.45f + 0.55f * (shade - 0.30f) / 0.70f)));
+                        weightB += stepB;
+                        weightC += stepC;
+                        depth += stepDepth;
+                        continue;
                     }
 
                     _pixels[at] = eye ? PaintEye(colorA + (colorB - colorA) * weightB + (colorC - colorA) * weightC, shade, tint) : colored ? Pack(colorA + (colorB - colorA) * weightB + (colorC - colorA) * weightC) : color;

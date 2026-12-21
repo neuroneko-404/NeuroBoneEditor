@@ -79,6 +79,33 @@ public sealed class SeeThrough
         return read(file.Textures[file.ShaderPackage.Samplers[normal].TextureIndex].Path) is { Length: > 80 } texture ? Decode(texture, channel) : null;
     }
 
+    /// <summary>A texture as blue, green, red and alpha bytes, at most <see cref="MaxSize"/> wide. Null if it can not be read.</summary>
+    public static (int Width, int Height, byte[] Colors)? DecodeAll(byte[] data)
+    {
+        if (data.Length < 80)
+            return null;
+
+        var format = (TexFile.TextureFormat)BitConverter.ToUInt32(data, 4);
+        int width = BitConverter.ToUInt16(data, 8), height = BitConverter.ToUInt16(data, 10);
+        var sizes = Math.Clamp(data[14] & 0x7F, 1, 13);
+        var size = 0;
+        while (size + 1 < sizes && Math.Max(width, height) > MaxSize)
+        {
+            (width, height) = (Math.Max(1, width / 2), Math.Max(1, height / 2));
+            size++;
+        }
+
+        var start = (int)BitConverter.ToUInt32(data, 28 + size * 4);
+        if (width < 1 || height < 1 || width > 8192 || height > 8192 || start < 80 || start >= data.Length)
+            return null;
+
+        var next = size + 1 < sizes ? (int)BitConverter.ToUInt32(data, 28 + (size + 1) * 4) : data.Length;
+        var bytes = data[start..(next > start && next <= data.Length ? next : data.Length)];
+        var colors = TextureBuffer.FromTextureFormat(TexFile.Attribute.TextureType2D, format, width, height, 1, [bytes.Length], bytes, PlatformId.Win32)
+            .Filter(0, 0, TexFile.TextureFormat.B8G8R8A8).RawData;
+        return colors.Length < width * height * 4 ? null : (width, height, colors);
+    }
+
     /// <param name="channel">0 is blue, 3 is alpha.</param>
     private static SeeThrough? Decode(byte[] data, int channel)
     {
@@ -141,6 +168,15 @@ public sealed class SeeThrough
     private static string WithoutRace(string path)
         => Path.GetFileName(path).ToLowerInvariant() is var name && name.StartsWith("mt_c", StringComparison.Ordinal) && name.Length > 8 ? name[8..] : name;
 
+    /// <summary>Models only name the material. Its folder depends on the version the character wears.</summary>
+    public static string MaterialPath(ViewerModelPart part, string gamePath, IReadOnlyDictionary<string, string> files, string name)
+    {
+        var file = Path.GetFileName(name);
+        return files.Keys.FirstOrDefault(k => k.EndsWith("/" + file, StringComparison.OrdinalIgnoreCase))
+            ?? files.Keys.FirstOrDefault(k => WithoutRace(k) == WithoutRace(file))
+            ?? (name.Contains("chara/") ? name : $"{gamePath[..Math.Max(0, gamePath.IndexOf("/model/", StringComparison.OrdinalIgnoreCase))]}/material/{(part.Group is "Hair" or "Tail" ? "v0001/" : "")}{file}");
+    }
+
     /// <summary>Finds what is see-through on a model.</summary>
     /// <param name="files">Every file the character uses: the file for each game path.</param>
     public static void Apply(ViewerModelPart part, string gamePath, IReadOnlyDictionary<string, string> files, Func<string, string, byte[]?> readFile)
@@ -153,11 +189,7 @@ public sealed class SeeThrough
         {
             try
             {
-                // Models only name the material. Its folder depends on the version the character wears.
-                var file = Path.GetFileName(name);
-                var path = files.Keys.FirstOrDefault(k => k.EndsWith("/" + file, StringComparison.OrdinalIgnoreCase))
-                    ?? files.Keys.FirstOrDefault(k => WithoutRace(k) == WithoutRace(file))
-                    ?? (name.Contains("chara/") ? name : $"{gamePath[..Math.Max(0, gamePath.IndexOf("/model/", StringComparison.OrdinalIgnoreCase))]}/material/{(part.Group is "Hair" or "Tail" ? "v0001/" : "")}{file}");
+                var path = MaterialPath(part, gamePath, files, name);
                 if (Read(path) is { Length: > 0 } material && Find(material, Read) is { } shown)
                     found[mesh] = shown;
             }

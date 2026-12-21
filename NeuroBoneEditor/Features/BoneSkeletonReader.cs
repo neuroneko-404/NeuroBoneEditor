@@ -93,6 +93,26 @@ public static unsafe class BoneSkeletonReader
             : (ushort)0;
     }
 
+    /// <summary>The skin and hair colors of the character as the game draws them, or null.</summary>
+    public static LookColors? Colors(nint address)
+    {
+        var characterBase = address == 0 ? null : (CharacterBase*)((Character*)address)->GameObject.DrawObject;
+        if (characterBase == null || characterBase->GetModelType() != CharacterBase.ModelType.Human)
+            return null;
+
+        var buffer = ((Human*)characterBase)->CustomizeParameterCBuffer;
+        if (buffer == null || buffer->TryGetBuffer<FFXIVClientStructs.FFXIV.Shader.CustomizeParameter>() is not { Length: > 0 } found)
+            return null;
+
+        // The game keeps these squared.
+        static Vector3 Shown(Vector3 color)
+            => new(MathF.Sqrt(Math.Clamp(color.X, 0f, 1f)), MathF.Sqrt(Math.Clamp(color.Y, 0f, 1f)), MathF.Sqrt(Math.Clamp(color.Z, 0f, 1f)));
+
+        var p = found[0];
+        return new LookColors(Shown(new Vector3(p.SkinColor.X, p.SkinColor.Y, p.SkinColor.Z)), Shown(new Vector3(p.MainColor.X, p.MainColor.Y, p.MainColor.Z)),
+            Shown(new Vector3(p.MeshColor.X, p.MeshColor.Y, p.MeshColor.Z)));
+    }
+
     private static Matrix4x4 ToMatrix(in hkQsTransformf transform)
         => Matrix4x4.CreateScale(transform.Scale.ToVector3())
             * Matrix4x4.CreateFromQuaternion(transform.Rotation.ToQuaternion())
