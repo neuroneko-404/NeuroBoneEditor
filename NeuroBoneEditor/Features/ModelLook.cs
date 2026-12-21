@@ -25,6 +25,34 @@ public sealed class Picture
     public static Picture Flat(Vector3 color)
         => new(1, 1, [color]);
 
+    /// <summary>How much shows of each pixel, from 0 to 255, for see-through clothes. Null if it is solid.</summary>
+    public byte[]? Opacity { get; private set; }
+
+    private int _opacityWidth;
+    private int _opacityHeight;
+
+    public bool SeeThrough
+        => Opacity != null;
+
+    public Picture WithOpacity(int width, int height, byte[] opacity)
+    {
+        (Opacity, _opacityWidth, _opacityHeight) = (opacity, width, height);
+        return this;
+    }
+
+    /// <summary>From 0 to 1. Wraps around, as the game does.</summary>
+    public float OpacityAt(float u, float v)
+    {
+        if (Opacity == null)
+            return 1f;
+
+        u -= MathF.Floor(u);
+        v -= MathF.Floor(v);
+        var x = Math.Min(_opacityWidth - 1, (int)(u * _opacityWidth));
+        var y = Math.Min(_opacityHeight - 1, (int)(v * _opacityHeight));
+        return Opacity[y * _opacityWidth + x] / 255f;
+    }
+
     /// <summary>Wraps around, as the game does.</summary>
     public Vector3 At(float u, float v)
     {
@@ -108,6 +136,7 @@ public static class ModelLook
         }
 
         part.Pictures = found.Count > 0 ? part.Meshes.Select(m => found.GetValueOrDefault(m)).ToArray() : null;
+        part.HasSeeThroughColors = found.Values.Any(p => p.SeeThrough);
     }
 
     private static Picture? Find(byte[] material, Func<string, byte[]?> read, LookColors colors, string group)
@@ -143,6 +172,32 @@ public static class ModelLook
         if (!shader.StartsWith("character", StringComparison.Ordinal) && shader != "bg.shpk")
             return null;
 
+        var picture = Clothes();
+        if (picture == null)
+            return null;
+
+        // See-through clothes keep how much shows in the blue of their normal texture. Glass shows through everywhere.
+        if (shader == "characterglass.shpk")
+            return picture.WithOpacity(1, 1, [90]);
+
+        if ((file.ShaderPackage.Flags & 0x10u) != 0)
+        {
+            var normal = Array.FindIndex(file.ShaderPackage.Samplers, s => s.SamplerId == ShpkFile.NormalSamplerId);
+            if (normal >= 0 && file.ShaderPackage.Samplers[normal].TextureIndex < file.Textures.Length
+             && read(file.Textures[file.ShaderPackage.Samplers[normal].TextureIndex].Path) is { } data && SeeThrough.DecodeAll(data) is { } decoded)
+            {
+                var shown = new byte[decoded.Width * decoded.Height];
+                for (var i = 0; i < shown.Length; i++)
+                    shown[i] = decoded.Colors[i * 4];
+                if (shown.Any(s => s < 245))
+                    return picture.WithOpacity(decoded.Width, decoded.Height, shown);
+            }
+        }
+
+        return picture;
+
+        Picture? Clothes()
+        {
         // Older clothes have a texture with their colors.
         if (Texture(ShpkFile.DiffuseSamplerId, (r, g, b, _) => Plain(r, g, b)) is { } diffuse)
             return diffuse;
@@ -172,6 +227,7 @@ public static class ModelLook
         }
 
         return null;
+        }
     }
 
     /// <summary>Tables keep colors squared. On the screen they are the root of that.</summary>

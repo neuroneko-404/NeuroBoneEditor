@@ -45,10 +45,14 @@ public sealed class MeshRasterizer
             var bottom = height * (strip + 1) / strips;
             Array.Clear(_pixels, top * width, (bottom - top) * width);
             Array.Fill(_depths, float.NegativeInfinity, top * width, (bottom - top) * width);
+            // Solid first, then what is see-through over it, so it shows what lies behind.
+            for (var pass = 0; pass < (look ? 2 : 1); pass++)
             for (var m = 0; m < meshes.Count; m++)
             {
                 var (corners, indices) = meshes[m];
                 var part = parts?[m];
+                if (pass == 1 && part?.HasSeeThroughColors != true)
+                    continue;
                 var eye = part?.Eyes;
                 var tint = tints?[m] ?? default;
                 var tones = part != null && part.Tones.Length == corners.Length ? part.Tones : null;
@@ -62,7 +66,13 @@ public sealed class MeshRasterizer
                     var (a, b, c) = (indices[t], indices[t + 1], indices[t + 2]);
                     var light = shades == null ? default : new Vector3(shades[a], shades[b], shades[c]);
                     if (pictures?[a] is { } picture && places![a].X + places[b].X + places[c].X is var mapped && !float.IsNaN(mapped) && (eye == null || float.IsNaN(eye[a].X + eye[b].X + eye[c].X)))
-                        DrawTriangle(corners[a], corners[b], corners[c], top, bottom, false, new Vector3(places[a], 0f), new Vector3(places[b], 0f), new Vector3(places[c], 0f), false, thin?[a], 1f, fur && light != default ? new Vector3(0.45f) + light * 0.55f : light, picture: picture);
+                    {
+                        if (pass == 0 || picture.SeeThrough)
+                            DrawTriangle(corners[a], corners[b], corners[c], top, bottom, false, new Vector3(places[a], 0f), new Vector3(places[b], 0f), new Vector3(places[c], 0f), false, thin?[a], 1f, fur && light != default ? new Vector3(0.45f) + light * 0.55f : light, picture: picture, layer: pass);
+                    }
+                    else if (pass == 1)
+                    {
+                    }
                     else if (eye != null && eye[a].X + eye[b].X + eye[c].X is var known && !float.IsNaN(known))
                         DrawTriangle(corners[a], corners[b], corners[c], top, bottom, false, new Vector3(eye[a], 0f), new Vector3(eye[b], 0f), new Vector3(eye[c], 0f), true, light: light, tint: tint, lines: facets, toneA: tones?[a] ?? default, toneB: tones?[b] ?? default, toneC: tones?[c] ?? default);
                     else if (thin?[a] is { } shown && places![a].X + places[b].X + places[c].X is var painted && !float.IsNaN(painted))
@@ -104,7 +114,7 @@ public sealed class MeshRasterizer
         return tint == default ? 0xFF000000u | (Math.Min(255u, grey + 8u) << 16) | (grey << 8) | grey : Pack(tint * grey);
     }
 
-    private void DrawTriangle(Vector3 a, Vector3 b, Vector3 c, int top, int bottom, bool colored = false, Vector3 colorA = default, Vector3 colorB = default, Vector3 colorC = default, bool eye = false, SeeThrough? thin = null, float dark = 1f, Vector3 light = default, Vector3 tint = default, Vector3 toneA = default, Vector3 toneB = default, Vector3 toneC = default, bool lines = false, Picture? picture = null)
+    private void DrawTriangle(Vector3 a, Vector3 b, Vector3 c, int top, int bottom, bool colored = false, Vector3 colorA = default, Vector3 colorB = default, Vector3 colorC = default, bool eye = false, SeeThrough? thin = null, float dark = 1f, Vector3 light = default, Vector3 tint = default, Vector3 toneA = default, Vector3 toneB = default, Vector3 toneC = default, bool lines = false, Picture? picture = null, int layer = 0)
     {
         var low = Vector3.Min(a, Vector3.Min(b, c));
         var high = Vector3.Max(a, Vector3.Max(b, c));
@@ -152,7 +162,19 @@ public sealed class MeshRasterizer
                 if (weightB >= edge && weightC >= edge && weightB + weightC <= 1f - edge && depth > _depths[at]
                     && (thin == null || thin.IsShown(size, colorA.X + (colorB.X - colorA.X) * weightB + (colorC.X - colorA.X) * weightC, colorA.Y + (colorB.Y - colorA.Y) * weightB + (colorC.Y - colorA.Y) * weightC)))
                 {
-                    _depths[at] = depth;
+                    // See-through pixels wait for the second round, and then do not hide what comes behind them.
+                    var shows = picture?.OpacityAt(colorA.X + (colorB.X - colorA.X) * weightB + (colorC.X - colorA.X) * weightC, colorA.Y + (colorB.Y - colorA.Y) * weightB + (colorC.Y - colorA.Y) * weightC) ?? 1f;
+                    var solid = shows > 0.97f;
+                    if (solid == (layer == 1) || shows < 0.02f)
+                    {
+                        weightB += stepB;
+                        weightC += stepC;
+                        depth += stepDepth;
+                        continue;
+                    }
+
+                    if (solid)
+                        _depths[at] = depth;
                     if (round)
                     {
                         shade = 0.30f + 0.70f * Math.Clamp(light.X + (light.Y - light.X) * weightB + (light.Z - light.X) * weightC, 0f, 1f);
@@ -170,7 +192,14 @@ public sealed class MeshRasterizer
                     {
                         // The colors as in the game, with soft light so the shape still shows.
                         var seen = picture.At(colorA.X + (colorB.X - colorA.X) * weightB + (colorC.X - colorA.X) * weightC, colorA.Y + (colorB.Y - colorA.Y) * weightB + (colorC.Y - colorA.Y) * weightC);
-                        _pixels[at] = Pack(seen * (255f * (0.45f + 0.55f * (shade - 0.30f) / 0.70f)));
+                        var lit = seen * (255f * (0.45f + 0.55f * (shade - 0.30f) / 0.70f));
+                        if (!solid)
+                        {
+                            var under = _pixels[at];
+                            lit = Vector3.Lerp(new Vector3(under & 0xFF, under >> 8 & 0xFF, under >> 16 & 0xFF), lit, shows);
+                        }
+
+                        _pixels[at] = Pack(lit);
                         weightB += stepB;
                         weightC += stepC;
                         depth += stepDepth;

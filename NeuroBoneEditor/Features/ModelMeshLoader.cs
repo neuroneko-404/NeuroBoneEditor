@@ -130,6 +130,9 @@ public sealed class ViewerModelPart
     /// <summary>The colors in the game for every corner, by its material. Null where they are not known.</summary>
     public Picture?[]? Pictures;
 
+    /// <summary>Whether one of <see cref="Pictures"/> is see-through, which is drawn after everything solid.</summary>
+    public bool HasSeeThroughColors;
+
     /// <summary>Which of <see cref="PartNames"/> every triangle belongs to. These are the parts a mod can switch on and off.</summary>
     public int[] TriangleParts = Array.Empty<int>();
 
