@@ -54,6 +54,12 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private SculptTool _tool = SculptTool.PullOut;
     private SculptGroup _shown = SculptGroup.All & ~SculptGroup.Hair;
 
+    // The last fit mark of each shape, to give it back when brush work is undone back to that fit.
+    private readonly Dictionary<(SculptItem, string), string> _fitMarksBefore = new();
+
+    // Whether Hair was ticked in Sculpt, so it is the same again when coming back from NeuroFit, which always shows hair.
+    private bool _sculptHair;
+
     /// <summary>In Sculpt, hair waits until it is ticked, or a brush on the neck or chest would move long hair too. NeuroFit shows it, as in the game.</summary>
     private SculptGroup ShownAtStart
         => _fitPage ? SculptGroup.All : SculptGroup.All & ~SculptGroup.Hair;
@@ -146,7 +152,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         {
             _fitPage = fit;
             _hiding = false;
-            _shown = fit ? _shown | SculptGroup.Hair : _shown & ~SculptGroup.Hair;
+            if (fit)
+                _sculptHair = (_shown & SculptGroup.Hair) != 0;
+            _shown = fit || _sculptHair ? _shown | SculptGroup.Hair : _shown & ~SculptGroup.Hair;
             // Clothes can have changed in the game meanwhile.
             if (fit && _mesh != null && OpenClothes.Count > 0)
                 LoadItems(true);
@@ -293,7 +301,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             return;
         }
 
-        NeuroStyle.Note(_piece == null ? "1. Pick the piece to shape:" : "Shaping this piece. Click it again to stop.");
+        // A piece picked in the Clothes tab that can not be brushed, such as a ring, does not count here.
+        var picked = _piece != null && pieces.Contains(_piece);
+        NeuroStyle.Note(picked ? "Shaping this piece. Click it again to stop." : "1. Pick the piece to shape:");
         foreach (var piece in pieces)
         {
             if (NeuroStyle.Button(piece.FollowsHead ? $"{piece.Label} (follows your head)" : piece.Label, $"brushpiece{piece.Key}{piece.Item.GetHashCode()}", piece == _piece ? NeuroStyle.Selected : NeuroStyle.Choice, WideButton(1)))
@@ -305,8 +315,11 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                 _lit = (piece, -1, SculptGroup.None);
         }
 
-        if (_piece == null)
+        if (_piece == null || !pieces.Contains(_piece))
+        {
+            _shaping = false;
             return;
+        }
 
         Im.Line.Spacing();
         _shaping = true;
@@ -699,8 +712,18 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         if (_shaping && _piece != null)
         {
             StoreShape(_piece);
-            // Changed by hand: the next fit keeps this work.
-            _piece.Item.FitMarks.Remove(_piece.ShapeKey);
+            // Changed by hand: the next fit keeps this work. Undone back to how a fit made it: it is that fit again,
+            // so the next fit starts over from how the mod came.
+            var (item, key) = (_piece.Item, _piece.ShapeKey);
+            if (item.FitMarks.TryGetValue(key, out var mark))
+                _fitMarksBefore[(item, key)] = mark;
+            item.FitMarks.Remove(key);
+            if (_fitMarksBefore.TryGetValue((item, key), out var before))
+            {
+                item.FitMarks[key] = before;
+                if (!item.IsJustFitted(key))
+                    item.FitMarks.Remove(key);
+            }
             _itemsVersion++;
 
             // Without any shape left, such as after undoing the fit, it is the original again.
