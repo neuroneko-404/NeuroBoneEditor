@@ -32,7 +32,8 @@ public class NeuroChangeLog
         Add0_1_3_0,
         Add0_2_0_0,
         Add0_2_0_1,
-        Add0_2_0_2
+        Add0_2_0_2,
+        Add0_2_0_3
     };
 
     private readonly PluginConfiguration _configuration;
@@ -373,4 +374,19 @@ public class NeuroChangeLog
             .RegisterEntry("[NeuroFit] 1 neuro whipped 1 min (250 total)"u8)
             .RegisterEntry("[Eyes and 3D look] 1 neuro whipped 1 min (19 total)"u8)
             .RegisterEntry("[Other] 1 neuro whipped 11 min (171 total)"u8);
+
+    private static void Add0_2_0_3(Changelog log)
+        => log.NextVersion("Version 0.2.0.3 - Your body stays your body"u8)
+            .RegisterHighlight("NeuroFit: fitted tops and bottoms now wear the real skin of your own body. No shifted shape, bent textures or tiny holes."u8)
+            .RegisterHighlight("NeuroFit: clothes move along with the body, whatever jiggle physics you use."u8)
+            .RegisterEntry("NeuroFit: gloves fit the hands they come with, and no more skin speckles on the wrist."u8)
+            .RegisterEntry("Refit your clothes once (Fit all + save in mod) to get these fixes."u8)
+            .RegisterEntry("NeuroSculpt: brushes lag a lot less."u8)
+            .RegisterEntry("NeuroSculpt: Grab got a round reach you can resize by scrolling, and a warning when a spot is at its limit."u8)
+            .RegisterEntry("NeuroSculpt: a Save button, and a sculpt really goes away when you take it off."u8)
+            .RegisterEntry("NeuroSculpt: sculpts are now made to show for others over Lightless and PlayerSync. New, so tell me if it does not."u8)
+            .RegisterEntry("Very big bodies like RUEXB+ can still show nipples through tops. The fitter tells you."u8)
+            .RegisterEntry("[NeuroFit] 1 neuro whipped 30 min (280 total)"u8)
+            .RegisterEntry("[Sculpt] 1 neuro whipped 6 min (88 total)"u8)
+            .RegisterEntry("[Other] 1 neuro whipped 30 min (201 total)"u8);
 }
