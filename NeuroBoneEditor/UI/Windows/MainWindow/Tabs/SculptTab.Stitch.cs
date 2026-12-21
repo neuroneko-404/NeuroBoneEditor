@@ -414,7 +414,10 @@ public sealed partial class SculptTab
         if (items.Count == 0)
             NeuroStyle.Note("No items found for this slot.");
         var search = _ontoSearch.Trim();
-        foreach (var (name, id) in items.Where(i => search.Length == 0 || i.Name.Contains(search, StringComparison.OrdinalIgnoreCase) || i.Id.Contains(search, StringComparison.OrdinalIgnoreCase)).Take(300))
+        var found = items.Where(i => search.Length == 0 || i.Name.Contains(search, StringComparison.OrdinalIgnoreCase) || i.Id.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (found.Count > 300)
+            NeuroStyle.TipNote("There are more: type a part of the name to find it.");
+        foreach (var (name, id) in found.Take(300))
         {
             using var itemId = Im.Id.Push(id);
             if (Im.Selectable($"{name} ({id})", id == current))

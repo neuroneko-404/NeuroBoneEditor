@@ -114,7 +114,7 @@ public sealed partial class ModModels
         HashSet<string> Named(string type, string gamePath, bool wanted)
         {
             var key = KeyOf(gamePath);
-            var slot = key.Split('_')[^1];
+            var slot = IsGlasses(key) ? "gls" : key.Split('_')[^1];
             var id = key.Length > 5 && int.TryParse(key.AsSpan(1, 4), out var number) ? number : -1;
             return switches.Keys.Where(s => s.Type == type && (s.Slot.Length == 0 || s.Slot == slot) && (s.Id < 0 || s.Id == id))
                 .GroupBy(s => s.Name).Where(g => switches[g.OrderByDescending(s => s.Id >= 0).ThenByDescending(s => s.Slot.Length > 0).First()] == wanted)
@@ -205,7 +205,7 @@ public sealed partial class ModModels
         => slot switch
         {
             "Head" => "met", "Body" => "top", "Hands" => "glv", "Legs" => "dwn", "Feet" => "sho",
-            "Ears" => "ear", "Neck" => "nek", "Wrists" => "wrs", "RFinger" => "rir", "LFinger" => "ril", "Hair" => "hir",
+            "Ears" => "ear", "Neck" => "nek", "Wrists" => "wrs", "RFinger" => "rir", "LFinger" => "ril", "Hair" => "hir", "Glasses" => "gls",
             _ => null
         };
 
@@ -239,8 +239,12 @@ public sealed partial class ModModels
         return name.Length > 5 && name[0] == 'c' ? name[5..] : name;
     }
 
+    /// <summary>Glasses and other facewear. The game names their models like hats, but they have a slot of their own and these numbers.</summary>
+    public static bool IsGlasses(string key)
+        => key.StartsWith("e55", StringComparison.OrdinalIgnoreCase) && key.EndsWith("_met", StringComparison.OrdinalIgnoreCase);
+
     public static string SlotName(string key)
-        => key.Split('_')[^1] switch
+        => IsGlasses(key) ? "Glasses" : key.Split('_')[^1] switch
         {
             "met" => "Hat", "top" => "Top", "glv" => "Gloves", "dwn" => "Legs", "sho" => "Shoes", "ear" => "Earrings",
             "nek" => "Necklace", "wrs" => "Bracelets", "rir" => "Right ring", "ril" => "Left ring", "hir" => "Hair",

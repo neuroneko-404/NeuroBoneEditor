@@ -442,8 +442,31 @@ public sealed class SculptLive : IDisposable
                 _logger.Warning($"Could not read the items of the game: {ex.Message}");
             }
 
-            known = found.GroupBy(f => f.Id).Select(g => (Name: string.Join(", ", g.Select(f => f.Name).Distinct().Order().Take(3)) + (g.Select(f => f.Name).Distinct().Count() > 3 ? " and more" : string.Empty), Id: g.Key))
+            List<(string Name, string Id)> Listed()
+                => found.GroupBy(f => f.Id).Select(g => (Name: string.Join(", ", g.Select(f => f.Name).Distinct().Order().Take(3)) + (g.Select(f => f.Name).Distinct().Count() > 3 ? " and more" : string.Empty), Id: g.Key))
                 .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            known = Listed();
+            // Glasses are not items but have a list of their own. Both are offered for a hat or glasses, glasses first.
+            if (slot == "met")
+            {
+                found.Clear();
+                try
+                {
+                    foreach (var glasses in _data.GetExcelSheet<Lumina.Excel.Sheets.Glasses>())
+                    {
+                        var (name, model) = (glasses.Name.ExtractText(), (ushort)glasses.Model);
+                        if (model != 0 && name.Length > 0)
+                            found.Add((name, $"e{model:D4}"));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.Warning($"Could not read the glasses of the game: {ex.Message}");
+                }
+
+                known = [.. Listed().Select(g => ($"Glasses: {g.Name}", g.Id)), .. known];
+            }
+
             _items[slot] = known;
             return known;
         }

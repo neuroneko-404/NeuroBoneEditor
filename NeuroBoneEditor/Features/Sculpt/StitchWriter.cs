@@ -324,6 +324,7 @@ public static partial class StitchWriter
                 => token != null && int.TryParse((string?)token, out var number) ? number : -1;
             var type = (string?)change["Type"];
             var sameSlot = (string?)what["Slot"] == from.Slot;
+            var switchSlot = ModModels.IsGlasses(ModModels.KeyOf(gamePath)) ? "Glasses" : from.Slot;
             var ours = type switch
             {
                 // For another item these are made new, see Versions and Races.
@@ -331,7 +332,7 @@ public static partial class StitchWriter
                 "Eqdp" => !moved && sameSlot && Number(what["SetId"]) == from.Id,
                 "Eqp" or "Est" => sameSlot && Number(what["SetId"]) == from.Id,
                 "Gmp" => from.Slot == "Head" && !accessory && Number(what["SetId"]) == from.Id,
-                "Atr" or "Shp" => (sameSlot || (string?)what["Slot"] is null or "" or "Unknown") && (what["Id"] == null || Number(what["Id"]) == from.Id),
+                "Atr" or "Shp" => ((string?)what["Slot"] == switchSlot || (string?)what["Slot"] is null or "" or "Unknown") && (what["Id"] == null || Number(what["Id"]) == from.Id),
                 _ => false,
             };
             if (!ours)
@@ -340,7 +341,7 @@ public static partial class StitchWriter
             var copy = (JObject)change.DeepClone();
             var inside = (JObject)copy["Manipulation"]!;
             if (type is "Atr" or "Shp")
-                (inside["Slot"], inside["Id"]) = (to.Slot, to.Id);
+                (inside["Slot"], inside["Id"]) = (ModModels.IsGlasses(ModModels.KeyOf(target)) ? "Glasses" : to.Slot, to.Id);
             else if (type != "Imc")
                 inside["SetId"] = to.Id;
             found.Add(copy);
