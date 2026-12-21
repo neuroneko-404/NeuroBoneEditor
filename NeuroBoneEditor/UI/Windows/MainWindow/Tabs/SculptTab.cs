@@ -42,7 +42,6 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private readonly SculptLive _live;
     private readonly ITextureProvider _textures;
     private readonly Logger _logger;
-    private readonly MeshRasterizer _rasterizer = new();
 
     private SculptMesh? _mesh;
     private volatile Tuple<SculptMesh?, string>? _loaded;
@@ -94,22 +93,6 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private bool UsesGizmo
         => _tool is SculptTool.Move or SculptTool.Rotate or SculptTool.Scale;
 
-    private Vector3[] _corners = [];
-    private Vector3[] _colors = [];
-    private float[] _glow = [];
-    private float[] _glowMirror = [];
-    private readonly List<(Vector3[], int[])> _drawn = new();
-
-    // Lashes, eyes and fur are drawn with their textures. For each model which triangles those are, and all others.
-    private readonly List<ViewerModelPart?> _looks = new();
-    private (SculptMesh?, int) _splitFor;
-    private (int[] Own, int[] Joined)[] _split = [];
-    private IDalamudTextureWrap? _image;
-    private int _imageKey;
-    private Matrix4x4 _imageView;
-
-    /// <summary>How many pixels the picture has for each one on the screen. Fewer during a stroke, so the skin keeps up with the mouse.</summary>
-    private float _imageDetail = 1f;
     private const float StrokeDetail = 0.6f;
     private bool _drawFailed;
 
@@ -136,7 +119,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     public void Dispose()
     {
         FinishStroke();
-        _image?.Dispose();
+        DisposePictures();
+        _store.FinishSaving();
     }
 
     // The same view serves two tabs: Sculpt for the body and NeuroFit for clothes. Clothes only show in NeuroFit.
@@ -216,8 +200,11 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         CheckModels();
 
         // Also when another preset was picked or the open one was deleted.
-        if (_mesh != null && _openPreset != (_store.Selected?.Id ?? Guid.Empty))
+        TakeOpened();
+        if (_mesh != null && !_loading && _openPreset != (_store.Selected?.Id ?? Guid.Empty))
             OpenPreset();
+        if (_store.TakeSaveFailed())
+            _message = "Saving the sculpt failed, see the log.";
 
         using var style = Im.Style.Push(ImStyleSingle.FrameRounding, 6f * ImGuiHelpers.GlobalScale)
             .Push(ImStyleDouble.ButtonTextAlign, new Vector2(0.5f, 0.5f));
@@ -438,7 +425,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         CtrlHelper.AddHoverText("On: what you do on one side also happens on the other side, so both stay the same.\nOff: only the side you touch changes.");
 
         var target = Target;
-        using (Im.Disabled(_fitting || (MovesWhole ? _moves.Count == 0 : target is not { CanUndo: true })))
+        using (Im.Disabled(_loading || _fitting || (MovesWhole ? _moves.Count == 0 : target is not { CanUndo: true })))
         {
             if (Im.Button("Undo##undo"u8, half))
             {
@@ -456,7 +443,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         CtrlHelper.AddHoverText("Takes back the last thing you did.\nPress it again to go back further.");
 
         Im.Line.Same();
-        using (Im.Disabled(_fitting || (MovesWhole ? _undoneMoves.Count == 0 : target is not { CanRedo: true })))
+        using (Im.Disabled(_loading || _fitting || (MovesWhole ? _undoneMoves.Count == 0 : target is not { CanRedo: true })))
         {
             if (Im.Button("Redo##redo"u8, half))
             {
@@ -473,7 +460,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         }
         CtrlHelper.AddHoverText("Pressed Undo too often? This brings the change back.");
 
-        using (Im.Disabled(target == null || _painting || _fitting || MovesWhole))
+        using (Im.Disabled(target == null || _loading || _painting || _fitting || MovesWhole))
         {
             if (Im.Button("Start over##clear"u8, WideButton(1)) && target!.Clear())
                 SaveShape();
@@ -640,7 +627,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                 _watch.Reset();
             }
         }
-        CtrlHelper.AddHoverText("Puts your sculpt and the clothes you changed here on your character in the game.\n\nFor clothes: wear them in the game, with their mod turned on in Penumbra.\nYour character blinks for a moment. That is normal.\n\nOther players see it too if you are synced with them (Lightless, PlayerSync and others). That can take a minute.");
+        CtrlHelper.AddHoverText("Puts your sculpt and the clothes you changed here on your character in the game.\nUntil you press this, only the 3D view changes.\n\nFor clothes: wear them in the game, with their mod turned on in Penumbra.\nYour character blinks for a moment. That is normal.\n\nOther players see it too if you are synced with them (Lightless, PlayerSync and others). That can take a minute.");
         Im.Line.Same();
         var inMods = _sources == null ? [] : OpenClothes.Where(c => c.Item.Mod.Length > 0 && FitsOf(c.Item) is { } fits && fits.On != ModOptionWriter.Off).ToList();
         using (Im.Disabled(Settings.Shown == Guid.Empty && Settings.ShownClothes.Count == 0 && !_live.IsShown && inMods.Count == 0))
@@ -654,6 +641,10 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         }
         CtrlHelper.AddHoverText("Puts your normal body and clothes back. Use this if something looks wrong.\n\nNothing is deleted: your sculpts and saved clothes stay here.\nFits you saved into the mods of the open clothes are turned off too. You can turn them on again.");
 
+        if (preset != null && Settings.Shown == preset.Id && _live.IsBehind(preset))
+            NeuroStyle.Note("You changed your sculpt. Press Update to see it in the game.");
+        else if (!_fitPage && !shown && preset != null)
+            NeuroStyle.Note("Sculpting only changes the 3D view. Press Show on me to see it in the game.");
         if (preset == null && clothesToShow.Count == 0)
             NeuroStyle.Note("Nothing to show yet: sculpt something, or load clothes and press the Fit button.");
 
@@ -661,14 +652,6 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             Im.TextWrapped($"{_live.Status}");
         if (!Settings.Advanced || !Im.Tree.Header("Settings##live"u8))
             return;
-
-        var update = Settings.UpdateAfterStroke;
-        if (CtrlHelper.Checkbox("Update while I sculpt", ref update))
-        {
-            Settings.UpdateAfterStroke = update;
-            _store.SaveSettings();
-        }
-        CtrlHelper.AddHoverText("On: your character in the game changes a moment after you stop brushing. It blinks every time.\nOff: nothing changes in the game until you press Update.\nOnly does something while the sculpt is on your character.");
 
         var follow = Settings.ClothesFollow;
         if (CtrlHelper.Checkbox("Clothes follow", ref follow))
@@ -760,6 +743,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                 return;
             }
 
+            var preset = _store.Selected;
             _sources = _shownFrom = sources;
             _watch.ShouldLoad(_live.ModelsKey);
             _watch.Started();
@@ -770,6 +754,18 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                 {
                     var (parts, status) = ModelMeshLoader.Load(sources.Worn, sources.Body, _live.ReadFile, sources.Deformer, sources.Race, sources.BoneParents, sources.Files);
                     var mesh = new SculptMesh(parts);
+                    mesh.Prepare();
+                    try
+                    {
+                        mesh.Load(SculptField.Unpack(preset?.Shape ?? string.Empty));
+                        _preparedWith = (mesh, preset?.Id ?? Guid.Empty);
+                    }
+                    catch (Exception)
+                    {
+                        // Opened again below, which tells what is wrong with it.
+                        _preparedWith = null;
+                    }
+
                     _loaded = mesh.Base.Length == 0
                         ? Tuple.Create<SculptMesh?, string>(null, $"No body was found. {status}")
                         : Tuple.Create<SculptMesh?, string>(mesh, string.Empty);
@@ -790,12 +786,38 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         }
     }
 
+    // The body and the sculpt that was put on it while it was loaded.
+    private (SculptMesh Mesh, Guid Preset)? _preparedWith;
+
+    // A sculpt that is being opened in the background. No brush can be used meanwhile, the same as when the body is loading.
+    private (Guid Preset, Task<Vector3[]> Offsets)? _opening;
+
     private void OpenPreset()
     {
         _openPreset = _store.Selected?.Id ?? Guid.Empty;
+        if (_preparedWith is { } prepared && prepared.Mesh == _mesh && prepared.Preset == _openPreset)
+        {
+            _preparedWith = null;
+            LoadItems();
+            return;
+        }
+
+        var (mesh, preset) = (_mesh!, _store.Selected);
+        _preparedWith = null;
+        _loading = true;
+        _opening = (_openPreset, Task.Run(() => mesh.FindOffsets(SculptField.Unpack(preset?.Shape ?? string.Empty))));
+    }
+
+    /// <summary>Puts a sculpt in the view once it was read in the background.</summary>
+    private void TakeOpened()
+    {
+        if (_opening is not { Offsets.IsCompleted: true } opened)
+            return;
+
+        (_opening, _loading) = (null, false);
         try
         {
-            _mesh!.Load(SculptField.Unpack(_store.Selected?.Shape ?? string.Empty));
+            _mesh!.TakeLoaded(opened.Offsets.GetAwaiter().GetResult());
         }
         catch (Exception ex)
         {
@@ -841,8 +863,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         }
 
         var preset = OwnPreset();
-        preset.Shape = SculptField.Pack(_mesh.ToPoints());
-        Save(preset);
+        _store.SaveLater(preset, _mesh.ToPointsLater());
     }
 
     private SculptPreset OwnPreset()
@@ -853,14 +874,6 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         var preset = _store.Add("My sculpt");
         _openPreset = preset.Id;
         return preset;
-    }
-
-    private void Save(SculptPreset preset)
-    {
-        if (!_store.Save(preset))
-            _message = "Saving the sculpt failed, see the log.";
-        if (Settings.UpdateAfterStroke && Settings.Shown == preset.Id)
-            _live.RefreshSoon();
     }
 
     /// <summary>With fewer triangles in the view, the picture is a bit in front of or behind the model. Finds the spot on the model itself.</summary>
@@ -968,11 +981,12 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         else
             Im.Text(MovesWhole ? $"Drag in the corner to move the {_piece!.Label}. Hold Shift for small steps."
                 : _stitchPage ? "Point at a piece in the list and it lights up here." : _fitPage && _piece == null ? "Hold the mouse still on clothes to see how well they fit." : Tools.First(t => t.Tool == _tool).Help);
-        NeuroStyle.Note("Experimental, keep backups. Drag next to the body, or hold Alt, to turn it. Right-drag moves it, scroll zooms. Every stroke is saved.");
+        NeuroStyle.Note("Experimental, keep backups. Drag next to the body, or hold Alt, to turn it. Right-drag moves it, scroll zooms. Every stroke is saved. The game only changes when you press the button under On my character.");
     }
 
     private void DrawScene(SculptMesh mesh, Vector2 min, Vector2 max, Vector2 mouse, Vector2 delta, bool hovered, bool pressed)
     {
+        TakePicture();
         var size = max - min;
         var (width, height) = (Math.Clamp((int)MathF.Ceiling(size.X), 1, 4096), Math.Clamp((int)MathF.Ceiling(size.Y), 1, 4096));
         if (_frame)
@@ -1040,13 +1054,13 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         }
 
         // Where the mouse touches the skin, taken from the last picture.
-        var place = (mouse - min) * _imageDetail;
+        var place = (mouse - min) * _canvas.Detail;
         var toViewer = ToViewer();
         Vector3? hit = null;
-        if ((hovered || _painting) && _image != null && Matrix4x4.Invert(_imageView, out var back))
+        if ((hovered || _painting) && _canvas.Image != null && Matrix4x4.Invert(_canvas.View, out var back))
         {
             // In a still pose the picture does not match the shape that is brushed, so the mouse only turns the view.
-            if (_viewPose == null && _rasterizer.DepthAt((int)place.X, (int)place.Y) is { } depth)
+            if (_viewPose == null && _canvas.Rasterizer.DepthAt((int)place.X, (int)place.Y) is { } depth)
                 hit = Vector3.Transform(new Vector3(place, depth), back);
 
             TellAbout(_fitPage && !_stitchPage && hovered && !down && !_hiding && !_painting && !_turning && !overGizmo && !_gizmo.IsDragging ? hit : null, mouse);
@@ -1081,7 +1095,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             }
             else if (_painting && down && !UsesGizmo)
             {
-                Paint(target, hit, delta * _imageDetail, back, toViewer, groups);
+                Paint(target, hit, delta * _canvas.Detail, back, toViewer, groups);
             }
         }
 
@@ -1093,9 +1107,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         else if (_turning || overGizmo)
             brush = null;
         UpdateItems(mesh);
-        Render(mesh, width, height, size, brush, ToViewer());
-        if (_image != null)
-            Im.Window.DrawList.Image(_image.Id, min, min + new Vector2(MathF.Ceiling(width * _imageDetail), MathF.Ceiling(height * _imageDetail)) / _imageDetail);
+        AskPicture(mesh, width, height, size, brush, ToViewer());
+        if (_canvas.Image is { } image)
+            Im.Window.DrawList.Image(image.Id, min, min + new Vector2(_canvas.Rasterizer.Width, _canvas.Rasterizer.Height) / _canvas.Detail);
 
         if (gizmo)
             _gizmo.Draw(mouse, hovered, MovesWhole || _spot >= 0);
@@ -1176,8 +1190,6 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private ViewerPose? _viewPose;
     private StillPose? _still;
     private readonly List<BoneNode> _poseNodes = new();
-    private Vector3[] _posedPlaces = [];
-    private Vector3[] _posedNormals = [];
 
     /// <summary>Main thread: the still pose to show now, or null to show the pose the models were made in.</summary>
     private StillPose? StillNow()
@@ -1316,151 +1328,4 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         _scale = 0.92f * MathF.Min(size.X / MathF.Max(0.05f, MathF.Max(extent.X, extent.Z)), size.Y / MathF.Max(0.05f, extent.Y));
     }
 
-    private void Render(SculptMesh mesh, int width, int height, Vector2 size, Vector3? brush, Vector3 toViewer)
-    {
-        var detail = _painting ? StrokeDetail : 1f;
-        (width, height) = (Math.Max(1, (int)MathF.Ceiling(width * detail)), Math.Max(1, (int)MathF.Ceiling(height * detail)));
-        var target = Target ?? mesh;
-        var hash = new HashCode();
-        hash.Add(mesh);
-        hash.Add(mesh.Version);
-        hash.Add(_yaw);
-        hash.Add(_pitch);
-        hash.Add(_scale);
-        hash.Add(_pan);
-        hash.Add(_center);
-        hash.Add(width);
-        hash.Add(height);
-        hash.Add(_shown);
-        hash.Add(_showChanges);
-        hash.Add(brush);
-        hash.Add(Settings.BrushSize);
-        hash.Add(Settings.Mirror);
-        hash.Add(_tool);
-        hash.Add(_itemsVersion);
-        hash.Add(_piece);
-        hash.Add(_shaping);
-        hash.Add(target.Version);
-        hash.Add(_lit);
-        hash.Add(_litBit);
-        hash.Add(_configuration.UISettings.PolygonLook);
-        hash.Add(_fitPage);
-        var still = StillNow();
-        hash.Add(still);
-        foreach (var bit in _hiddenBits)
-            hash.Add(bit);
-        var key = hash.ToHashCode();
-        if (_image != null && key == _imageKey)
-            return;
-
-        var view = BoneEditorPanel.MeshViewMatrix(_center, _yaw, _pitch)
-            * Matrix4x4.CreateScale(_scale, -_scale, _scale)
-            * Matrix4x4.CreateTranslation(size.X * 0.5f + _pan.X, size.Y * 0.5f + _pan.Y, 0f)
-            * Matrix4x4.CreateScale(detail);
-
-        var count = mesh.Base.Length;
-        var total = count + _pieces.Sum(p => p.Places.Length) + _pieces.Where(ReplacesSkin).Sum(p => p.Shape.Base.Length);
-        if (_corners.Length != total)
-            (_corners, _colors) = (new Vector3[total], new Vector3[total]);
-        if (_glow.Length != target.Base.Length)
-            (_glow, _glowMirror) = (new float[target.Base.Length], new float[target.Base.Length]);
-        var skin = target == mesh;
-        var groups = skin ? _shown : SculptGroup.All;
-
-        Array.Clear(_glow);
-        Array.Clear(_glowMirror);
-        if (brush is { } spot)
-        {
-            var radius = Settings.BrushSize * 0.001f;
-            Vector3? facing = _tool == SculptTool.Grab || UsesGizmo ? null : target.FacingAt(spot, skin ? toViewer : Vector3.Normalize(_piece!.Place.Back(toViewer)));
-            target.Weigh(_glow, spot, radius, facing, groups);
-            if (Settings.Mirror)
-                target.Weigh(_glowMirror, spot with { X = -spot.X }, radius, facing is { } f ? f with { X = -f.X } : null, groups);
-        }
-
-        var lit = _litBit >= 0 && _litBit < mesh.Pieces.Count ? mesh.Pieces[_litBit].Indices.ToHashSet() : null;
-        var (current, normals, offsets) = (mesh.Current, mesh.Normals, mesh.Offsets);
-        if (still != null)
-        {
-            if (_posedPlaces.Length != count)
-                (_posedPlaces, _posedNormals) = (new Vector3[count], new Vector3[count]);
-            still.Move(mesh, current, normals, _posedPlaces, _posedNormals);
-            (current, normals) = (_posedPlaces, _posedNormals);
-        }
-
-        Parallel.For(0, (count + 4095) / 4096, block =>
-        {
-            for (var v = block * 4096; v < Math.Min(count, (block + 1) * 4096); v++)
-            {
-                _corners[v] = Vector3.Transform(current[v], view);
-                var color = new Vector3(0.95f, 0.95f, 1f);
-                if (_showChanges)
-                    color = Vector3.Lerp(color, new Vector3(0.45f, 0.75f, 1f), MathF.Min(0.75f, offsets[v].Length() * 60f));
-                if (_lit != default || lit != null)
-                    color = (lit?.Contains(v) ?? (mesh.Groups[v] & _lit.Body) != 0) ? LitColor : color * Dimmed;
-                if (skin)
-                    color = BrushColor(color, MathF.Max(_glow[v], _glowMirror[v]));
-                _colors[v] = color * (60f + 165f * MathF.Abs(Vector3.Dot(normals[v], toViewer)));
-            }
-        });
-
-        var look = _configuration.UISettings.PolygonLook;
-        _drawn.Clear();
-        _looks.Clear();
-        var hiddenNow = _hiddenBits.Aggregate(_hiddenBits.Count, (sum, bit) => sum ^ bit.GetHashCode());
-        if (_splitFor != (mesh, hiddenNow))
-        {
-            _splitFor = (mesh, hiddenNow);
-            _split = mesh.Models.Select((m, i) => SculptMesh.GroupOf(m.Group) is var of && of == SculptGroup.Body ? ([], [])
-                : SeeThrough.Split(m, mesh.Joined[i], t => t >= m.TriangleParts.Length || !_hiddenBits.Contains((of, m.PartNames[m.TriangleParts[t]].Name)))).ToArray();
-        }
-
-        var replaced = (_fitPage ? _pieces : []).Where(ReplacesSkin).Select(p => SculptCheck.Replaces(p.Key)).ToHashSet();
-        // Hair, a tail or ears from a mod are shown instead of your own, so they are not there twice.
-        var ownHidden = _fitPage ? _pieces.Where(p => !p.Item.Hidden.Contains(p.Key)).Aggregate(SculptGroup.None, (all, p) => all | p.Replaces) : SculptGroup.None;
-        for (var i = 0; i < mesh.Parts.Count; i++)
-        {
-            var (group, indices) = mesh.Parts[i];
-            if (group == SculptGroup.Body && replaced.Contains(mesh.Models[i].Slot))
-                continue;
-
-            var show = (group & _shown) != 0 && (group & ownHidden) == 0;
-
-            if (show)
-            {
-                if (group != SculptGroup.Body)
-                    indices = _split[i].Joined;
-                if (_split[i].Own.Length > 0)
-                {
-                    var (model, joined) = (mesh.Models[i], mesh.Joined[i]);
-                    if (model.Screen.Length != joined.Length)
-                        (model.Screen, model.Tones) = (new Vector3[joined.Length], new Vector3[joined.Length]);
-                    for (var v = 0; v < joined.Length; v++)
-                    {
-                        // The color without its light, as the light on fur comes from the cards themselves.
-                        var place = joined[v];
-                        model.Screen[v] = _corners[place];
-                        model.Tones[v] = _colors[place] / (60f + 165f * MathF.Abs(Vector3.Dot(normals[place], toViewer)));
-                    }
-
-                    model.UpdateShades();
-                    _drawn.Add((model.Screen, PolygonLook.Simplify(_split[i].Own, v => model.Positions[v], look, group == SculptGroup.Face)));
-                    _looks.Add(model);
-                }
-
-                _drawn.Add((_corners, PolygonLook.Simplify(indices, v => mesh.Base[v], look, group == SculptGroup.Face)));
-                _looks.Add(null);
-            }
-        }
-
-        if (_fitPage)
-            DrawPieces(count, view, toViewer);
-
-        while (_looks.Count < _drawn.Count)
-            _looks.Add(null);
-        _rasterizer.Render(width, height, _drawn, _colors, _looks, facets: look > 0);
-        var image = _textures.CreateFromRaw(RawImageSpecification.Rgba32(width, height), _rasterizer.Pixels, "SculptViewer");
-        _image?.Dispose();
-        (_image, _imageKey, _imageView, _imageDetail) = (image, key, view, detail);
-    }
 }

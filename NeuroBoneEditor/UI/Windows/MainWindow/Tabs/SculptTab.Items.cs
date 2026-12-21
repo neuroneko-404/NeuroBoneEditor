@@ -1711,108 +1711,6 @@ public sealed partial class SculptTab
             piece.Update();
     }
 
-    /// <summary>Adds the clothes to the picture, behind the spots of the body in the same lists.</summary>
-    private void DrawPieces(int start, Matrix4x4 view, Vector3 toViewer)
-    {
-        if (_pieces.Count == 0)
-            return;
-
-        if (_pieceStart != start)
-        {
-            _pieceStart = start;
-            _pieceIndices = new List<int[]>();
-            var first = start;
-            foreach (var piece in _pieces)
-            {
-                var offset = first;
-                _pieceIndices.Add(piece.Shown.Select(i => i + offset).ToArray());
-                first += piece.Places.Length;
-            }
-        }
-
-        var at = start;
-        for (var i = 0; i < _pieces.Count; i++)
-        {
-            var (piece, from) = (_pieces[i], at);
-            at += piece.Places.Length;
-            if (piece.Item.Hidden.Contains(piece.Key))
-                continue;
-
-            var shaping = piece == _piece && _shaping;
-            var color = piece == _piece && !shaping ? new Vector3(0.96f, 0.72f, 0.85f) : new Vector3(0.95f, 0.82f, 0.6f);
-            var lit = piece == _lit.Piece ? piece.PlacesOf(_lit.Part) : null;
-            var other = _lit != default;
-            // In a still pose, the piece moves with the bones it was made for.
-            var (places, ways) = ((IReadOnlyList<Vector3>)piece.Places, (IReadOnlyList<Vector3>)piece.Normals);
-            if (_viewPose != null && _still is { } still && piece.Part.Positions.Length == piece.Places.Length && piece.Normals.Length == piece.Places.Length)
-            {
-                var (posed, turned) = (new Vector3[piece.Places.Length], new Vector3[piece.Places.Length]);
-                for (var v = 0; v < posed.Length; v++)
-                    (posed[v], turned[v]) = still.Move(piece.Part, v, piece.Places[v], piece.Normals[v]);
-                (places, ways) = (posed, turned);
-            }
-
-            // On the piece's own corners, so its see-through parts can be left out. Not while it is brushed, as only the other way shows the brush.
-            var part = piece.Part.SeeThrough != null && !shaping ? piece.Part : null;
-            if (part != null && part.Screen.Length != piece.Places.Length)
-                part.Screen = new Vector3[piece.Places.Length];
-            if (part != null && part.Tones.Length != piece.Places.Length)
-                part.Tones = new Vector3[piece.Places.Length];
-            Parallel.For(0, (piece.Places.Length + 4095) / 4096, block =>
-            {
-                for (var v = block * 4096; v < Math.Min(piece.Places.Length, (block + 1) * 4096); v++)
-                {
-                    _corners[from + v] = Vector3.Transform(places[v], view);
-                    var own = shaping ? BrushColor(color, MathF.Max(_glow[piece.Spots[v]], _glowMirror[piece.Spots[v]])) : color;
-                    if (other)
-                        own = lit?[v] == true ? LitColor : own * Dimmed;
-                    _colors[from + v] = own * (60f + 165f * MathF.Abs(Vector3.Dot(ways[v], toViewer)));
-                    if (part != null)
-                        (part.Screen[v], part.Tones[v]) = (_corners[from + v], own);
-                }
-            });
-            if (part != null)
-            {
-                part.UpdateShades();
-                while (_looks.Count < _drawn.Count)
-                    _looks.Add(null);
-                _drawn.Add((part.Screen, PolygonLook.Simplify(piece.Shown, v => piece.Places[v], _configuration.UISettings.PolygonLook, false)));
-                _looks.Add(part);
-                continue;
-            }
-
-            _drawn.Add((_corners, PolygonLook.Simplify(_pieceIndices[i], v => piece.Places[v - from], _configuration.UISettings.PolygonLook, false)));
-        }
-
-        // Shoes bring feet of their own, such as bent ones for high heels, and gloves bring hands.
-        foreach (var piece in _pieces.Where(ReplacesSkin))
-        {
-            if (piece.Shape.Parts.Count < 2)
-                continue;
-
-            var from = at;
-            var (current, normals, place) = (piece.Shape.Current, piece.Shape.Normals, piece.Place);
-            var shade = _lit != default || _litBit >= 0 ? Dimmed : 1f;
-            var placed = current.Select(place.Apply).ToArray();
-            if (_viewPose != null && _still is { } still)
-            {
-                // The feet of shoes and hands of gloves move along with the legs and arms.
-                var turned = new Vector3[placed.Length];
-                still.Move(piece.Shape, placed, normals, placed, turned);
-                normals = turned;
-            }
-
-            for (var v = 0; v < current.Count; v++)
-            {
-                _corners[from + v] = Vector3.Transform(placed[v], view);
-                _colors[from + v] = new Vector3(0.95f, 0.95f, 1f) * shade * (60f + 165f * MathF.Abs(Vector3.Dot(normals[v], toViewer)));
-            }
-
-            _drawn.Add((_corners, PolygonLook.Simplify(piece.Shape.Parts[1].Indices, v => piece.Shape.Base[v], _configuration.UISettings.PolygonLook, false).Select(s => s + from).ToArray()));
-            at += current.Count;
-        }
-    }
-
     /// <summary>The game takes the bare feet away when shoes are worn, and the bare hands with gloves.</summary>
     private static bool ReplacesSkin(SculptPiece piece)
         => SculptCheck.Replaces(piece.Key) != null && !piece.Item.Hidden.Contains(piece.Key);
@@ -1876,7 +1774,5 @@ public sealed partial class SculptTab
     {
         if (!_clothes.Save(preset))
             _itemMessage = "Saving the clothes failed, see the log.";
-        if (Settings.UpdateAfterStroke && Settings.ShownClothes.Contains(preset.Id))
-            _live.Refresh();
     }
 }

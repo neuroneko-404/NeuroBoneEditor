@@ -561,12 +561,14 @@ public sealed class SculptLive : IDisposable
     {
         _store.Settings.Shown = preset.Id;
         _store.SaveSettings();
+        _takeNew = true;
         Refresh();
     }
 
     /// <summary>Puts a sculpt and clothes on the character together.</summary>
     public void Show(SculptPreset? preset, IEnumerable<Guid> clothes)
     {
+        _takeNew = true;
         if (preset != null)
             _store.Settings.Shown = preset.Id;
         ShowClothes(clothes);
@@ -640,9 +642,13 @@ public sealed class SculptLive : IDisposable
         }
     }
 
-    /// <summary>Makes the models again once nothing was changed for a moment, so a row of brush strokes does it only once.</summary>
-    public void RefreshSoon()
-        => _refreshAt = Environment.TickCount64 + 1200;
+    // The sculpt as it was when it was put on. New strokes wait until the user puts it on again, also when other models are made because of new clothes.
+    private (SculptPreset Preset, int Revision, string Shape)? _applied;
+    private bool _takeNew = true;
+
+    /// <summary>Whether this sculpt was changed after it was put on the character.</summary>
+    public bool IsBehind(SculptPreset preset)
+        => _applied is { } applied && applied.Preset == preset && applied.Revision != preset.Revision;
 
     /// <summary>Makes the models on the character again, if there are any.</summary>
     public void Refresh()
@@ -690,7 +696,11 @@ public sealed class SculptLive : IDisposable
 
             _tries = 0;
 
-            var shape = _store.Find(_store.Settings.Shown)?.Shape ?? string.Empty;
+            var sculpt = _store.Find(_store.Settings.Shown);
+            if (_takeNew || _applied?.Preset != sculpt)
+                _applied = sculpt == null ? null : (sculpt, sculpt.Revision, sculpt.Shape);
+            _takeNew = false;
+            var shape = _applied?.Shape ?? string.Empty;
             var clothes = _store.Settings.ClothesFollow;
             var items = _store.Settings.ShownClothes.Select(_clothes.Find).OfType<ClothesPreset>().Select(c => c.Item.Copy()).Where(i => i.IsChanged).ToList();
 

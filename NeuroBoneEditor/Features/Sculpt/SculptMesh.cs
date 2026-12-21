@@ -198,7 +198,29 @@ public sealed class SculptMesh
         => _redo.Count > 0 && !_stroke;
 
     public bool IsChanged
-        => _offsets.Any(o => o != Vector3.Zero);
+    {
+        get
+        {
+            if (_changedAt.Version != Version)
+                _changedAt = (Version, _offsets.Any(o => o != Vector3.Zero));
+            return _changedAt.Changed;
+        }
+    }
+
+    private (int Version, bool Changed) _changedAt = (-1, false);
+
+    /// <summary>Copies how the skin is now, to draw it in the background while brushes go on.</summary>
+    public void CopyTo(Vector3[] places, Vector3[] normals, Vector3[]? offsets = null)
+    {
+        _current.CopyTo(places, 0);
+        _normals.CopyTo(normals, 0);
+        if (offsets != null)
+            _offsets.CopyTo(offsets, 0);
+    }
+
+    /// <summary>Finds what the first brush needs, so the first stroke does not wait for it.</summary>
+    public void Prepare()
+        => FindAround();
 
     /// <summary>Goes up with every change, so the picture is only drawn again when needed.</summary>
     public int Version { get; private set; }
@@ -399,6 +421,23 @@ public sealed class SculptMesh
     private readonly List<int> _held = new();
     private readonly List<int> _lit = new();
 
+    private void FindAround()
+    {
+        if (_aroundStart != null)
+            return;
+
+        var start = new int[Base.Length + 1];
+        foreach (var corner in _triangles)
+            start[corner + 1]++;
+        for (var v = 0; v < Base.Length; v++)
+            start[v + 1] += start[v];
+        var fill = (int[])start.Clone();
+        _around = new int[_triangles.Length];
+        for (var i = 0; i < _triangles.Length; i++)
+            _around[fill[_triangles[i]]++] = i / 3 * 3;
+        (_aroundStart, _mark) = (start, new int[Base.Length]);
+    }
+
     /// <summary>The spots the brush works on now.</summary>
     private void FindHeld()
     {
@@ -420,26 +459,14 @@ public sealed class SculptMesh
             return;
         }
 
-        if (_aroundStart == null)
-        {
-            var start = new int[Base.Length + 1];
-            foreach (var corner in _triangles)
-                start[corner + 1]++;
-            for (var v = 0; v < Base.Length; v++)
-                start[v + 1] += start[v];
-            var fill = (int[])start.Clone();
-            _around = new int[_triangles.Length];
-            for (var i = 0; i < _triangles.Length; i++)
-                _around[fill[_triangles[i]]++] = i / 3 * 3;
-            (_aroundStart, _mark) = (start, new int[Base.Length]);
-        }
+        FindAround();
 
         _marks++;
         _lit.Clear();
         foreach (var v in spots)
         {
             _current[v] = Base[v] + _offsets[v];
-            for (var t = _aroundStart[v]; t < _aroundStart[v + 1]; t++)
+            for (var t = _aroundStart![v]; t < _aroundStart[v + 1]; t++)
             {
                 for (var corner = 0; corner < 3; corner++)
                 {
@@ -452,8 +479,7 @@ public sealed class SculptMesh
                 }
             }
         }
-
-        var around = _aroundStart;
+        var around = _aroundStart!;
         ForAll(_lit.Count, i =>
         {
             var v = _lit[i];
@@ -483,39 +509,50 @@ public sealed class SculptMesh
 
     /// <summary>The way the skin around a place faces, of the side turned towards the viewer.</summary>
     public Vector3 FacingAt(Vector3 place, Vector3 toViewer)
+        => FacingAt(place, toViewer, _current, _normals);
+
+    /// <param name="places">From <see cref="CopyTo"/>.</param>
+    public static Vector3 FacingAt(Vector3 place, Vector3 toViewer, Vector3[] places, Vector3[] normals)
     {
-        var spot = SpotAt(place, toViewer);
-        return spot < 0 ? toViewer : _normals[spot];
+        var spot = SpotAt(place, toViewer, places, normals);
+        return spot < 0 ? toViewer : normals[spot];
     }
 
     /// <summary>How strongly a brush works on every spot, from 0 to 1.</summary>
     /// <param name="facing">If given, only skin that faces roughly this way is touched, so the brush does not reach through an arm.</param>
     public void Weigh(float[] weights, Vector3 center, float radius, Vector3? facing, SculptGroup groups)
+        => Weigh(weights, center, radius, facing, groups, _current, _normals);
+
+    /// <param name="places">From <see cref="CopyTo"/>.</param>
+    public void Weigh(float[] weights, Vector3 center, float radius, Vector3? facing, SculptGroup groups, Vector3[] places, Vector3[] normals)
     {
         var square = radius * radius;
         for (var v = 0; v < weights.Length; v++)
         {
             weights[v] = 0f;
-            var distance = Vector3.DistanceSquared(_current[v], center);
+            var distance = Vector3.DistanceSquared(places[v], center);
             if (distance >= square || _hidden[v] || (Groups[v] & groups) == 0)
                 continue;
 
             var weight = 1f - distance / square;
             weight *= weight;
             if (facing is { } front)
-                weight *= Math.Clamp((Vector3.Dot(_normals[v], front) + 0.2f) / 0.5f, 0f, 1f);
+                weight *= Math.Clamp((Vector3.Dot(normals[v], front) + 0.2f) / 0.5f, 0f, 1f);
             weights[v] = weight;
         }
     }
 
     /// <summary>The closest spot on the side turned towards the viewer, or -1.</summary>
     public int SpotAt(Vector3 place, Vector3 toViewer)
+        => SpotAt(place, toViewer, _current, _normals);
+
+    private static int SpotAt(Vector3 place, Vector3 toViewer, Vector3[] places, Vector3[] normals)
     {
         var (spot, best) = (-1, float.MaxValue);
-        for (var v = 0; v < _current.Length; v++)
+        for (var v = 0; v < places.Length; v++)
         {
-            var distance = Vector3.DistanceSquared(_current[v], place);
-            if (distance < best && Vector3.Dot(_normals[v], toViewer) > 0f)
+            var distance = Vector3.DistanceSquared(places[v], place);
+            if (distance < best && Vector3.Dot(normals[v], toViewer) > 0f)
                 (spot, best) = (v, distance);
         }
 
@@ -851,11 +888,22 @@ public sealed class SculptMesh
 
     /// <summary>Puts a saved sculpt on these models, also if it was made on a slightly different body.</summary>
     public void Load(IReadOnlyCollection<SculptPoint> points)
+        => TakeLoaded(FindOffsets(points));
+
+    /// <summary>The second half of <see cref="Load"/>, with what <see cref="FindOffsets"/> found.</summary>
+    public void TakeLoaded(Vector3[] offsets)
     {
         _undo.Clear();
         _redo.Clear();
         _stroke = false;
-        Array.Clear(_offsets);
+        offsets.CopyTo(_offsets, 0);
+        Changed();
+    }
+
+    /// <summary>The slow half of <see cref="Load"/>. Changes nothing, so it can be done in the background.</summary>
+    public Vector3[] FindOffsets(IReadOnlyCollection<SculptPoint> points)
+    {
+        var offsets = new Vector3[Base.Length];
         foreach (var group in (ReadOnlySpan<SculptGroup>)[SculptGroup.Hair, SculptGroup.Tail, SculptGroup.Ear, SculptGroup.Face, SculptGroup.Body])
         {
             var field = new SculptField(points, group);
@@ -865,19 +913,29 @@ public sealed class SculptMesh
             Parallel.For(0, Base.Length, v =>
             {
                 if ((Groups[v] & group) != 0 && field.Find(Base[v], _baseNormals[v], out var offset, out _, _onSkin[v]))
-                    _offsets[v] = offset;
+                    offsets[v] = offset;
             });
         }
 
-        Changed();
+        return offsets;
     }
 
     /// <summary>
     /// What to save: everything that moved, plus the unmoved skin around it. Without that, skin nearby would be pulled along.
     /// </summary>
     public List<SculptPoint> ToPoints()
+        => ToPoints(_offsets, _current);
+
+    /// <summary>The same as <see cref="ToPoints()"/> for how it is right now, to find in the background while brushes go on.</summary>
+    public Func<List<SculptPoint>> ToPointsLater()
     {
-        var moved = Enumerable.Range(0, _offsets.Length).Where(v => _offsets[v] != Vector3.Zero).Select(v => Base[v]).ToArray();
+        var (offsets, current) = ((Vector3[])_offsets.Clone(), (Vector3[])_current.Clone());
+        return () => ToPoints(offsets, current);
+    }
+
+    private List<SculptPoint> ToPoints(Vector3[] offsets, Vector3[] current)
+    {
+        var moved = Enumerable.Range(0, offsets.Length).Where(v => offsets[v] != Vector3.Zero).Select(v => Base[v]).ToArray();
         var points = new List<SculptPoint>();
         if (moved.Length == 0)
             return points;
@@ -891,11 +949,11 @@ public sealed class SculptMesh
             keep[v] = tree.Nearest(Base[v], SculptField.Reach * 1.5f, near, distance) > 0;
         });
 
-        var turns = Turns();
+        var turns = Turns(offsets, current);
         for (var v = 0; v < Base.Length; v++)
         {
             if (keep[v])
-                points.Add(new SculptPoint(Base[v], _baseNormals[v], _offsets[v], turns[v], Groups[v] | (_onSkin[v] ? SculptGroup.Skin : 0)));
+                points.Add(new SculptPoint(Base[v], _baseNormals[v], offsets[v], turns[v], Groups[v] | (_onSkin[v] ? SculptGroup.Skin : 0)));
         }
 
         return points;
@@ -905,15 +963,18 @@ public sealed class SculptMesh
     /// How far the surface turned at every spot. Thin fabric often has a front and a back in the very same place. Those face opposite ways and
     /// would cancel each other out, which leaves a random direction and black marks in the game. Both sides turn alike, so the back counts as front here.
     /// </summary>
-    private Vector3[] Turns()
+    private Vector3[] Turns(Vector3[] offsets, Vector3[] current)
     {
         var count = _triangles.Length / 3;
-        var (isSkin, before, main) = _untouched ??= Untouched();
+        (bool[] IsSkin, Vector3[] Before, Vector3[] Main) made;
+        lock (_onSkin)
+            made = _untouched ??= Untouched();
+        var (isSkin, before, main) = made;
         var (from, to) = (new Vector3[Base.Length], new Vector3[Base.Length]);
         for (var t = 0; t < count; t++)
         {
             var (a, b, c) = (_triangles[t * 3], _triangles[t * 3 + 1], _triangles[t * 3 + 2]);
-            var now = Vector3.Cross(_current[b] - _current[a], _current[c] - _current[a]);
+            var now = Vector3.Cross(current[b] - current[a], current[c] - current[a]);
             foreach (var v in (ReadOnlySpan<int>)[a, b, c])
             {
                 if (!isSkin[t] && _onSkin[v])
@@ -929,7 +990,7 @@ public sealed class SculptMesh
         for (var v = 0; v < turns.Length; v++)
         {
             var (old, now) = (from[v].Length(), to[v].Length());
-            if (_offsets[v] != Vector3.Zero || from[v] != to[v])
+            if (offsets[v] != Vector3.Zero || from[v] != to[v])
                 turns[v] = old > 1e-12f && now > 1e-12f ? Turn(from[v] / old, to[v] / now) : Vector3.Zero;
         }
 

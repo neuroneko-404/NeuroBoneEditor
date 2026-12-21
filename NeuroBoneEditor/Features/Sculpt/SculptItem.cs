@@ -129,6 +129,9 @@ public sealed class SculptPiece
     public readonly Vector3[] Places;
     public readonly Vector3[] Normals;
 
+    /// <summary>Goes up every time <see cref="Places"/> changes.</summary>
+    public int Revision { get; private set; }
+
     /// <param name="skin">The skin of the model, or null if it has none or is nothing but skin.</param>
     public SculptPiece(SculptItem item, string key, ViewerModelPart part, ViewerModelPart? skin, ModModels.Model source, string content, string shape)
     {
@@ -228,6 +231,7 @@ public sealed class SculptPiece
             return;
 
         (_shaped, _placed) = (Shape.Version, place);
+        Revision++;
         for (var v = 0; v < Places.Length; v++)
             Places[v] = place.Apply(Part.Positions[v] + Shape.Offsets[Spots[v]] + _follow[v]);
 
