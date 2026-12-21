@@ -122,7 +122,8 @@ public sealed class SculptPiece
     /// <summary>Which spot of <see cref="Shape"/> each place is.</summary>
     public readonly int[] Spots;
 
-    private readonly Vector3[] _follow;
+    private Vector3[] _follow;
+    private bool _follows;
     private SculptPlace? _placed;
     private int _shaped = -1;
 
@@ -214,15 +215,33 @@ public sealed class SculptPiece
     /// <summary>Lets clothes lie on the sculpted skin, the same way as on the character.</summary>
     /// <param name="head">The sculpt of the face and ears, for hair, hats and earrings.</param>
     public void Follow(SculptField? skin, SculptField? head = null)
+        => TakeFollow(FindFollow(skin, head, Shape.Current.ToArray()));
+
+    /// <summary>The slow half of <see cref="Follow"/>: how far each place moves with the skin, or null if nothing does. Changes nothing, so it can be done in the background.</summary>
+    /// <param name="current">A copy of where the spots of <see cref="Shape"/> are.</param>
+    public Vector3[]? FindFollow(SculptField? skin, SculptField? head, Vector3[] current)
     {
         if (FollowsHead)
             skin = head;
-        if (skin is { IsEmpty: false } && (FollowsSkin || FollowsHead))
-            Parallel.For(0, _follow.Length, v => _follow[v] = skin!.Find(Shape.Current[Spots[v]], null, out var offset, out _) ? offset : Vector3.Zero);
-        else
-            Array.Clear(_follow);
-        _shaped = -1;
+        if (skin is not { IsEmpty: false } field || !FollowsSkin && !FollowsHead)
+            return null;
+
+        var follow = new Vector3[Places.Length];
+        Parallel.For(0, follow.Length, v => follow[v] = field.Find(current[Spots[v]], null, out var offset, out _) ? offset : Vector3.Zero);
+        return follow;
     }
+
+    public void TakeFollow(Vector3[]? follow)
+    {
+        // Nothing followed before, and nothing does now.
+        if (follow == null && !_follows)
+            return;
+
+        (_follow, _follows, _shaped) = (follow ?? new Vector3[Places.Length], follow != null, -1);
+    }
+
+    /// <summary>The shape as it was loaded, and how it would be saved now. Worked out while loading, as it takes a while.</summary>
+    public (string From, string To)? Repacked { get; set; }
 
     public void Update()
     {

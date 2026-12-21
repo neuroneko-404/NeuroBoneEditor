@@ -1107,7 +1107,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         else if (_turning || overGizmo)
             brush = null;
         UpdateItems(mesh);
-        AskPicture(mesh, width, height, size, brush, ToViewer());
+        // The last picture stays a moment longer, so clothes are never seen before they lie on the sculpt.
+        if (_following == null || _painting)
+            AskPicture(mesh, width, height, size, brush, ToViewer());
         if (_canvas.Image is { } image)
             Im.Window.DrawList.Image(image.Id, min, min + new Vector2(_canvas.Rasterizer.Width, _canvas.Rasterizer.Height) / _canvas.Detail);
 

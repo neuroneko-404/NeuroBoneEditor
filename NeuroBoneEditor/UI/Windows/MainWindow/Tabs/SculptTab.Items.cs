@@ -26,7 +26,11 @@ public sealed partial class SculptTab
     private bool _loadingItems;
     private string _itemMessage = string.Empty;
     private int _itemsVersion;
-    private (SculptMesh?, int, bool, int, int) _followed;
+    private (SculptMesh?, int, bool, List<SculptPiece>?, int) _followed;
+
+    // The clothes are being laid on the sculpted skin in the background.
+    private Task<Vector3[]?[]>? _following;
+    private List<SculptPiece> _followingPieces = [];
 
     private SculptPiece? _piece;
     private bool _moving;
@@ -1549,6 +1553,9 @@ public sealed partial class SculptTab
                         foreach (var piece in loaded)
                         {
                             (piece.Files, piece.Changes) = (own, told);
+                            if (piece.Shape.IsChanged && copy.Shapes.GetValueOrDefault(piece.ShapeKey) is { } shape)
+                                piece.Repacked = (shape, piece.Shape.ToPoints() is { Count: > 0 } points ? SculptField.Pack(points) : string.Empty);
+                            piece.Update();
                             if (modFiles != null)
                                 modFiles[piece.Source.GamePath.ToLowerInvariant()] = piece.Source.File;
 
@@ -1628,18 +1635,21 @@ public sealed partial class SculptTab
         foreach (var preset in OpenClothes)
         {
             var repaired = false;
-            foreach (var piece in _pieces.Where(p => p.Item == preset.Item && p.Shape.IsChanged))
+            foreach (var piece in _pieces.Where(p => p.Item == preset.Item))
             {
                 var old = piece.Item.Shapes.GetValueOrDefault(piece.ShapeKey);
-                if (old == null)
+                if (old == null || piece.Repacked is not var (from, to) || from != old || to == old)
                     continue;
 
                 // A fit that was not touched by hand stays marked as one, or the next fit would start from the fitted clothes and fit them twice.
                 var justFitted = piece.Item.IsJustFitted(piece.ShapeKey);
-                StoreShape(piece);
+                if (to.Length > 0)
+                    piece.Item.Shapes[piece.ShapeKey] = to;
+                else
+                    piece.Item.Shapes.Remove(piece.ShapeKey);
                 if (justFitted)
                     piece.Item.MarkFit(piece.ShapeKey);
-                repaired |= old != piece.Item.Shapes.GetValueOrDefault(piece.ShapeKey);
+                repaired = true;
             }
 
             if (repaired)
@@ -1650,6 +1660,7 @@ public sealed partial class SculptTab
     /// <summary>Takes over what was loaded, and lays clothes on the sculpted skin.</summary>
     private void UpdateItems(SculptMesh mesh)
     {
+        TakeFollowed();
         if (_loadedItems is { } loaded && !_moving && !_painting)
         {
             _loadedItems = null;
@@ -1694,21 +1705,60 @@ public sealed partial class SculptTab
             return;
         }
 
-        var shapes = _pieces.Sum(p => p.Shape.Version);
-        var state = (mesh, mesh.Version, Settings.ClothesFollow, _pieceStart < 0 ? -1 : _itemRun, shapes);
-        if (state != _followed)
+        // NeuroSculpt only shows the body, so clothes can wait until they are looked at.
+        if (!_fitPage)
+            return;
+
+        var state = (mesh, mesh.Version, Settings.ClothesFollow, _pieces, _pieces.Sum(p => p.Shape.Version));
+        if (_following == null && state != _followed)
         {
-            _followed = (mesh, mesh.Version, Settings.ClothesFollow, _itemRun, shapes);
-            var points = Settings.ClothesFollow && mesh.IsChanged ? mesh.ToPoints() : null;
-            var skin = points == null ? null : new SculptField(points, SculptGroup.Body);
-            var head = points == null ? null : new SculptField(points, SculptGroup.Face | SculptGroup.Ear | SculptGroup.Hair);
-            foreach (var piece in _pieces)
-                piece.Follow(skin, head);
-            _itemsVersion++;
+            _followed = state;
+            if (Settings.ClothesFollow && mesh.IsChanged)
+            {
+                var (sculpt, pieces) = (mesh.ToPointsLater(), _pieces.Select(p => (Piece: p, Current: p.Shape.Current.ToArray())).ToList());
+                _followingPieces = _pieces;
+                _following = Task.Run(() =>
+                {
+                    var points = sculpt();
+                    var (skin, head) = (new SculptField(points, SculptGroup.Body), new SculptField(points, SculptGroup.Face | SculptGroup.Ear | SculptGroup.Hair));
+                    return pieces.Select(p => p.Piece.FindFollow(skin, head, p.Current)).ToArray();
+                });
+            }
+            else
+            {
+                foreach (var piece in _pieces)
+                    piece.TakeFollow(null);
+                _itemsVersion++;
+            }
         }
 
-        foreach (var piece in _pieces)
-            piece.Update();
+        Parallel.ForEach(_pieces, piece => piece.Update());
+    }
+
+    /// <summary>Moves the clothes along with the skin once that was worked out in the background.</summary>
+    private void TakeFollowed()
+    {
+        if (_following is not { IsCompleted: true } done)
+            return;
+
+        _following = null;
+        // Other clothes were loaded meanwhile, so it is done again for those.
+        if (_followingPieces != _pieces)
+        {
+            _followed = default;
+            return;
+        }
+
+        if (done.IsFaulted)
+        {
+            _logger.Error($"Laying the clothes on the sculpt failed: {done.Exception}");
+            return;
+        }
+
+        var follow = done.Result;
+        for (var i = 0; i < _pieces.Count; i++)
+            _pieces[i].TakeFollow(follow[i]);
+        _itemsVersion++;
     }
 
     /// <summary>The game takes the bare feet away when shoes are worn, and the bare hands with gloves.</summary>
