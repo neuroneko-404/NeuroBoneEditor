@@ -33,7 +33,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     ];
 
     private static readonly (SculptGroup Group, string Name)[] PartNames =
-        [(SculptGroup.Body, "Body"), (SculptGroup.Face, "Face"), (SculptGroup.Ear, "Ears"), (SculptGroup.Tail, "Tail")];
+        [(SculptGroup.Body, "Body"), (SculptGroup.Face, "Face"), (SculptGroup.Ear, "Ears"), (SculptGroup.Tail, "Tail"), (SculptGroup.Hair, "Hair")];
 
     private readonly PluginConfiguration _configuration;
     private readonly SculptPresetStore _store;
@@ -52,7 +52,11 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private Guid _openPreset;
 
     private SculptTool _tool = SculptTool.PullOut;
-    private SculptGroup _shown = SculptGroup.All;
+    private SculptGroup _shown = SculptGroup.All & ~SculptGroup.Hair;
+
+    /// <summary>In Sculpt, hair waits until it is ticked, or a brush on the neck or chest would move long hair too. NeuroFit shows it, as in the game.</summary>
+    private SculptGroup ShownAtStart
+        => _fitPage ? SculptGroup.All : SculptGroup.All & ~SculptGroup.Hair;
 
     /// <summary>What the mouse points at in a list, to light up in the view: a piece of clothing with one of its parts or -1 for all, or a part of the body.</summary>
     private (SculptPiece? Piece, int Part, SculptGroup Body) _lit;
@@ -142,6 +146,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         {
             _fitPage = fit;
             _hiding = false;
+            _shown = fit ? _shown | SculptGroup.Hair : _shown & ~SculptGroup.Hair;
             // Clothes can have changed in the game meanwhile.
             if (fit && _mesh != null && OpenClothes.Count > 0)
                 LoadItems(true);
@@ -427,7 +432,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             _shown ^= PartNames[i].Group;
         if (Im.Item.Hovered())
             _lit = (null, -1, PartNames[i].Group);
-        CtrlHelper.AddHoverText("Show or hide this part here in the view. Nothing changes in the game.\nThe brush can not touch hidden parts.");
+        CtrlHelper.AddHoverText(PartNames[i].Group == SculptGroup.Hair
+            ? "Tick this to see your hair and shape it with the brushes. What you change is used in the game too.\nWhere you do not change it, your hair follows the shape of your head by itself.\nOff at the start, so brushes on your neck or chest do not move long hair."
+            : "Show or hide this part here in the view. Nothing changes in the game.\nThe brush can not touch hidden parts.");
     }
 
     /// <summary>A box for every loose piece of the face, ears or tail, such as horns.</summary>
@@ -1249,13 +1256,17 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         }
 
         var replaced = (_fitPage ? _pieces : []).Where(ReplacesSkin).Select(p => SculptCheck.Replaces(p.Key)).ToHashSet();
+        var hairPiece = _fitPage && _pieces.Any(p => p.IsHair && !p.Item.Hidden.Contains(p.Key));
         for (var i = 0; i < mesh.Parts.Count; i++)
         {
             var (group, indices) = mesh.Parts[i];
             if (group == SculptGroup.Body && replaced.Contains(mesh.Models[i].Slot))
                 continue;
 
-            if ((group & _shown) != 0 && Settings.GameLook && mesh.Models[i].Pictures != null)
+            // In NeuroFit, hair from What I wear is shown as clothes instead, so it is not there twice.
+            var show = (group & _shown) != 0 && !(group == SculptGroup.Hair && hairPiece);
+
+            if (show && Settings.GameLook && mesh.Models[i].Pictures != null)
             {
                 // Each model on its own corners, so it can show its textures.
                 var (model, joined) = (mesh.Models[i], mesh.Joined[i]);
@@ -1272,7 +1283,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                 _drawn.Add((model.Screen, PolygonLook.Simplify(own, v => model.Positions[v], look, group == SculptGroup.Face)));
                 _looks.Add(model);
             }
-            else if ((group & _shown) != 0)
+            else if (show)
             {
                 if (group != SculptGroup.Body)
                     indices = _split[i].Joined;

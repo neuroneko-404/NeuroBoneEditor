@@ -15,7 +15,8 @@ public enum SculptGroup : byte
     Face = 2,
     Ear = 4,
     Tail = 8,
-    All = Body | Face | Ear | Tail,
+    Hair = 32,
+    All = Body | Face | Ear | Tail | Hair,
 
     /// <summary>Saved along with the part: this spot is skin. Something that lies on the skin can have a spot in the very same place.</summary>
     Skin = 16

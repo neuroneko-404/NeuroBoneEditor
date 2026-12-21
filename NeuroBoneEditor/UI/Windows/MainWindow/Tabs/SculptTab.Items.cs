@@ -560,7 +560,7 @@ public sealed partial class SculptTab
 
     private void ShowAllParts()
     {
-        _shown = SculptGroup.All;
+        _shown = ShownAtStart;
         _hiddenBits.Clear();
         _mesh?.Hide(_hiddenBits);
         foreach (var preset in OpenClothes)
@@ -1649,7 +1649,7 @@ public sealed partial class SculptTab
             _followed = (mesh, mesh.Version, Settings.ClothesFollow, _itemRun, shapes);
             var points = Settings.ClothesFollow && mesh.IsChanged ? mesh.ToPoints() : null;
             var skin = points == null ? null : new SculptField(points, SculptGroup.Body);
-            var head = points == null ? null : new SculptField(points, SculptGroup.Face | SculptGroup.Ear);
+            var head = points == null ? null : new SculptField(points, SculptGroup.Face | SculptGroup.Ear | SculptGroup.Hair);
             foreach (var piece in _pieces)
                 piece.Follow(skin, head);
             _itemsVersion++;

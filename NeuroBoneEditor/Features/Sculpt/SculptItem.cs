@@ -178,6 +178,9 @@ public sealed class SculptPiece
     private string Slot
         => Key.Split('_')[^1];
 
+    public bool IsHair
+        => Slot == "hir";
+
     /// <summary>Slots that can hold anything: on the head, on a finger, or somewhere on the body.</summary>
     public bool IsLoose
         => Slot is "met" or "ear" or "rir" or "ril";

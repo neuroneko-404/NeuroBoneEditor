@@ -534,7 +534,8 @@ public sealed class SculptLive : IDisposable
             }
 
             SculptField? field = null;
-            if (group != SculptGroup.None && (clothes || !isClothes) && !fields.TryGetValue(group, out field))
+            // Hair always takes what was sculpted on it. It is moved like clothes, so all its layers go along with the head.
+            if (group != SculptGroup.None && (clothes || !isClothes || (group & SculptGroup.Hair) != 0) && !fields.TryGetValue(group, out field))
                 fields[group] = field = new SculptField(points, group);
             if (field is { IsEmpty: true })
                 field = null;
@@ -652,7 +653,8 @@ public sealed class SculptLive : IDisposable
         if (!lower.StartsWith("chara/human/"))
             return (SculptGroup.None, false);
 
-        return lower.Contains("/obj/hair/") ? (Head, true)
+        // Hair takes what was sculpted on it, and elsewhere it follows the head.
+        return lower.Contains("/obj/hair/") ? (Head | SculptGroup.Hair, true)
             : lower.Contains("/obj/body/") ? (SculptGroup.Body, false)
             : lower.Contains("/obj/face/") ? (SculptGroup.Face, false)
             : lower.Contains("/obj/zear/") ? (SculptGroup.Ear, false)

@@ -310,6 +310,7 @@ public sealed class SculptMesh
             "Face" => SculptGroup.Face,
             "Ear" => SculptGroup.Ear,
             "Tail" => SculptGroup.Tail,
+            "Hair" => SculptGroup.Hair,
             _ => SculptGroup.None
         };
 
@@ -753,7 +754,7 @@ public sealed class SculptMesh
         _redo.Clear();
         _stroke = false;
         Array.Clear(_offsets);
-        foreach (var group in (ReadOnlySpan<SculptGroup>)[SculptGroup.Tail, SculptGroup.Ear, SculptGroup.Face, SculptGroup.Body])
+        foreach (var group in (ReadOnlySpan<SculptGroup>)[SculptGroup.Hair, SculptGroup.Tail, SculptGroup.Ear, SculptGroup.Face, SculptGroup.Body])
         {
             var field = new SculptField(points, group);
             if (field.IsEmpty)
