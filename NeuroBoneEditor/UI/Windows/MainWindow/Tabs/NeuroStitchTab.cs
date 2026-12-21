@@ -12,5 +12,5 @@ public sealed class NeuroStitchTab(SculptTab sculpt) : ITab<MainTabType>
         => MainTabType.Stitch;
 
     public void DrawContent()
-        => sculpt.DrawFitPage(sculpt.DrawStitchTop);
+        => sculpt.DrawStitchPage();
 }

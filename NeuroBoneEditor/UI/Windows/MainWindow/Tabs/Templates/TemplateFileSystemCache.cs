@@ -147,16 +147,16 @@ public sealed class TemplateFileSystemCache : NeuroListCache<TemplateFileSystemC
     protected override void DrawTooltip(TemplateData data)
     {
         Im.Text(NameOf(data.Node.Value));
-        NeuroStyle.Note($"Edited bones: {data.Node.Value.Bones.Count}");
+        NeuroStyle.TipNote($"Edited bones: {data.Node.Value.Bones.Count}");
         if (data.Profiles.Count == 0)
-            NeuroStyle.Note("Not used by any profile");
+            NeuroStyle.TipNote("Not used by any profile");
         else
-            NeuroStyle.Note("Used by: " + string.Join(", ", data.Profiles.Take(4).Select(p => Incognito ? p.Incognito : p.Name))
+            NeuroStyle.TipNote("Used by: " + string.Join(", ", data.Profiles.Take(4).Select(p => Incognito ? p.Incognito : p.Name))
                 + (data.Profiles.Count > 4 ? $" and {data.Profiles.Count - 4} more" : string.Empty));
         if (data.IsActive)
-            NeuroStyle.Note("At least one of those profiles is ON");
+            NeuroStyle.TipNote("At least one of those profiles is ON");
         Im.Separator();
-        NeuroStyle.Note("Click to open, right-click for more, drag onto a folder to move it.");
+        NeuroStyle.TipNote("Click to open, right-click for more, drag onto a folder to move it.");
     }
 
     public sealed class TemplateData(IFileSystemData<Template> node) : BaseFileSystemNodeCache<TemplateData>

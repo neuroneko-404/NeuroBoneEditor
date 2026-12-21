@@ -107,6 +107,10 @@ public sealed class SculptPiece
 
     /// <summary>The files of the mod it came from, by game path, with the options that were picked. For NeuroStitch.</summary>
     public IReadOnlyDictionary<string, string> Files { get; set; } = new Dictionary<string, string>();
+
+    /// <summary>What the mod tells the game about its items, with the options that were picked. For NeuroStitch.</summary>
+    public IReadOnlyList<Newtonsoft.Json.Linq.JObject> Changes { get; set; } = [];
+
     public readonly string ShapeKey;
 
     /// <summary>The same clothes to use brushes on, together with the skin they bring along.</summary>

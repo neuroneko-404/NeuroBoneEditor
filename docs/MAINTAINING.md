@@ -22,6 +22,7 @@ The unit tests are in `NeuroBoneEditor.Tests` (`dotnet test`).
 | `NeuroBoneEditor/Features/Sculpt` | Sculpting and clothes fitting. `SculptMesh` = the joined body, `SculptField` = carries a sculpt over to other models, `SculptFit` = fits clothes, `SculptSize` = finds the closest size, `SculptLive` = talks to Penumbra and the game, `SculptModelWriter` / `ModOptionWriter` = save fitted models into a mod. |
 | `NeuroBoneEditor/Features/ModelMeshLoader.cs` | Reads game models (.mdl) for the 3D views. |
 | `NeuroBoneEditor/Features/MeshRasterizer.cs` | Draws the 3D views (no GPU, draws into a picture). `SeeThrough.cs` = see-through parts such as lashes and hair. |
+| `NeuroBoneEditor/Features/Sculpt/StitchWriter.cs` | NeuroStitch: makes the new mod (materials, textures, what the game must know about items). `ModelJoiner.cs` = two models into one, at most 10 materials. The page is `SculptTab.Stitch.cs`. |
 | `NeuroBoneEditor/Features/BoneSkeletonReader.cs` | Reads bones, colors and shown parts from the live game character. |
 | `NeuroBoneEditor/Features/Posing` | The Pose Editor. |
 | `NeuroBoneEditor/Armatures`, `Profiles`, `Templates`, `Api` | Mostly from Customize+: bones, profiles, templates and the IPC for other plugins. Change these as little as possible. |

@@ -64,6 +64,24 @@ public static partial class ModelMeshLoader
         return found;
     }
 
+    /// <summary>For each of <see cref="ViewerModelPart.PartNames"/>: whether most of it follows the head, such as the ears in the model of a tail.</summary>
+    public static bool[] PartsOnHead(ViewerModelPart part)
+    {
+        var (head, all) = (new float[part.PartNames.Length], new float[part.PartNames.Length]);
+        for (var t = 0; t < part.TriangleParts.Length; t++)
+        {
+            var (group, vertex) = (part.TriangleParts[t], part.Indices[t * 3]);
+            for (var i = part.InfluenceStart[vertex]; i < part.InfluenceStart[vertex + 1]; i++)
+            {
+                all[group] += part.InfluenceWeights[i];
+                if (IsHeadBone(part.BoneNames[part.InfluenceBones[i]]))
+                    head[group] += part.InfluenceWeights[i];
+            }
+        }
+
+        return head.Select((h, i) => h > all[i] * 0.5f).ToArray();
+    }
+
     private static readonly string[] HeadBones = ["j_kao", "j_mimi", "j_zer", "n_ear", "j_kami", "j_ago", "j_f_", "n_f_", "j_ex_h"];
 
     private static bool IsHeadBone(string bone)

@@ -185,6 +185,9 @@ public abstract class NeuroListCache<TData>(FileSystemDrawer<TData> parent) : Fi
             if (hovered && !dragging)
             {
                 using var tooltip = Im.Tooltip.Begin();
+                // Lines break at a fixed width. Without it they break at the width the box had for the last item,
+                // which makes the box jump in size for a moment.
+                using var wrap = Im.PushTextWrapPosition(340f * Im.Style.GlobalScale);
                 DrawTooltip(item);
             }
 

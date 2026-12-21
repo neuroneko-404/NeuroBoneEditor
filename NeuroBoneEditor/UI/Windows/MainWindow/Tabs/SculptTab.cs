@@ -146,8 +146,16 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     public void DrawFitPage(Action top)
         => DrawPage(true, top);
 
+    /// <param name="top">Only for NeuroFit. NeuroStitch has clothes too, but a panel of its own.</param>
     private void DrawPage(bool fit, Action? top)
     {
+        var stitch = fit && top == null;
+        if (_stitchPage != stitch && !_moving && !_painting && !_fitting)
+        {
+            _stitchPage = stitch;
+            Pick(null);
+        }
+
         if (_fitPage != fit && !_moving && !_painting && !_fitting)
         {
             _fitPage = fit;
@@ -201,8 +209,10 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         {
             if (tools)
             {
-                if (_fitPage)
-                    DrawFitTools(top!);
+                if (_stitchPage)
+                    DrawStitchTools();
+                else if (_fitPage && top != null)
+                    DrawFitTools(top);
                 else
                     DrawTools();
             }
@@ -861,7 +871,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             Im.Text(_message);
         else
             Im.Text(MovesWhole ? $"Drag in the corner to move the {_piece!.Label}. Hold Shift for small steps."
-                : _fitPage && _piece == null ? "Hold the mouse still on clothes to see how well they fit." : Tools.First(t => t.Tool == _tool).Help);
+                : _stitchPage ? "Point at a piece in the list and it lights up here." : _fitPage && _piece == null ? "Hold the mouse still on clothes to see how well they fit." : Tools.First(t => t.Tool == _tool).Help);
         NeuroStyle.Note("Experimental, keep backups. Drag next to the body, or hold Alt, to turn it. Right-drag moves it, scroll zooms. Every stroke is saved.");
     }
 
@@ -937,7 +947,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             if (_viewPose == null && _rasterizer.DepthAt((int)place.X, (int)place.Y) is { } depth)
                 hit = Vector3.Transform(new Vector3(place, depth), back);
 
-            TellAbout(_fitPage && hovered && !down && !_hiding && !_painting && !_turning && !overGizmo && !_gizmo.IsDragging ? hit : null, mouse);
+            TellAbout(_fitPage && !_stitchPage && hovered && !down && !_hiding && !_painting && !_turning && !overGizmo && !_gizmo.IsDragging ? hit : null, mouse);
             if (_fitPage && _hiding && _pieces.Count > 0 && !_painting)
             {
                 PointAtPart(hovered ? hit : null, pressed && !Im.Io.KeyAlt);
@@ -991,7 +1001,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             Im.Window.DrawList.Shape.Circle(mouse, MathF.Max(3f, Settings.BrushSize * 0.001f * _scale), new Rgba32(245, 184, 217, 220), 1.5f * ImGuiHelpers.GlobalScale);
         if (brush != null && !MovesWhole)
             DrawBrushLegend(min, height);
-        if (_fitPage)
+        if (_fitPage && !_stitchPage)
             DrawGearInfo(min + size);
     }
 

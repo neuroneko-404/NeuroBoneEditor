@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Newtonsoft.Json.Linq;
+using Penumbra.GameData.Enums;
 using Penumbra.GameData.Files;
 
 namespace NeuroBoneEditor.Features.Sculpt;
@@ -141,6 +142,8 @@ public static partial class StitchWriter
             mdl.Materials[i] = renamed;
         }
 
+        mdl.Bones = mdl.Bones.Select(ModelJoiner.CommonBone).ToArray();
+
         if (!Put(target, mdl.Write(), into, owner, name, problems))
             return null;
 
@@ -177,58 +180,247 @@ public static partial class StitchWriter
         return target;
     }
 
+    /// <summary>Whether another tail or ears are in this spot of the new mod already, so this one has to be joined with them.</summary>
+    public static bool NeedsJoin(string target, byte[] model, IReadOnlyDictionary<string, byte[]> into)
+        => IdOf(target) is ['t' or 'z', ..] && into.TryGetValue(target.Replace('\\', '/').ToLowerInvariant(), out var there) && !there.AsSpan().SequenceEqual(model);
+
+    /// <summary>
+    /// Joins a tail or ears with those already in that spot of the new mod. Its materials and textures get names of their own,
+    /// so both keep their own colors even when the two mods use the same names.
+    /// </summary>
+    /// <param name="gamePath">Where the model is in its own mod.</param>
+    /// <param name="target">Where it goes, which has a model already.</param>
+    /// <param name="number">A number no other joined piece of this mod has.</param>
+    /// <param name="foreign">It comes from another slot, such as a hat that goes on a top.</param>
+    /// <returns>What went wrong, said simply, or empty if it worked.</returns>
+    public static string Join(string gamePath, string target, byte[] model, int number, bool foreign, IReadOnlyDictionary<string, string> files, Func<string, string, byte[]?> read,
+        Dictionary<string, byte[]> into, Dictionary<string, string> owner, string name, List<string> problems)
+    {
+        gamePath = gamePath.Replace('\\', '/').ToLowerInvariant();
+        target = target.Replace('\\', '/').ToLowerInvariant();
+        string Renamed(string path)
+            => path.Insert(path.LastIndexOf('.'), $"_s{number}");
+
+        var mdl = new MdlFile(model);
+        var (oldFolder, newFolder) = (Folder(gamePath), Folder(target));
+        var used = ModelJoiner.UsedMaterials(mdl);
+        var folders = MaterialFolders(target, into, read);
+        for (var i = 0; i < mdl.Materials.Length; i++)
+        {
+            var material = mdl.Materials[i];
+            if (!used.Contains(material) || SkinRegex().IsMatch(material) || material.Contains("chara/", StringComparison.OrdinalIgnoreCase) || !material.Contains('.'))
+                continue;
+
+            var file = Path.GetFileName(material);
+            var source = files.Keys.Where(k => k.EndsWith("/" + file, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(k => k.StartsWith(oldFolder + "/", StringComparison.OrdinalIgnoreCase) ? 0 : 1).ThenBy(k => k.Contains("/v0001/") ? 0 : 1).ThenBy(k => k, StringComparer.Ordinal)
+                .FirstOrDefault() ?? $"{oldFolder}/material/v0001/{file}".ToLowerInvariant();
+            if (read(files.GetValueOrDefault(source, source), source) is not { Length: > 0 } bytes)
+            {
+                problems.Add($"{name}: its material {file} could not be found");
+                continue;
+            }
+
+            var mtrl = new MtrlFile(bytes);
+            for (var t = 0; t < mtrl.Textures.Length; t++)
+            {
+                var texture = mtrl.Textures[t].Path;
+                // Textures of the game itself stay where they are.
+                if (!texture.Contains('.') || !files.TryGetValue(texture, out var onDisk) || !Path.IsPathRooted(onDisk))
+                    continue;
+
+                if (read(onDisk, texture) is not { Length: > 0 } picture)
+                {
+                    problems.Add($"{name}: {Path.GetFileName(texture)} could not be read");
+                    continue;
+                }
+
+                if (Put(Renamed(texture), picture, into, owner, name, problems))
+                    mtrl.Textures[t].Path = Renamed(texture).ToLowerInvariant();
+            }
+
+            mdl.Materials[i] = Renamed(material);
+            var written = mtrl.Write();
+            foreach (var version in folders)
+                Put($"{newFolder}/material/v{version:D4}/{Renamed(file)}", written, into, owner, name, problems);
+        }
+
+        try
+        {
+            into[target] = ModelJoiner.Join(into[target], mdl.Write(), foreign);
+            owner[target] = $"{owner[target]} with {name}";
+            return string.Empty;
+        }
+        catch (InvalidOperationException ex)
+        {
+            return $"{owner[target]} and {name} can not become one: {ex.Message}.";
+        }
+    }
+
+    /// <summary>
+    /// The numbers of the material folders the game can look in for an item: every color of an item can have its own.
+    /// Tails and ears only have the first.
+    /// </summary>
+    private static SortedSet<int> MaterialFolders(string target, IReadOnlyDictionary<string, byte[]> into, Func<string, string, byte[]?> read)
+    {
+        var found = new SortedSet<int> { 1 };
+        if (IdOf(target) is not ['e' or 'a', ..])
+            return found;
+
+        var folder = Folder(target) + "/material/v";
+        foreach (var path in into.Keys.Where(k => k.StartsWith(folder, StringComparison.Ordinal) && k.Length > folder.Length + 4))
+        {
+            if (int.TryParse(path.AsSpan(folder.Length, 4), out var version))
+                found.Add(version);
+        }
+
+        found.UnionWith(Entries(target, read).Select(e => (int)e.Entry[0]).Where(v => v > 0));
+        return found;
+    }
+
+    /// <summary>What the game knows about every color of an item: six bytes for each, from its .imc file.</summary>
+    private static List<(int Variant, byte[] Entry)> Entries(string gamePath, Func<string, string, byte[]?> read)
+    {
+        var found = new List<(int, byte[])>();
+        if (ModModels.TargetOf(ModModels.KeyOf(gamePath)) is not { } item || IdOf(gamePath) is not { } id)
+            return found;
+
+        var slot = Array.IndexOf(id[0] == 'a' ? ["Ears", "Neck", "Wrists", "RFinger", "LFinger"] : new[] { "Head", "Body", "Hands", "Legs", "Feet" }, item.Slot);
+        var path = $"chara/{(id[0] == 'a' ? "accessory" : "equipment")}/{id}/{id}.imc";
+        if (slot < 0 || read(path, path) is not { Length: >= 4 } imc)
+            return found;
+
+        for (var variant = 0; variant <= BitConverter.ToUInt16(imc, 0); variant++)
+        {
+            var at = 4 + (variant * 5 + slot) * 6;
+            if (at + 6 > imc.Length)
+                break;
+
+            found.Add((variant, imc[at..(at + 6)]));
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// What the mod told the game about the item of a piece, such as "hides the hair", so the new mod does the same.
+    /// </summary>
+    /// <param name="target">Where the piece goes in the new mod.</param>
+    /// <param name="changes">The changes of the options that were picked, the most important first.</param>
+    public static List<JObject> Carry(string gamePath, string target, IEnumerable<JObject> changes)
+    {
+        var found = new List<JObject>();
+        if (ModModels.TargetOf(ModModels.KeyOf(gamePath)) is not { } from || ModModels.TargetOf(ModModels.KeyOf(target)) is not { } to)
+            return found;
+
+        var moved = from.Id != to.Id;
+        var accessory = IdOf(gamePath) is ['a', ..];
+        foreach (var change in changes)
+        {
+            if (change["Manipulation"] is not JObject what)
+                continue;
+
+            static int Number(JToken? token)
+                => token != null && int.TryParse((string?)token, out var number) ? number : -1;
+            var type = (string?)change["Type"];
+            var sameSlot = (string?)what["Slot"] == from.Slot;
+            var ours = type switch
+            {
+                // For another item these are made new, see Versions and Races.
+                "Imc" => !moved && (string?)what["ObjectType"] == (accessory ? "Accessory" : "Equipment") && Number(what["PrimaryId"]) == from.Id && (string?)what["EquipSlot"] == from.Slot,
+                "Eqdp" => !moved && sameSlot && Number(what["SetId"]) == from.Id,
+                "Eqp" or "Est" => sameSlot && Number(what["SetId"]) == from.Id,
+                "Gmp" => from.Slot == "Head" && !accessory && Number(what["SetId"]) == from.Id,
+                "Atr" or "Shp" => (sameSlot || (string?)what["Slot"] is null or "" or "Unknown") && (what["Id"] == null || Number(what["Id"]) == from.Id),
+                _ => false,
+            };
+            if (!ours)
+                continue;
+
+            var copy = (JObject)change.DeepClone();
+            var inside = (JObject)copy["Manipulation"]!;
+            if (type is "Atr" or "Shp")
+                (inside["Slot"], inside["Id"]) = (to.Slot, to.Id);
+            else if (type != "Imc")
+                inside["SetId"] = to.Id;
+            found.Add(copy);
+        }
+
+        return found;
+    }
+
+    /// <summary>Tells the game which race the model on this item is made for. Without it the game could look for the model of another race.</summary>
+    public static List<JObject> Races(string target, ushort character)
+    {
+        var found = new List<JObject>();
+        var made = (GenderRace)ModelMeshLoader.ModelRace(target);
+        if (ModModels.TargetOf(ModModels.KeyOf(target)) is not { } item || made == 0)
+            return found;
+
+        var both = item.Slot switch { "Head" or "Ears" => 3, "Body" or "Neck" => 12, "Hands" or "Wrists" => 48, "Legs" or "RFinger" => 192, _ => 768 };
+        var races = character == 0 ? [] : ((GenderRace)character).Dependencies().TakeWhile(r => r != made).ToList();
+        // Not one of the races this character takes its models from: then only say it is there.
+        if (character != 0 && !((GenderRace)character).Dependencies().Contains(made))
+            races.Clear();
+        foreach (var race in races.Append(made))
+        {
+            var (gender, model) = race.Split();
+            found.Add(new JObject
+            {
+                ["Type"] = "Eqdp",
+                ["Manipulation"] = new JObject { ["Gender"] = gender.ToString(), ["Race"] = model.ToString(), ["SetId"] = item.Id, ["Slot"] = item.Slot, ["Entry"] = race == made ? both : 0 },
+            });
+        }
+
+        return found;
+    }
+
+    /// <summary>Only the first of changes that are about the same thing.</summary>
+    private static IEnumerable<JObject> Once(IEnumerable<JObject> changes)
+        => changes.DistinctBy(c =>
+        {
+            var copy = (JObject)c.DeepClone();
+            (copy["Manipulation"] as JObject)?.Remove("Entry");
+            return copy.ToString();
+        });
+
     /// <summary>
     /// For clothes and jewelry: what the game needs to know about the item it was moved onto, for every version of it.
     /// All versions use the material that was put in v0001, and show the parts this piece shows.
     /// </summary>
     /// <param name="gamePath">Where the model went.</param>
     /// <param name="parts">The parts the piece shows, one bit for each. Null for all.</param>
+    /// <param name="keepMaterials">Every color keeps its own material: for a piece that stays on its own item.</param>
     /// <returns>Nothing for tails and ears, which have no versions.</returns>
-    public static List<JObject> Versions(string gamePath, ushort? parts, Func<string, string, byte[]?> read)
+    public static List<JObject> Versions(string gamePath, ushort? parts, Func<string, string, byte[]?> read, bool keepMaterials = false)
     {
-        var found = new List<JObject>();
-        if (IdOf(gamePath) is not { } id || id[0] is not ('e' or 'a'))
-            return found;
+        if (ModModels.TargetOf(ModModels.KeyOf(gamePath)) is not { } item)
+            return [];
 
-        var accessory = id[0] == 'a';
-        var slotName = Path.GetFileNameWithoutExtension(gamePath).Split('_')[^1];
-        var slots = accessory ? new[] { "ear", "nek", "wrs", "rir", "ril" } : new[] { "met", "top", "glv", "dwn", "sho" };
-        var names = accessory ? new[] { "Ears", "Neck", "Wrists", "RFinger", "LFinger" } : new[] { "Head", "Body", "Hands", "Legs", "Feet" };
-        var slot = Array.IndexOf(slots, slotName);
-        var imcPath = accessory ? $"chara/accessory/{id}/{id}.imc" : $"chara/equipment/{id}/{id}.imc";
-        if (slot < 0 || read(imcPath, imcPath) is not { Length: >= 4 } imc)
-            return found;
-
-        var count = BitConverter.ToUInt16(imc, 0);
-        for (var variant = 0; variant <= count; variant++)
+        return Entries(gamePath, read).Select(e =>
         {
-            var at = 4 + (variant * 5 + slot) * 6;
-            if (at + 6 > imc.Length)
-                break;
-
-            found.Add(new JObject
+            var sound = BitConverter.ToUInt16(e.Entry, 2);
+            return new JObject
             {
                 ["Type"] = "Imc",
                 ["Manipulation"] = new JObject
                 {
-                    ["ObjectType"] = accessory ? "Accessory" : "Equipment",
-                    ["PrimaryId"] = int.Parse(id[1..]),
-                    ["Variant"] = variant,
-                    ["EquipSlot"] = names[slot],
+                    ["ObjectType"] = IdOf(gamePath) is ['a', ..] ? "Accessory" : "Equipment",
+                    ["PrimaryId"] = item.Id,
+                    ["Variant"] = e.Variant,
+                    ["EquipSlot"] = item.Slot,
                     ["Entry"] = new JObject
                     {
-                        ["MaterialId"] = 1,
-                        ["DecalId"] = imc[at + 1],
-                        ["VfxId"] = imc[at + 4],
-                        ["MaterialAnimationId"] = imc[at + 5],
+                        ["MaterialId"] = keepMaterials ? e.Entry[0] : 1,
+                        ["DecalId"] = e.Entry[1],
+                        ["VfxId"] = keepMaterials ? e.Entry[4] : 0,
+                        ["MaterialAnimationId"] = keepMaterials ? e.Entry[5] : 0,
                         ["AttributeMask"] = parts ?? 1023,
-                        ["SoundId"] = BitConverter.ToUInt16(imc, at + 2) >> 10,
+                        ["SoundId"] = sound >> 10,
                     },
                 },
-            });
-        }
-
-        return found;
+            };
+        }).ToList();
     }
 
     private static string Folder(string gamePath)
@@ -294,7 +486,7 @@ public static partial class StitchWriter
                 ["Priority"] = 0,
                 ["Files"] = redirections,
                 ["FileSwaps"] = new JObject(),
-                ["Manipulations"] = new JArray(versions ?? []),
+                ["Manipulations"] = new JArray(Once(versions ?? [])),
             };
             File.WriteAllText(Path.Combine(temporary, "meta.json"), meta.ToString(), Encoding.UTF8);
             File.WriteAllText(Path.Combine(temporary, "default_mod.json"), main.ToString(), Encoding.UTF8);

@@ -104,8 +104,18 @@ public static class NeuroStyle
 
     /// <summary>Quiet text that explains something.</summary>
     public static void Note(string text)
+        => Note(text, 0f);
+
+    /// <summary>
+    /// The same in a box that pops up at the mouse. Its lines break at a fixed width: a box that has to find its own width
+    /// starts with that of the last one, and is far too big for a moment.
+    /// </summary>
+    public static void TipNote(string text)
+        => Note(text, 340f * Im.Style.GlobalScale);
+
+    private static void Note(string text, float width)
     {
         using var color = Im.Color.Push(ImGuiColor.Text, new Vector4(0.62f, 0.60f, 0.70f, 1f));
-        Im.TextWrapped(text);
+        Im.TextWrapped(text, width);
     }
 }

@@ -141,21 +141,21 @@ public sealed class ProfileFileSystemCache : NeuroListCache<ProfileFileSystemCac
     {
         var profile = data.Node.Value;
         Im.Text(NameOf(profile));
-        NeuroStyle.Note(profile.Enabled ? "This profile is ON" : "This profile is OFF");
+        NeuroStyle.TipNote(profile.Enabled ? "This profile is ON" : "This profile is OFF");
         if (profile == Parent.ProfileManager.DefaultProfile)
-            NeuroStyle.Note("Worn by: all players and retainers");
+            NeuroStyle.TipNote("Worn by: all players and retainers");
         else if (profile == Parent.ProfileManager.DefaultLocalPlayerProfile)
-            NeuroStyle.Note("Worn by: every character you log in with");
+            NeuroStyle.TipNote("Worn by: every character you log in with");
         else if (profile.Characters.Count == 0)
-            NeuroStyle.Note("Worn by: nobody yet");
+            NeuroStyle.TipNote("Worn by: nobody yet");
         else if (Incognito)
-            NeuroStyle.Note($"Worn by: {profile.Characters.Count} characters");
+            NeuroStyle.TipNote($"Worn by: {profile.Characters.Count} characters");
         else
-            NeuroStyle.Note("Worn by: " + string.Join(", ", profile.Characters.Take(4).Select(x => x.ToNameWithoutOwnerName()))
+            NeuroStyle.TipNote("Worn by: " + string.Join(", ", profile.Characters.Take(4).Select(x => x.ToNameWithoutOwnerName()))
                 + (profile.Characters.Count > 4 ? $" and {profile.Characters.Count - 4} more" : string.Empty));
-        NeuroStyle.Note($"Templates: {profile.Templates.Count}");
+        NeuroStyle.TipNote($"Templates: {profile.Templates.Count}");
         Im.Separator();
-        NeuroStyle.Note("Click to open, right-click for more, drag onto a folder to move it.");
+        NeuroStyle.TipNote("Click to open, right-click for more, drag onto a folder to move it.");
     }
 
     public sealed class ProfileData(IFileSystemData<Profile> node) : BaseFileSystemNodeCache<ProfileData>

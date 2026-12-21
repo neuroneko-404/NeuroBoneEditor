@@ -658,7 +658,7 @@ public sealed partial class SculptTab
                     if (!shown || piece.Parts.Count() < 2)
                         continue;
 
-                    using var tree = Im.Tree.Node("Bows, belts and other small parts###small"u8);
+                    using var tree = Im.Tree.Node(piece.Slot == "til" ? "Ears, tail and other parts###small" : "Bows, belts and other small parts###small");
                     if (tree)
                         DrawPartToggles(preset, piece);
                 }
@@ -1494,6 +1494,7 @@ public sealed partial class SculptTab
                         var modFiles = item.Mod.Length == 0 ? null : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                         // Only the files of the mod itself, before those the character wears are added, for NeuroStitch.
                         IReadOnlyDictionary<string, string> own = sources.Files;
+                        var told = new List<Newtonsoft.Json.Linq.JObject>();
                         if (item.Mod.Length == 0)
                         {
                             // Hair you wear is part of you, the same as in Sculpt, so it is not here a second time.
@@ -1513,7 +1514,7 @@ public sealed partial class SculptTab
                                 size = (wanted.Id, pick);
                                 options = pick?.Options ?? options;
                             }
-                            models = mod.Find(options, all: modFiles);
+                            models = mod.Find(options, all: modFiles, changes: told);
                             own = new Dictionary<string, string>(modFiles!, StringComparer.OrdinalIgnoreCase);
                             // The files of the mod win over those the character wears now, such as the same item without the mod.
                             foreach (var (gamePath, file) in sources.Files)
@@ -1527,7 +1528,7 @@ public sealed partial class SculptTab
                         var files = modFiles ?? sources.Files;
                         foreach (var piece in loaded)
                         {
-                            piece.Files = own;
+                            (piece.Files, piece.Changes) = (own, told);
                             if (modFiles != null)
                                 modFiles[piece.Source.GamePath.ToLowerInvariant()] = piece.Source.File;
 
@@ -1640,6 +1641,10 @@ public sealed partial class SculptTab
         if (_fitAfterLoad is { } fresh && !_loadingItems && !_fitting && !_loading && BodyMesh != null)
         {
             _fitAfterLoad = null;
+            // In NeuroStitch clothes stay as they are. Fitting is done in NeuroFit.
+            if (_stitchPage)
+                return;
+
             // While making many sizes, each one is saved into the mod right after its fit.
             var saveIt = fresh.Id == _saveNext && fresh.Item.Mod.Length > 0 ? fresh : null;
             _saveNext = Guid.Empty;

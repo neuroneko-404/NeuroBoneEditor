@@ -24,6 +24,10 @@ public static partial class ModelMeshLoader
     /// <returns>Null if the sculpt does not touch this model.</returns>
     public static byte[]? Reshape(byte[] original, Sculpt.SculptField? field, List<RacialDeformer>? deformers, IReadOnlyDictionary<string, string> boneParents, bool clothes,
         Sculpt.SculptPlace? place = null, Sculpt.SculptField? shape = null, Sculpt.SculptFit? bones = null)
+        => Reshape(original, field, deformers, boneParents, clothes, place, shape, bones, null);
+
+    private static byte[]? Reshape(byte[] original, Sculpt.SculptField? field, List<RacialDeformer>? deformers, IReadOnlyDictionary<string, string> boneParents, bool clothes,
+        Sculpt.SculptPlace? place = null, Sculpt.SculptField? shape = null, Sculpt.SculptFit? bones = null, OtherRace? onto = null)
     {
         var mdl = new MdlFile(original);
         if (!mdl.Valid)
@@ -41,11 +45,19 @@ public static partial class ModelMeshLoader
                 .Concat(Enumerable.Range(info.ShadowMeshIndex, info.ShadowMeshCount))
                 .Where(m => m < mdl.Meshes.Length && m < mdl.VertexDeclarations.Length).Distinct();
             foreach (var m in meshes)
-                touched += ReshapeMesh(mdl, m, lod, bytes, start, field, deformers, boneParents, clothes, place, shape, rig);
+                touched += ReshapeMesh(mdl, m, lod, bytes, start, field, deformers, boneParents, clothes, place, shape, rig, onto);
         }
 
         return touched == 0 ? null : rig?.Finish(bytes, start) ?? bytes;
     }
+
+    /// <summary>The same model made for another race, so it looks the same on this character. For putting it together with a model of that race.</summary>
+    /// <param name="from">The steps that fit the race it was made for to the character's race, or null if that is the same.</param>
+    /// <param name="to">The same for the race it has to be made for.</param>
+    public static byte[] ToRace(byte[] original, List<RacialDeformer>? from, List<RacialDeformer>? to, IReadOnlyDictionary<string, string> boneParents)
+        => Reshape(original, null, from, boneParents, true, onto: new OtherRace(to)) ?? original;
+
+    private sealed record OtherRace(List<RacialDeformer>? Steps);
 
     /// <summary>The bones of a model, with room for more. Vertices point into a list of at most 64 bones for each mesh.</summary>
     private sealed class Rig(MdlFile mdl, Sculpt.SculptFit body, IReadOnlyDictionary<string, string> boneParents)
@@ -156,7 +168,7 @@ public static partial class ModelMeshLoader
 
     private static int ReshapeMesh(MdlFile mdl, int meshIndex, int lod, byte[] bytes, int start, Sculpt.SculptField? field,
         List<RacialDeformer>? deformers, IReadOnlyDictionary<string, string> boneParents, bool clothes, Sculpt.SculptPlace? place,
-        Sculpt.SculptField? shape, Rig? rig)
+        Sculpt.SculptField? shape, Rig? rig, OtherRace? onto)
     {
         var mesh = mdl.Meshes[meshIndex];
         var data = mdl.RemainingData;
@@ -176,23 +188,23 @@ public static partial class ModelMeshLoader
         var start0 = places;
         Vector3[]? fitX = null, fitY = null, fitZ = null;
         var (starts, bones, weights) = (new List<int> { 0 }, new List<ushort>(), new List<float>());
-        if (deformers != null || rig != null)
+        if (deformers != null || rig != null || onto != null)
             ReadInfluences(mdl, meshIndex, starts, bones, weights, lod);
         var rigged = mdl.Bones;
 
-        Vector3[] Fit(Vector3 shift)
+        Vector3[] Fit(Vector3 shift, List<RacialDeformer> steps)
         {
             var part = new ViewerModelPart
             {
                 Positions = places.Select(p => p + shift).ToArray(), BoneNames = rigged,
                 InfluenceStart = starts.ToArray(), InfluenceBones = bones.ToArray(), InfluenceWeights = weights.ToArray()
             };
-            Refit(part, deformers!, boneParents);
+            Refit(part, steps, boneParents);
             return part.Positions;
         }
 
         if (deformers != null)
-            start0 = fitted = Fit(Vector3.Zero);
+            start0 = fitted = Fit(Vector3.Zero, deformers);
 
         var ownSkin = mesh.MaterialIndex < mdl.Materials.Length && SkinRegex().IsMatch(mdl.Materials[mesh.MaterialIndex]);
         var rerigged = new bool[count];
@@ -234,12 +246,16 @@ public static partial class ModelMeshLoader
 
                 (starts, bones, weights, rigged) = (newStarts, newBones, newWeights, names.ToArray());
                 if (deformers != null)
-                    start0 = Fit(Vector3.Zero);
+                    start0 = Fit(Vector3.Zero, deformers);
             }
         }
 
-        if (deformers != null)
-            (fitX, fitY, fitZ) = (Fit(Vector3.UnitX), Fit(Vector3.UnitY), Fit(Vector3.UnitZ));
+        // For a file of another race: the way back is that of the other race.
+        var back0 = onto != null ? onto.Steps : deformers;
+        if (onto != null)
+            start0 = back0 == null ? places : Fit(Vector3.Zero, back0);
+        if (back0 != null)
+            (fitX, fitY, fitZ) = (Fit(Vector3.UnitX, back0), Fit(Vector3.UnitY, back0), Fit(Vector3.UnitZ, back0));
 
         var directions = new[] { MdlFile.VertexUsage.Normal, MdlFile.VertexUsage.Tangent1, MdlFile.VertexUsage.Tangent2 }
             .Select(usage => FindElement(mdl, meshIndex, usage, lod)).Where(e => e is { } found && found.Fits(data, count)).Select(e => e!.Value).ToArray();
@@ -265,7 +281,7 @@ public static partial class ModelMeshLoader
 
             if (rerigged[v])
                 Interlocked.Increment(ref touched);
-            if (!changed && place == null && !rerigged[v])
+            if (!changed && place == null && !rerigged[v] && onto == null)
                 return;
 
             if (place != null)

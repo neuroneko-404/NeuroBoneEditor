@@ -29,7 +29,8 @@ public class NeuroChangeLog
         Add0_1_2_7,
         Add0_1_2_8,
         Add0_1_2_9,
-        Add0_1_3_0
+        Add0_1_3_0,
+        Add0_2_0_0
     };
 
     private readonly PluginConfiguration _configuration;
@@ -325,4 +326,22 @@ public class NeuroChangeLog
             .RegisterEntry("[NeuroFit] 1 neuro whipped 2 min (215 total)"u8)
             .RegisterEntry("[Sculpt] 1 neuro whipped 1 min (23 total)"u8)
             .RegisterEntry("[Other] 1 neuro whipped 3 min (106 total)"u8);
+
+    private static void Add0_2_0_0(Changelog log)
+        => log.NextVersion("Version 0.2.0.0 - NeuroStitch, poses and a calmer look"u8)
+            .RegisterHighlight("New NeuroStitch tab: snip pieces off your mods (clothes, tails, ears) and stitch them into one new mod."u8)
+            .RegisterEntry("Sew onto: make a hat part of a top, or join the ears of one mod with the tail of another. Lands on: pick the game item it goes on."u8)
+            .RegisterEntry("Ears inside a tail model can be hidden on their own, on any race."u8)
+            .RegisterEntry("More still poses (T, A, star, feet together) in NeuroBones, NeuroSculpt, NeuroFit and NeuroStitch."u8)
+            .RegisterEntry("Tabs renamed: NeuroBones, NeuroProfiles, NeuroPose, NeuroSculpt, NeuroFit, NeuroStitch, NeuroLink."u8)
+            .RegisterEntry("Settings moved to the cogwheel at the top right. Softer pastel pink colors."u8)
+            .RegisterEntry("Delete with a double click or Ctrl+click. Setting: I'm not a dummy, never ask."u8)
+            .RegisterEntry("Textured Game look removed: it was too slow."u8)
+            .RegisterEntry("Hair is no longer fitted, but you can shape it in NeuroSculpt with the Hair tick."u8)
+            .RegisterEntry("Many fixes: mod textures, your own tail and ears no longer show twice, hover boxes no longer jump in size."u8)
+            .RegisterEntry("[NeuroFit] 2 neuros whipped 12 min (227 total)"u8)
+            .RegisterEntry("[Sculpt] 2 neuros whipped 11 min (34 total)"u8)
+            .RegisterEntry("[Eyes and 3D look] 2 neuros whipped 3 min (17 total)"u8)
+            .RegisterEntry("[Pose Editor] 1 neuro whipped 1 min (5 total)"u8)
+            .RegisterEntry("[Other] 2 neuros whipped 19 min (125 total)"u8);
 }
