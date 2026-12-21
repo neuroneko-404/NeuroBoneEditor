@@ -26,8 +26,8 @@ public sealed class PosedPicture<TMarks>(string name) : IDisposable where TMarks
         public TMarks? Marks;
     }
 
-    /// <summary>More pictures a second than this are not seen, and only take power from the game.</summary>
-    private const int MaxPictures = 70;
+    /// <summary>One picture for every frame up to this many a second. More are not seen, and only take power from the game.</summary>
+    private const int MaxPictures = 100;
 
     // The window only touches the first one, the background only the second.
     private Canvas _shown = new();
@@ -81,6 +81,23 @@ public sealed class PosedPicture<TMarks>(string name) : IDisposable where TMarks
     {
         if (_shown.Image is { } image)
             Im.Window.DrawList.Image(image.Id, min, min + new Vector2(_shown.Rasterizer.Width, _shown.Rasterizer.Height));
+    }
+
+    /// <summary>Lets go of everything, for when nobody looks at it.</summary>
+    /// <returns>False while a picture is still being drawn.</returns>
+    public bool Release()
+    {
+        if (_drawing is { IsCompleted: false })
+            return false;
+
+        _drawing = null;
+        Clear(_shown);
+        Clear(_next);
+        (_shown, _next, _forget) = (new Canvas(), new Canvas(), false);
+        _drawn.Clear();
+        _looks.Clear();
+        _tints.Clear();
+        return true;
     }
 
     private void Forget()

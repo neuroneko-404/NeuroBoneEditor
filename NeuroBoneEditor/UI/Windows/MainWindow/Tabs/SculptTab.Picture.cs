@@ -107,11 +107,11 @@ public sealed partial class SculptTab
     private int _askedKey;
     private long _askedAt;
 
-    /// <summary>More pictures a second than this are not seen, and only take power from the game.</summary>
-    private const int MaxPictures = 70;
+    /// <summary>One picture for every frame up to this many a second. More are not seen, and only take power from the game.</summary>
+    private const int MaxPictures = 100;
 
     // Used by the window, and only while nothing is being drawn.
-    private readonly Copied _bodyCopy = new();
+    private Copied _bodyCopy = new();
     private readonly Dictionary<object, Copied> _copies = new();
 
     // Used in the background only.
@@ -140,6 +140,50 @@ public sealed partial class SculptTab
         (_canvas, _nextCanvas) = (_nextCanvas, _canvas);
         _nextCanvas.Image?.Dispose();
         _nextCanvas.Image = null;
+    }
+
+    /// <summary>
+    /// The window is closed: saves what is left and lets go of the body, the clothes and the pictures. Only the saves stay.
+    /// Everything is loaded again when the window opens.
+    /// </summary>
+    /// <returns>False if it is still busy, such as with a fit, so try again later.</returns>
+    public bool Rest()
+    {
+        FinishStroke();
+        TakeStored(true);
+        // What was loaded but not looked at is just loaded again.
+        if (_loaded != null)
+            (_loaded, _loading) = (null, false);
+        if (_opening is { Offsets.IsCompleted: true })
+            (_opening, _loading) = (null, false);
+        if (_loadedItems is { } items && items.Run == _itemRun)
+            (_loadedItems, _loadingItems) = (null, false);
+
+        // A fit that is done waits for the window as well, as it still has to be saved.
+        if (_loading || _loadingItems || _fitting || _checking || _drawing is { IsCompleted: false } || _following is { IsCompleted: false }
+            || _fitAfterLoad != null || _bodyChanged != Guid.Empty || _sizesToMake.Count > 0)
+            return false;
+
+        DisposePictures();
+        (_canvas, _nextCanvas, _drawing, _bodyCopy) = (new Canvas(), new Canvas(), null, new Copied());
+        _copies.Clear();
+        _drawn.Clear();
+        _looks.Clear();
+        (_corners, _colors, _glow, _glowMirror, _posedPlaces, _posedNormals) = ([], [], [], [], [], []);
+        (_split, _splitFor) = ([], default);
+
+        (_mesh, _preparedWith, _still, _wrapBody, _shownFrom, _sources) = (null, null, null, null, null, null);
+        _otherBodies.Clear();
+        _otherHidden.Clear();
+        (_pieces, _pieceIndices, _pieceStart, _mods) = ([], [], -1, new Dictionary<string, ModModels>());
+        (_following, _followingPieces, _followed) = (null, [], default);
+        (_piece, _ontoPiece, _shaping, _spot, _litBit) = (null, null, false, -1, -1);
+        (_lit, _pointed, _rest) = (default, default, default);
+        _moves.Clear();
+        _undoneMoves.Clear();
+        (_nextTry, _drawFailed) = (0, false);
+        _watch.Reset();
+        return true;
     }
 
     private void DisposePictures()

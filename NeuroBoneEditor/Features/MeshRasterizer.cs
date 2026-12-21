@@ -37,8 +37,11 @@ public sealed class MeshRasterizer
         }
 
         // Each strip of the image belongs to one worker, so they never touch the same pixel.
-        var strips = Math.Clamp(Environment.ProcessorCount / 2, 1, 8);
-        Parallel.For(0, strips, strip =>
+        // There are more strips than workers, as the character fills some strips more than others.
+        var workers = Math.Clamp(Environment.ProcessorCount / 2, 1, 8);
+        var strips = Math.Clamp(height / 32, 1, workers * 4);
+        FindRows(meshes, strips);
+        Parallel.For(0, strips, new ParallelOptions { MaxDegreeOfParallelism = workers }, strip =>
         {
             var top = height * strip / strips;
             var bottom = height * (strip + 1) / strips;
@@ -47,6 +50,7 @@ public sealed class MeshRasterizer
             for (var m = 0; m < meshes.Count; m++)
             {
                 var (corners, indices) = meshes[m];
+                var rows = _rows[m];
                 var part = parts?[m];
                 var eye = part?.Eyes;
                 var tint = tints?[m] ?? default;
@@ -57,6 +61,9 @@ public sealed class MeshRasterizer
                 var shades = !facets && part != null && part.Shades.Length == corners.Length ? part.Shades : null;
                 for (var t = 0; t + 2 < indices.Length; t += 3)
                 {
+                    if (rows[t / 3] is var (first, last) && (strip < first || strip > last))
+                        continue;
+
                     var (a, b, c) = (indices[t], indices[t + 1], indices[t + 2]);
                     var light = shades == null ? default : new Vector3(shades[a], shades[b], shades[c]);
                     if (eye != null && eye[a].X + eye[b].X + eye[c].X is var known && !float.IsNaN(known))
@@ -72,6 +79,45 @@ public sealed class MeshRasterizer
                     else
                         DrawTriangle(corners[a], corners[b], corners[c], top, bottom, true, colors[a], colors[b], colors[c]);
                 }
+            }
+        });
+    }
+
+    // For every triangle of every mesh the first and last strip it can be in, so not every worker has to look at all of them.
+    private readonly List<(byte First, byte Last)[]> _rows = new();
+
+    private void FindRows(IReadOnlyList<(Vector3[] Corners, int[] Indices)> meshes, int strips)
+    {
+        const int block = 8192;
+        var blocks = new List<(int Mesh, int Start)>();
+        for (var m = 0; m < meshes.Count; m++)
+        {
+            var count = meshes[m].Indices.Length / 3;
+            if (_rows.Count == m)
+                _rows.Add([]);
+            if (_rows[m].Length < count)
+                _rows[m] = new (byte, byte)[count];
+            for (var start = 0; start < count; start += block)
+                blocks.Add((m, start));
+        }
+
+        if (_rows.Count > meshes.Count)
+            _rows.RemoveRange(meshes.Count, _rows.Count - meshes.Count);
+        var perPixel = strips / (float)Height;
+        Parallel.ForEach(blocks, new ParallelOptions { MaxDegreeOfParallelism = 8 }, work =>
+        {
+            var ((corners, indices), rows) = (meshes[work.Mesh], _rows[work.Mesh]);
+            for (var t = work.Start; t < Math.Min(indices.Length / 3, work.Start + block); t++)
+            {
+                var (a, b, c) = (corners[indices[t * 3]], corners[indices[t * 3 + 1]], corners[indices[t * 3 + 2]]);
+                var (low, high) = (MathF.Min(a.Y, MathF.Min(b.Y, c.Y)), MathF.Max(a.Y, MathF.Max(b.Y, c.Y)));
+                var (left, right) = (MathF.Min(a.X, MathF.Min(b.X, c.X)), MathF.Max(a.X, MathF.Max(b.X, c.X)));
+                // Two pixels of room for rounding. Outside of the picture, broken, or so small that it lies between the middles of the pixels,
+                // as most are on a whole body: in no strip at all.
+                rows[t] = high >= 0f && low <= Height && right >= 0f && left <= Width
+                    && MathF.Ceiling(low - 0.5f) <= MathF.Floor(high - 0.5f) && MathF.Ceiling(left - 0.5f) <= MathF.Floor(right - 0.5f)
+                    ? ((byte)Math.Clamp((int)((low - 2f) * perPixel), 0, strips - 1), (byte)Math.Clamp((int)((high + 2f) * perPixel), 0, strips - 1))
+                    : (byte.MaxValue, (byte)0);
             }
         });
     }
@@ -131,10 +177,15 @@ public sealed class MeshRasterizer
         const float edge = -1e-4f;
 
         // How many pixels it is from each side to the opposite corner. Lines on tiny triangles would only make everything dark.
-        var tallB = 1f / new Vector2(stepB, (c.X - a.X) * inverse).Length();
-        var tallC = 1f / new Vector2(stepC, (b.X - a.X) * inverse).Length();
-        var tallA = 1f / new Vector2(stepB + stepC, (c.X - b.X) * inverse).Length();
-        lines &= MathF.Min(tallA, MathF.Min(tallB, tallC)) > 5f;
+        var (tallA, tallB, tallC) = (0f, 0f, 0f);
+        if (lines)
+        {
+            tallB = 1f / new Vector2(stepB, (c.X - a.X) * inverse).Length();
+            tallC = 1f / new Vector2(stepC, (b.X - a.X) * inverse).Length();
+            tallA = 1f / new Vector2(stepB + stepC, (c.X - b.X) * inverse).Length();
+            lines = MathF.Min(tallA, MathF.Min(tallB, tallC)) > 5f;
+        }
+
         for (var y = minY; y <= maxY; y++)
         {
             var dx = minX + 0.5f - a.X;

@@ -100,6 +100,20 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
     public void Dispose()
         => _picture.Dispose();
 
+    /// <summary>The window is closed: lets go of the models. The pose that is being edited stays.</summary>
+    /// <returns>False if it is still busy, so try again later.</returns>
+    public bool Rest()
+    {
+        if (_finished != null)
+            (_finished, _loading) = (null, false);
+        if (_loading || !_picture.Release())
+            return false;
+
+        _shown = null;
+        _watch.Reset();
+        return true;
+    }
+
     /// <summary>Clothing bones are left out: they belong to the outfit and swing around by themselves.</summary>
     private static PoseGroup GroupOf(string bone)
         => BoneEditorPanel.BoneCategory(bone) switch

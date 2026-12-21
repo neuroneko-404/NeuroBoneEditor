@@ -30,6 +30,7 @@ The unit tests are in `NeuroBoneEditor.Tests` (`dotnet test`).
 
 ## Rules that keep it working
 - **Game thread:** game memory (characters, models) may only be read on the game's main thread. Loading and fitting run in the background and only work on copies.
+- **3D views:** pictures are drawn in the background (`PosedPicture.cs`, `SculptTab.Picture.cs`). When the window closes, `MainWindow.OnClose` calls `Rest()` of each tab after ten seconds, which lets go of all models. A new field that holds a model has to be cleared there too.
 - **No `stackalloc` inside a loop.** It keeps taking stack until the method ends and can crash the game. Make it once before the loop. The build warns about it as CA2014: keep that warning at zero.
 - **Penumbra:** settings of mods are changed through `SculptLive` only, so the view, the size list and Penumbra stay the same.
 - **Saved files:** do not change what an existing enum value means; settings and presets are saved with these numbers.

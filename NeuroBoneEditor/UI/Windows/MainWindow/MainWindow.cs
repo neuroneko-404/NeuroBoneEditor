@@ -5,6 +5,8 @@ using NeuroBoneEditor.Interop.Ipc;
 using NeuroBoneEditor.Templates;
 using NeuroBoneEditor.Templates.Events;
 using NeuroBoneEditor.UI.Windows.Controls;
+using NeuroBoneEditor.UI.Windows.MainWindow.Tabs;
+using NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
 using ECommonsLite.Schedulers;
 using LunaWindow = Luna.Window;
 using WindowSizeConstraints = Dalamud.Interface.Windowing.WindowSizeConstraints;
@@ -23,6 +25,10 @@ public class MainWindow : LunaWindow, IDisposable
     private readonly MainTabBar _mainTabBar;
 
     private readonly PenumbraIpcHandler _penumbraIpcHander;
+    private readonly Dalamud.Plugin.Services.IFramework _framework;
+    private readonly Func<bool>[] _rests;
+    private int _closed;
+    private bool _disposed;
 
     /// <summary>
     /// Used to force the main window to switch to specific tab
@@ -41,10 +47,15 @@ public class MainWindow : LunaWindow, IDisposable
         PluginConfiguration configuration,
         HookingService hookingService,
         TemplateEditorEvent templateEditorEvent,
-        PenumbraIpcHandler penumbraIpcHandler
+        PenumbraIpcHandler penumbraIpcHandler,
+        Dalamud.Plugin.Services.IFramework framework,
+        SculptTab sculpt,
+        PoseTab pose,
+        BoneEditorPanel bones
         ) : base($"Neuro Bone Editor {VersionHelper.Version}###CPlusMainWindow")
     {
         _mainTabBar = mainTabBar;
+        (_framework, _rests) = (framework, [sculpt.Rest, pose.Rest, bones.Rest]);
 
         _pluginStateBlock = pluginStateBlock;
 
@@ -82,6 +93,7 @@ public class MainWindow : LunaWindow, IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
         _templateEditorEvent.Unsubscribe(OnTemplateEditorEvent);
 
         _penumbraIpcHander.DrawSettingsSection -= _mainTabBar.Settings.DrawPenumbraIntegrationSettings;
@@ -139,6 +151,25 @@ public class MainWindow : LunaWindow, IDisposable
         base.OnOpen();
         _switchToTab ??= MainTabType.Templates;
     }
+
+    /// <summary>Closed for a moment: the 3D views let go of all models. Then the plugin only keeps the saves.</summary>
+    public override void OnClose()
+    {
+        base.OnClose();
+        RestLater(++_closed, _rests);
+    }
+
+    private void RestLater(int closed, Func<bool>[] busy)
+        => _framework.RunOnTick(() =>
+        {
+            // Opened again meanwhile, so everything is needed.
+            if (_disposed || IsOpen || closed != _closed)
+                return;
+
+            var left = busy.Where(rest => !rest()).ToArray();
+            if (left.Length > 0)
+                RestLater(closed, left);
+        }, TimeSpan.FromSeconds(10));
 
     public void OpenSettings()
     {
