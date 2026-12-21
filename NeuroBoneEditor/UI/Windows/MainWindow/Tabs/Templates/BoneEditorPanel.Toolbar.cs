@@ -119,7 +119,7 @@ public partial class BoneEditorPanel
 
         var views = Im.Item.Bounds;
         Im.Window.DrawList.Shape.Line(new Vector2(views.Maximum.X + gap, views.Minimum.Y), new Vector2(views.Maximum.X + gap, views.Maximum.Y),
-            new Rgba32(255, 153, 204, 150), 2f * ImGuiHelpers.GlobalScale);
+            new Rgba32(245, 184, 217, 170), 2f * ImGuiHelpers.GlobalScale);
 
         Im.Line.Same(0, 2 * gap);
         using (Im.Group())

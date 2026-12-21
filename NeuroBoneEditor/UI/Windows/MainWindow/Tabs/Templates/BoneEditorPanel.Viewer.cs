@@ -207,12 +207,12 @@ public partial class BoneEditorPanel
             var pivot = ViewProject(_viewNodes[selectedIndex].Position, origin);
             if (_editingAttribute != BoneAttribute.Position && Vector2.Distance(pivot, center) > 6f * scale)
             {
-                dl.Shape.Line(center, pivot, new Rgba32(255, 140, 200, 120), 1.5f * scale);
-                dl.Shape.Circle(pivot, 5f * scale, new Rgba32(255, 140, 200, 200), 1.5f * scale);
+                dl.Shape.Line(center, pivot, new Rgba32(245, 160, 205, 120), 1.5f * scale);
+                dl.Shape.Circle(pivot, 5f * scale, new Rgba32(245, 160, 205, 200), 1.5f * scale);
             }
 
-            dl.Shape.CircleFilled(center, 10f * scale, new Rgba32(255, 140, 200, 70));
-            dl.Shape.CircleFilled(center, 5.5f * scale, new Rgba32(255, 140, 200, 230));
+            dl.Shape.CircleFilled(center, 10f * scale, new Rgba32(245, 160, 205, 70));
+            dl.Shape.CircleFilled(center, 5.5f * scale, new Rgba32(245, 160, 205, 230));
         }
 
         // After a click on a dot, the axes belong to the new bone.

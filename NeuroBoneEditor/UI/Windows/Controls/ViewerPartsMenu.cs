@@ -19,7 +19,7 @@ public sealed class ViewerPartsMenu
         ("Body", "Body"), ("Face", "Face"), ("Hair", "Hair"), ("Ear", "Ears"), ("Tail", "Tail"), ("Other", "Other")
     ];
 
-    private static readonly Vector3 LitColor = new(1f, 0.45f, 0.75f);
+    private static readonly Vector3 LitColor = new(0.95f, 0.60f, 0.80f);
     private static readonly Vector3 Dimmed = new(0.55f);
 
     /// <summary>A model, or with a piece one part of it. Without a model it is the whole group.</summary>

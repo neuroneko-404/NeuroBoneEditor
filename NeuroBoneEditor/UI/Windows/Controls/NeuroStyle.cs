@@ -6,7 +6,8 @@ namespace NeuroBoneEditor.UI.Windows.Controls;
 /// <summary>The button colors of the Neuro Bone Editor. What a button is for decides its color, and whatever is selected is pink.</summary>
 public static class NeuroStyle
 {
-    public static readonly Vector4 Selected = new(1.00f, 0.60f, 0.80f, 1f);
+    // Soft pastels, as light as each other.
+    public static readonly Vector4 Selected = new(0.96f, 0.72f, 0.85f, 1f);
     public static readonly Vector4 Choice = new(0.64f, 0.81f, 0.96f, 1f);
     public static readonly Vector4 Clipboard = new(0.80f, 0.73f, 0.96f, 1f);
     public static readonly Vector4 View = new(0.68f, 0.90f, 0.79f, 1f);

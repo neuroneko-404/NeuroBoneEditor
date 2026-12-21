@@ -679,8 +679,8 @@ public sealed class PoseTab : ITab<MainTabType>, IDisposable
         {
             if (!_live && name == _selected)
             {
-                dl.Shape.CircleFilled(screen, 10f * ui, new Rgba32(255, 140, 200, 70));
-                dl.Shape.CircleFilled(screen, 5.5f * ui, new Rgba32(255, 140, 200, 230));
+                dl.Shape.CircleFilled(screen, 10f * ui, new Rgba32(245, 160, 205, 70));
+                dl.Shape.CircleFilled(screen, 5.5f * ui, new Rgba32(245, 160, 205, 230));
             }
             else
             {

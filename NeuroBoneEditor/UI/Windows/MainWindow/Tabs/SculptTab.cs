@@ -63,7 +63,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     /// <summary>Pieces of the head and tail that are hidden in the view, by name so they stay hidden when the body is loaded again.</summary>
     private readonly HashSet<(SculptGroup, string)> _hiddenBits = [];
     private int _litBit = -1;
-    private static readonly Vector3 LitColor = new(1f, 0.45f, 0.75f);
+    private static readonly Vector3 LitColor = new(0.95f, 0.60f, 0.80f);
     private const float Dimmed = 0.55f;
     private bool _showChanges = true;
 
@@ -211,7 +211,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     /// <summary>Shown instead of the tab until the user says there is a backup.</summary>
     private void DrawWarning()
     {
-        using (Im.Color.Push(ImGuiColor.Text, new Vector4(1f, 0.45f, 0.45f, 1f)))
+        using (Im.Color.Push(ImGuiColor.Text, new Vector4(1f, 0.62f, 0.62f, 1f)))
             Im.TextWrapped("EXPERIMENTAL: be extremely careful and make a backup first!"u8);
         Im.Line.Spacing();
         Im.TextWrapped(_fitPage ? "Fitting clothes is new and not tested much in the game. It can look wrong, and it could crash your game." : "Sculpting is brand new and has barely been tested in the game. It can look wrong, and it could crash your game.");
@@ -965,7 +965,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         if (gizmo)
             _gizmo.Draw(mouse, hovered, MovesWhole || _spot >= 0);
         if (hit != null && !_turning && !overGizmo && !_gizmo.IsDragging && !MovesWhole && (!_fitPage || _shaping && _piece != null))
-            Im.Window.DrawList.Shape.Circle(mouse, MathF.Max(3f, Settings.BrushSize * 0.001f * _scale), new Rgba32(255, 153, 204, 200), 1.5f * ImGuiHelpers.GlobalScale);
+            Im.Window.DrawList.Shape.Circle(mouse, MathF.Max(3f, Settings.BrushSize * 0.001f * _scale), new Rgba32(245, 184, 217, 220), 1.5f * ImGuiHelpers.GlobalScale);
         if (brush != null && !MovesWhole)
             DrawBrushLegend(min, height);
         if (_fitPage)

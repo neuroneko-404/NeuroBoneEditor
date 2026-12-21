@@ -141,7 +141,7 @@ public sealed partial class SculptTab
     {
         var scale = ImGuiHelpers.GlobalScale;
         var lines = new List<(string Text, Rgba32 Color)>();
-        var (title, text) = (new Rgba32(255, 150, 205, 255), new Rgba32(225, 222, 235, 255));
+        var (title, text) = (new Rgba32(245, 184, 217, 255), new Rgba32(225, 222, 235, 255));
         foreach (var preset in OpenClothes.Take(3))
         {
             var edited = _pieces.Where(p => p.Item == preset.Item && preset.Item.Changes(p.Key)).Select(p => ModModels.SlotName(p.Key)).Distinct().ToList();
@@ -1698,7 +1698,7 @@ public sealed partial class SculptTab
                 continue;
 
             var shaping = piece == _piece && _shaping;
-            var color = piece == _piece && !shaping ? new Vector3(1f, 0.6f, 0.8f) : new Vector3(0.95f, 0.82f, 0.6f);
+            var color = piece == _piece && !shaping ? new Vector3(0.96f, 0.72f, 0.85f) : new Vector3(0.95f, 0.82f, 0.6f);
             var lit = piece == _lit.Piece ? piece.PlacesOf(_lit.Part) : null;
             var other = _lit != default;
             // In a still pose, the piece moves with the bones it was made for.
