@@ -392,6 +392,9 @@ public static partial class ModelMeshLoader
         Func<Sculpt.ModModels.Model, byte[]?> read)
     {
         var (found, best) = ((ViewerModelPart?)null, 0.5f);
+        // Made once, outside the loop: stackalloc in a loop keeps taking stack until the method ends.
+        Span<int> near = stackalloc int[1];
+        Span<float> square = stackalloc float[1];
         foreach (var other in others)
         {
             try
@@ -409,8 +412,6 @@ public static partial class ModelMeshLoader
 
                 var tree = new Sculpt.PointTree(fabric.Positions);
                 var (same, all) = (0, 0);
-                Span<int> near = stackalloc int[1];
-                Span<float> square = stackalloc float[1];
                 for (var v = 0; v < piece.Part.Positions.Length; v += 7)
                 {
                     all++;

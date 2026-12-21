@@ -432,14 +432,15 @@ public static partial class ModelMeshLoader
         var pupils = new[] { "_l", "_r" }.Select(side => FindPupil(part, IrisBone + side)).OfType<SkinPoint>()
             .Select(p => part.Positions[p.Vertex] + (part.Positions[p.Second] - part.Positions[p.Vertex]) * p.SecondShare + (part.Positions[p.Third] - part.Positions[p.Vertex]) * p.ThirdShare).ToArray();
 
+        // Made once, outside the loop: stackalloc in a loop keeps taking stack until the method ends.
+        Span<int> near = stackalloc int[1];
+        Span<float> square = stackalloc float[1];
         foreach (var shell in Pieces(part, t => float.IsNaN(texture[part.Indices[t * 3]].X)))
         {
             var corners = shell.SelectMany(t => new[] { part.Indices[t * 3], part.Indices[t * 3 + 1], part.Indices[t * 3 + 2] }).Distinct().Select(v => part.Positions[v]).ToArray();
             if (corners.Length > 3000 || !pupils.Any(p => shell.Any(t => IsInFront(part, t, p))))
                 continue;
 
-            Span<int> near = stackalloc int[1];
-            Span<float> square = stackalloc float[1];
             var beside = 0;
             foreach (var corner in corners)
                 beside += tree.Nearest(corner, close, near, square) > 0 ? 1 : 0;
