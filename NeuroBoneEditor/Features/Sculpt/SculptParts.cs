@@ -12,21 +12,115 @@ public static partial class ModelMeshLoader
     private static string PartId(int mesh, uint mask)
         => $"{mesh}.{mask:X}";
 
-    private static string[] AttributesOf(MdlFile mdl, uint mask)
-        => mdl.Attributes.Where((_, i) => i < 32 && (mask >> i & 1) != 0).ToArray();
+    // Marks the part of a mesh that follows the head, such as ears that a mod put inside the model of a tail.
+    // Models have at most 32 attributes, but this bit is only used where they have fewer.
+    private const uint HeadBit = 0x8000_0000;
 
-    /// <summary>Pieces of a mesh that are switched by the same attributes belong together. The ranges count from the start of the mesh.</summary>
-    private static List<(uint Mask, List<(long Start, long End)> Ranges)> PartsOf(MdlFile mdl, int meshIndex)
+    private static string[] AttributesOf(MdlFile mdl, uint mask)
+        => mdl.Attributes.Where((_, i) => i < 32 && ((mask & ~HeadBit) >> i & 1) != 0).ToArray();
+
+    /// <summary>
+    /// Pieces of a mesh that are switched by the same attributes belong together. The ranges count from the start of the mesh.
+    /// In a model with both tail and head bones, such as a tail with ears, what follows the head is a piece of its own:
+    /// that way the ears can be snipped off one tail and the tail off another, on any race.
+    /// </summary>
+    /// <param name="split">False to keep pieces that follow the head together with the rest, for attributes that the game switches.</param>
+    private static List<(uint Mask, List<(long Start, long End)> Ranges)> PartsOf(MdlFile mdl, int meshIndex, bool split = true)
     {
         var mesh = mdl.Meshes[meshIndex];
         var parts = Enumerable.Range(mesh.SubMeshIndex, mesh.SubMeshCount).Where(s => s < mdl.SubMeshes.Length).Select(s => mdl.SubMeshes[s])
             .GroupBy(s => s.AttributeIndexMask)
             .Select(g => (g.Key, g.Select(s => ((long)s.IndexOffset - mesh.StartIndex, (long)s.IndexOffset - mesh.StartIndex + s.IndexCount)).ToList())).ToList();
-        return parts.Count > 0 ? parts : [(0u, [(0L, (long)mesh.IndexCount)])];
+        if (parts.Count == 0)
+            parts = [(0u, [(0L, (long)mesh.IndexCount)])];
+        if (!split || OnHead(mdl, meshIndex) is not { } onHead)
+            return parts;
+
+        var found = new List<(uint Mask, List<(long Start, long End)> Ranges)>();
+        foreach (var (mask, ranges) in parts)
+        {
+            var (head, rest) = (new List<(long Start, long End)>(), new List<(long Start, long End)>());
+            foreach (var (start, end) in ranges)
+            {
+                for (var i = Math.Max(0, start); i + 3 <= Math.Min(end, onHead.Length * 3L); i += 3)
+                {
+                    var into = onHead[i / 3] ? head : rest;
+                    if (into.Count > 0 && into[^1].End == i)
+                        into[^1] = (into[^1].Start, i + 3);
+                    else
+                        into.Add((i, i + 3));
+                }
+            }
+
+            if (head.Count == 0 || rest.Count == 0)
+                found.Add((mask, ranges));
+            else
+            {
+                found.Add((mask, rest));
+                found.Add((mask | HeadBit, head));
+            }
+        }
+
+        return found;
+    }
+
+    private static readonly string[] HeadBones = ["j_kao", "j_mimi", "j_zer", "n_ear", "j_kami", "j_ago", "j_f_", "n_f_", "j_ex_h"];
+
+    private static bool IsHeadBone(string bone)
+        => HeadBones.Any(b => bone.StartsWith(b, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>For each triangle of a mesh in a model with tail and head bones: whether it follows the head. Null for other models.</summary>
+    private static bool[]? OnHead(MdlFile mdl, int meshIndex)
+    {
+        if (mdl.Attributes.Length >= 32 || !mdl.Bones.Any(b => b.Contains("sippo", StringComparison.OrdinalIgnoreCase)) || !mdl.Bones.Any(IsHeadBone))
+            return null;
+
+        var lod = 0;
+        while (lod + 1 < Math.Min((int)mdl.LodCount, mdl.Lods.Length) && meshIndex >= mdl.Lods[lod].MeshIndex + mdl.Lods[lod].MeshCount)
+            lod++;
+
+        var mesh = mdl.Meshes[meshIndex];
+        var (starts, bones, weights) = (new List<int>(), new List<ushort>(), new List<float>());
+        ReadInfluences(mdl, meshIndex, starts, bones, weights, lod);
+        if (starts.Count != mesh.VertexCount)
+            return null;
+
+        var share = new float[mesh.VertexCount];
+        for (var v = 0; v < share.Length; v++)
+        {
+            for (var i = v == 0 ? 0 : starts[v - 1]; i < starts[v]; i++)
+            {
+                if (IsHeadBone(mdl.Bones[bones[i]]))
+                    share[v] += weights[i];
+            }
+        }
+
+        var data = mdl.RemainingData;
+        var onHead = new bool[mesh.IndexCount / 3];
+        for (var t = 0; t < onHead.Length; t++)
+        {
+            var sum = 0f;
+            for (var c = 0; c < 3; c++)
+            {
+                var at = (long)mdl.IndexOffset[lod] + 2L * (mesh.StartIndex + t * 3 + c);
+                if (at + 2 > data.Length)
+                    return null;
+
+                var vertex = BitConverter.ToUInt16(data, (int)at);
+                sum += vertex < share.Length ? share[vertex] : 0f;
+            }
+
+            onHead[t] = sum >= 1.5f;
+        }
+
+        return onHead;
     }
 
     private static string PartName(MdlFile mdl, int meshIndex, uint mask)
     {
+        if ((mask & HeadBit) != 0)
+            return $"{PartName(mdl, meshIndex, mask & ~HeadBit)} on the head (ears)";
+
         var attributes = AttributesOf(mdl, mask);
         var name = attributes.Length > 0
             ? string.Join(" ", attributes.Select(a => a.StartsWith("atrx_", StringComparison.OrdinalIgnoreCase) ? a[5..] : a.StartsWith("atr_", StringComparison.OrdinalIgnoreCase) ? a[4..] : a))

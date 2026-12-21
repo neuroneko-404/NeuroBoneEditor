@@ -43,7 +43,7 @@ public static partial class ModelMeshLoader
                 if (mdl.Meshes[m].SubMeshCount == 0 || mdl.Meshes[m].MaterialIndex < mdl.Materials.Length && SkinRegex().IsMatch(mdl.Materials[mdl.Meshes[m].MaterialIndex]))
                     continue;
 
-                foreach (var (mask, ranges) in PartsOf(mdl, m))
+                foreach (var (mask, ranges) in PartsOf(mdl, m, split: false))
                 {
                     if (ranges.Sum(r => r.End - r.Start) is var size and > 0)
                         found.Add((PartName(mdl, m, mask), m - info.MeshIndex, mask, lod == 0 ? size : 0));

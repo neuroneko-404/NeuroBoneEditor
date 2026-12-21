@@ -921,11 +921,18 @@ public static partial class ModelMeshLoader
                 .Select(s => mdl.SubMeshes[s]).Where(s => (s.AttributeIndexMask & off) != 0)
                 .Select(s => (Start: (long)s.IndexOffset - mesh.StartIndex, End: (long)s.IndexOffset - mesh.StartIndex + s.IndexCount)).ToArray();
             var subs = PartsOf(mdl, m);
-            var partOf = new int[subs.Count];
+            // Which part every triangle is in, found once: a tail split into ears and tail can have many small ranges.
+            var partOfTriangle = new int[triangles.Length / 3];
+            Array.Fill(partOfTriangle, partNames.Count);
             for (var p = 0; p < subs.Count; p++)
             {
-                partOf[p] = partNames.Count;
+                var part = partNames.Count;
                 partNames.Add((PartId(m - first, subs[p].Mask), PartName(mdl, m, subs[p].Mask), AttributesOf(mdl, subs[p].Mask)));
+                foreach (var (start, end) in subs[p].Ranges)
+                {
+                    for (var t = Math.Max(0, start / 3); t < Math.Min(partOfTriangle.Length, (end + 2) / 3); t++)
+                        partOfTriangle[t] = part;
+                }
             }
 
             var corners = new int[triangles.Length];
@@ -938,7 +945,7 @@ public static partial class ModelMeshLoader
                 corners[i] = indices.Count;
                 indices.Add(baseVertex + triangles[i]);
                 if (i % 3 == 0)
-                    triangleParts.Add(partOf[Math.Max(0, subs.FindIndex(s => s.Ranges.Any(r => i >= r.Start && i < r.End)))]);
+                    triangleParts.Add(partOfTriangle[i / 3]);
             }
 
             foreach (var (name, corner, vertex) in ShapeChanges(mdl, m, 0))
