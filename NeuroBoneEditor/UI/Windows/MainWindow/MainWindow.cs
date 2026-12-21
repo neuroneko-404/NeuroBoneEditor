@@ -31,6 +31,9 @@ public class MainWindow : LunaWindow, IDisposable
 
     private Action? _actionAfterTabSwitch = null;
 
+    // Settings are shown instead of the tabs, opened with the cogwheel in the title bar.
+    private bool _showSettings;
+
     public MainWindow(
         MainTabBar mainTabBar,
         PluginStateBlock pluginStateBlock,
@@ -66,6 +69,15 @@ public class MainWindow : LunaWindow, IDisposable
         //override some Luna settings
         AllowClickthrough = true;
         AllowPinning = true;
+
+        var settings = new Luna.TitleBarButton
+        {
+            Icon = Dalamud.Interface.FontAwesomeIcon.Cog,
+            IconOffset = new Vector2(1.5f, 1f),
+            ShowTooltip = () => Im.Tooltip.Set("Settings"u8),
+        };
+        settings.Click += _ => _showSettings = !_showSettings;
+        TitleBarButtons.Add(settings);
     }
 
     public void Dispose()
@@ -85,8 +97,17 @@ public class MainWindow : LunaWindow, IDisposable
 
             if (_switchToTab != null)
             {
-                _mainTabBar.NextTab = _switchToTab;
+                // Settings are not a tab: they are shown instead of the tabs.
+                _showSettings = _switchToTab == MainTabType.Settings;
+                if (!_showSettings)
+                    _mainTabBar.NextTab = _switchToTab;
                 _switchToTab = null;
+            }
+
+            if (_showSettings)
+            {
+                DrawSettings();
+                return;
             }
 
             _mainTabBar.Draw();
@@ -99,6 +120,17 @@ public class MainWindow : LunaWindow, IDisposable
         }
 
         _pluginStateBlock.Draw(yPos, CalculatePluginStateLeftEdge(_mainTabBar.Tabs));
+    }
+
+    private void DrawSettings()
+    {
+        if (NeuroStyle.Button("< Back", "settingsback", NeuroStyle.Choice, Vector2.Zero))
+            _showSettings = false;
+        CtrlHelper.AddHoverText("Back to the tabs. The cogwheel at the top right does the same.");
+        Im.Line.Same();
+        Im.Text("Settings"u8);
+        Im.Separator();
+        _mainTabBar.Settings.DrawContent();
     }
 
     /// <summary>The window always opens on the templates, unless something asked for another tab.</summary>
@@ -117,7 +149,7 @@ public class MainWindow : LunaWindow, IDisposable
     private static float CalculatePluginStateLeftEdge(IEnumerable<ITab> tabs)
     {
         var leftEdge = Im.Window.MinimumContentRegion.X;
-        foreach (var tab in tabs)
+        foreach (var tab in tabs.Where(t => t.IsVisible))
         {
             leftEdge += CalculateTabWidth(tab.Label);
         }

@@ -44,9 +44,9 @@ public class SettingsTab : ITab<MainTabType>
     public ReadOnlySpan<byte> Label
         => "Settings"u8;
 
-    /// <summary>Always the last tab on the right.</summary>
-    public TabItemFlags Flags
-        => TabItemFlags.Trailing;
+    /// <summary>Not in the row of tabs: it opens with the cogwheel at the top right of the window.</summary>
+    public bool IsVisible
+        => false;
 
     public MainTabType Identifier
         => MainTabType.Settings;
