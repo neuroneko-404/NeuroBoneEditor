@@ -29,7 +29,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         (SculptTool.Relax, "Relax", "Evens out skin that your sculpt stretched, without changing the shape much. Does nothing on untouched skin."),
         (SculptTool.Bridge, "Bridge", "Fills dips, so the skin goes straight across them. What sticks out stays as it is."),
         (SculptTool.Restore, "Restore", "Paints the original shape back."),
-        (SculptTool.Shrinkwrap, "Shrinkwrap", "Only for clothes and hair: lays what you brush snugly onto the skin below, at the gap from Fit settings.\nGreat for tights and stockings. Skin never pokes through where you brushed.\nOn hair it only takes what lies within 1 cm of your head, so the hair keeps its volume.")
+        (SculptTool.Shrinkwrap, "Shrinkwrap", "Only for clothes: lays what you brush snugly onto the skin below, at the gap from Fit settings.\nGreat for tights and stockings. Skin never pokes through where you brushed.")
     ];
 
     private static readonly (SculptGroup Group, string Name)[] PartNames =
@@ -305,8 +305,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         Im.Line.Spacing();
         _shaping = true;
         if (_piece.FollowsHead)
-            NeuroStyle.Note("This follows the sculpt of your head by itself, here and in the game.");
-        if (NeuroStyle.Button("Shrinkwrap this piece", "wrapall", NeuroStyle.Selected, WideButton(1)) && WrapTo(_piece) is { } wrap)
+            NeuroStyle.Note("This fits your head by itself: it follows the shape of your head, here and in the game. Brush it to change it more.");
+        else if (NeuroStyle.Button("Shrinkwrap this piece", "wrapall", NeuroStyle.Selected, WideButton(1)) && WrapTo(_piece) is { } wrap)
         {
             // Far enough to reach the skin anywhere, also when the limit for brushes is low.
             if (_piece.Shape.WrapAll(wrap, 0.25f))
@@ -314,9 +314,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             _itemMessage = $"Shrinkwrapped {_piece.Label} onto your skin, {Settings.FitGap:F1} mm above it.";
         }
 
-        if (_piece.FollowsHead)
-            CtrlHelper.AddHoverText("For hair: lifts strands that poke into your head, and lays the bottom layer that floats a little onto your head.\nThe rest of the hair keeps its volume.\nTake it back with the Undo button below.");
-        else
+        if (!_piece.FollowsHead)
             CtrlHelper.AddHoverText("Lays the whole piece snugly onto your skin, at the gap from Fit settings. Skin never pokes through.\nBest for tights, stockings and bodysuits. Loose clothes such as skirts lose their shape, so use the Shrinkwrap brush on them instead.\nTake it back with the Undo button below.");
         NeuroStyle.Note("Or brush on it in the view:");
         DrawBrush();
@@ -348,7 +346,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             if (i % 2 == 1)
                 Im.Line.Same();
             var (tool, name, help) = Tools[i];
-            if (tool == SculptTool.Shrinkwrap && _piece == null)
+            // Not for hair: tests showed it bends strands, as hair is made to sit partly inside the scalp.
+            if (tool == SculptTool.Shrinkwrap && (_piece == null || _piece.FollowsHead))
                 continue;
 
             if (NeuroStyle.Button(name, $"tool{i}", tool == _tool ? NeuroStyle.Selected : NeuroStyle.Choice, half))
@@ -1087,10 +1086,6 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
             normal = Vector3.Normalize(normal);
             var height = Vector3.Dot(world - on, normal);
-
-            // Hair keeps its volume: only what pokes in, or the bottom layer that floats just above the head, is laid on it.
-            if (piece.FollowsHead && height > 0.01f)
-                return null;
 
             var goal = world - normal * height + normal * gap;
             return spot + place.Back(goal - world);
