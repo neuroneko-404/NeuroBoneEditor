@@ -255,7 +255,7 @@ public class ProfilePanel : IPanel
 
     private bool RemoveButton(string what)
     {
-        var keyValid = _configuration.UISettings.DeleteModifier.IsActive();
+        var keyValid = _configuration.UISettings.MayDelete();
         var help = keyValid ? $"Remove this {what} from the profile." : $"Remove this {what} from the profile.\nHold {_configuration.UISettings.DeleteModifier} to remove.";
         return UiHelpers.DrawIconButton(FontAwesomeIcon.Trash, new Vector2(Im.Style.FrameHeight), help, !keyValid);
     }

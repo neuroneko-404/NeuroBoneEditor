@@ -3,6 +3,7 @@ using NeuroBoneEditor.Core.Data;
 using NeuroBoneEditor.Core.Helpers;
 using NeuroBoneEditor.Core.Services;
 using NeuroBoneEditor.UI.Windows;
+using NeuroBoneEditor.UI.Windows.Controls;
 using Dalamud.Configuration;
 using Dalamud.Interface.ImGuiNotification;
 using Newtonsoft.Json;
@@ -45,6 +46,18 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
     public class UISettingsEntries
     {
         public DoubleModifier DeleteModifier { get; set; } = new(ModifierHotkey.Control, ModifierHotkey.Shift);
+
+        /// <summary>Delete buttons work on the first click, without asking once more or needing keys held.</summary>
+        /// <remarks>Kept in <see cref="NeuroStyle"/>, so every delete button knows it, also right after loading.</remarks>
+        public bool DeleteWithoutAsking
+        {
+            get => NeuroStyle.DeleteWithoutAsking;
+            set => NeuroStyle.DeleteWithoutAsking = value;
+        }
+
+        /// <summary>Whether a delete button that needs keys held may delete now.</summary>
+        public bool MayDelete()
+            => DeleteWithoutAsking || DeleteModifier.IsActive();
 
         public bool FoldersDefaultOpen { get; set; } = true;
 

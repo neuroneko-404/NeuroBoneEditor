@@ -301,7 +301,7 @@ public class NeuroLinkTab : ITab<MainTabType>
         if (Im.Button($"{(asking ? "Sure?" : "Delete")}###delete"))
         {
             // Ctrl+click deletes at once, a plain click asks once more.
-            var sure = asking || Im.Io.KeyControl;
+            var sure = NeuroStyle.SureToDelete(asking);
             _sure = sure ? default : (preset.Id, now + 4000);
             if (sure)
                 _store.Remove(preset);

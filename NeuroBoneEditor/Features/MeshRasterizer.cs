@@ -198,7 +198,7 @@ public sealed class MeshRasterizer
                             // Over what lies behind it. Where nothing is behind, the studio box shows through, so it stays see-through there.
                             var under = _pixels[at];
                             var behind = (under >> 24) / 255f;
-                            var all = shows + behind * (1f - shows);
+                            var all = MathF.Max(shows + behind * (1f - shows), 1e-4f);
                             lit = (lit * shows + new Vector3(under & 0xFF, under >> 8 & 0xFF, under >> 16 & 0xFF) * (behind * (1f - shows))) / all;
                             _pixels[at] = Pack(lit) & 0x00FFFFFFu | (uint)Math.Clamp(all * 255f + 0.5f, 0f, 255f) << 24;
                         }

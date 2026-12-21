@@ -231,6 +231,14 @@ public class SettingsTab : ITab<MainTabType>
 
         UiHelpers.DefaultLineSpace();
 
+        var notDummy = _configuration.UISettings.DeleteWithoutAsking;
+        if (CtrlHelper.CheckboxWithTextAndHelp("##deletewithoutasking", "I'm not a dummy: delete without asking",
+                "Delete buttons delete on the first click: no \"Sure?\" and no keys to hold.\nThis is everywhere in the plugin: templates, profiles, presets, sculpts and saved clothes.\nWhat is deleted cannot be brought back.", ref notDummy))
+        {
+            _configuration.UISettings.DeleteWithoutAsking = notDummy;
+            _configuration.Save();
+        }
+
         if (KeySelector.DoubleModifier("Template Deletion Modifier"u8,
             "A modifier you need to hold while clicking the Delete Template button for it to take effect."u8, 100 * ImGuiHelpers.GlobalScale,
             _configuration.UISettings.DeleteModifier, v => _configuration.UISettings.DeleteModifier = v))
@@ -340,7 +348,7 @@ public class SettingsTab : ITab<MainTabType>
             _configuration.Save();
         }
 
-        var active = _configuration.UISettings.DeleteModifier.IsActive();
+        var active = _configuration.UISettings.MayDelete();
         Im.Line.Same();
         if (ImEx.Button("Delete all imported PCP data"u8, default,
             "Deletes all imported PCP data. This action cannot be undone. Any modified PCP templates or profiles will not be deleted."u8, !active))

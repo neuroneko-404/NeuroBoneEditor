@@ -805,7 +805,7 @@ public sealed partial class SculptTab
     private readonly Dictionary<string, (long Until, SculptLive.ModFits Fits)> _modFits = new();
     private (string Id, long Until) _sure;
 
-    /// <summary>A delete button that asks once more. The second click has to come within a few seconds.</summary>
+    /// <summary>A delete button that asks once more, unless Ctrl is held. The second click has to come within a few seconds.</summary>
     private bool DeleteButton(string label, string id, Vector2 size)
     {
         var now = Environment.TickCount64;
@@ -813,8 +813,10 @@ public sealed partial class SculptTab
         if (!Im.Button($"{(asking ? "Sure?" : label)}###{id}", size))
             return false;
 
-        _sure = asking ? (string.Empty, 0) : (id, now + 4000);
-        return asking;
+        // Ctrl+click deletes at once, a plain click asks once more.
+        var sure = NeuroStyle.SureToDelete(asking);
+        _sure = sure ? (string.Empty, 0) : (id, now + 4000);
+        return sure;
     }
 
     /// <summary>What Penumbra says about the fits in a mod, asked again every second.</summary>

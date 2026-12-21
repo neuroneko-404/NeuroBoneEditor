@@ -34,7 +34,7 @@ public sealed class DeleteTemplateButton(
 
     /// <inheritdoc/>
     public override bool Enabled
-        => config.UISettings.DeleteModifier.IsActive() && fileSystem.Selection.DataNodes.Count > 0;
+        => config.UISettings.MayDelete() && fileSystem.Selection.DataNodes.Count > 0;
 
     /// <inheritdoc/>
     public override void OnClick()

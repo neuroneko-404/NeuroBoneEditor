@@ -154,7 +154,7 @@ public sealed class RefitterTab(ClothesStore clothes, SculptTab sculpt, NeuroPre
         if (Im.Button($"{(asking ? "Sure?" : "Delete")}###delete", half))
         {
             // Ctrl+click deletes at once, a plain click asks once more.
-            var sure = asking || Im.Io.KeyControl;
+            var sure = NeuroStyle.SureToDelete(asking);
             _sure = sure ? default : (preset.Id, now + 4000);
             if (sure)
                 Delete(preset);
@@ -252,7 +252,7 @@ public sealed class RefitterTab(ClothesStore clothes, SculptTab sculpt, NeuroPre
         using var wait = Im.Disabled(sculpt.IsBusy);
         if (NeuroStyle.Button(asking ? "Sure? Click again to delete" : "Delete from the mod", "deletefit", asking ? NeuroStyle.Selected : NeuroStyle.Choice, new Vector2(Im.ContentRegion.Available.X, 0)))
         {
-            var sure = asking || Im.Io.KeyControl;
+            var sure = NeuroStyle.SureToDelete(asking);
             _sureFit = sure ? default : (key, now + 4000);
             if (sure)
             {

@@ -93,6 +93,14 @@ public static class NeuroStyle
         return open;
     }
 
+    /// <summary>From the settings: delete buttons work on the first click.</summary>
+    public static bool DeleteWithoutAsking { get; set; }
+
+    /// <summary>Whether a click on a delete button deletes now: the second click, a Ctrl+click, or the setting says not to ask.</summary>
+    /// <param name="asking">Whether the button already asked "Sure?".</param>
+    public static bool SureToDelete(bool asking)
+        => asking || DeleteWithoutAsking || Im.Io.KeyControl;
+
     /// <summary>Quiet text that explains something.</summary>
     public static void Note(string text)
     {
