@@ -414,6 +414,7 @@ public sealed class SculptFit
             return null;
 
         // Skirts, capes and the like have bones of their own and keep those.
+        // Not the plain bones of a body: some bodies move the chest with other bones only, and the fabric has to move along with those.
         var theirs = 0f;
         var head = 0f;
         var limbs = Vector4.Zero;
@@ -421,7 +422,7 @@ public sealed class SculptFit
         {
             if (IsHead(bone))
                 head += weight;
-            if (!IsExtra(bone) && !_bones.Contains(bone))
+            if (!IsBody(bone) && !_bones.Contains(bone))
                 theirs += weight;
             if ((LimbShare.Of(bone) & 7) is var limb and < 4)
                 limbs[limb] += weight;
@@ -457,7 +458,7 @@ public sealed class SculptFit
         var rest = theirs < 1f ? (1f - follow - theirs) / (1f - theirs) : 0f;
         foreach (var (bone, weight) in own)
         {
-            var kept = !IsExtra(bone) && !_bones.Contains(bone) ? weight : weight * MathF.Max(0f, rest);
+            var kept = !IsBody(bone) && !_bones.Contains(bone) ? weight : weight * MathF.Max(0f, rest);
             if (kept > 0f)
                 mixed[bone] = mixed.GetValueOrDefault(bone) + kept;
         }
