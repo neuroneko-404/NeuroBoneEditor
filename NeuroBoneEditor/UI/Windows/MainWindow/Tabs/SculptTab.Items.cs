@@ -423,13 +423,13 @@ public sealed partial class SculptTab
         if (inMod)
         {
             Im.Line.Spacing();
-            DrawPenumbraOptions(preset, item);
-            if (fittable.Count > 0 && _foundSizes.TryGetValue(preset.Id, out var found))
-                Im.TextWrapped($"{found}");
+            // The closest size is said once: above, when it differs from what you wear, or here.
+            if (!DrawPenumbraOptions(preset, item) && fittable.Count > 0 && _foundSizes.TryGetValue(preset.Id, out var found))
+                NeuroStyle.Note(found);
         }
 
         Im.Line.Spacing();
-        Step("3. Fit");
+        Step(inMod ? "3. Fit" : "2. Fit");
         var ready = !_loadingItems && BodyMesh != null;
         var half = WideButton(2);
         var tall = WideButton(1) with { Y = NeuroStyle.TallButton };
@@ -935,7 +935,8 @@ public sealed partial class SculptTab
     }
 
     /// <summary>The options of the mod in Penumbra itself, to switch them from here. Like the list in Penumbra.</summary>
-    private void DrawPenumbraOptions(ClothesPreset preset, SculptItem item)
+    /// <returns>Whether it said which size is closest to your body.</returns>
+    private bool DrawPenumbraOptions(ClothesPreset preset, SculptItem item)
     {
         Step("2. Size of the clothes");
         {
@@ -945,13 +946,14 @@ public sealed partial class SculptTab
         if (PenumbraSettings(item) is not { } settings)
         {
             NeuroStyle.Note("Penumbra does not know this mod.");
-            return;
+            return false;
         }
 
         // The view can show other options than the game, such as the size that was picked for the body.
         var view = ViewOptions(item);
         var sizes = settings.Groups.Where(g => SculptSize.IsSizeGroup(g.Name, g.Options, g.OnlyOne)).ToList();
         var apart = view == null ? [] : sizes.Where(g => view.ContainsKey(g.Name) && !Same(view[g.Name], settings.Chosen.GetValueOrDefault(g.Name) ?? [])).Select(g => g.Name).ToList();
+        var told = apart.Count > 0;
         if (apart.Count > 0)
         {
             NeuroStyle.Note($"Closest to your body: {string.Join(", ", apart.SelectMany(g => view![g]))}. You wear another size in the game.");
@@ -976,7 +978,7 @@ public sealed partial class SculptTab
         {
             NeuroStyle.Note("This mod has only 1 size.");
             NeuroStyle.Note("Parts: Parts of the mod, top right of the view.");
-            return;
+            return told;
         }
 
         if (NeuroStyle.Button("Find my size", "size", NeuroStyle.Selected, WideButton(1)))
@@ -1011,6 +1013,8 @@ public sealed partial class SculptTab
                 }
             }
         }
+
+        return told;
     }
 
     /// <summary>What the view uses in every group that changes the clothes: chosen here, or else what the mod starts with.</summary>
@@ -1108,11 +1112,11 @@ public sealed partial class SculptTab
         var fitted = item.Fitted.Contains(piece.Key) ? SureScore(piece) is { } sure ? $", fitted {sure:F0}%" : ", fitted" : string.Empty;
         if (NeuroStyle.Button($"{piece.Label}{fitted}", $"piece{piece.Key}", piece == _piece ? NeuroStyle.Selected : NeuroStyle.Choice, WideButton(1)))
         {
+            // Only picked here. Shaping it by hand is in the Brush tab, where the brushes can be seen.
             Pick(piece == _piece ? null : piece);
-            _shaping = _piece != null && !UsesGizmo;
         }
 
-        CtrlHelper.AddHoverText("Click this piece, then press Refit this below it.\nWhile it is picked, the brushes work on it too.\nClick it again when you are done, to go back to the skin." + SureText(piece));
+        CtrlHelper.AddHoverText("Click this piece, then press Refit this below it.\nTo shape it by hand, use the Brush tab at the top." + SureText(piece));
         if (Im.Item.Hovered() && !item.Hidden.Contains(piece.Key))
             _lit = (piece, -1, SculptGroup.None);
         if (piece != _piece)

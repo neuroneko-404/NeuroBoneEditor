@@ -255,7 +255,10 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         // Two tabs at the top: fitting clothes, and shaping a piece by hand with the brushes.
         var half = WideButton(2) with { Y = NeuroStyle.TallButton };
         if (NeuroStyle.Button("Clothes", "fittab", _brushTab ? NeuroStyle.Choice : NeuroStyle.Selected, half))
+        {
             _brushTab = false;
+            _shaping = false;
+        }
         CtrlHelper.AddHoverText("Load clothes from your mods and fit them to your body.");
         Im.Line.Same();
         if (NeuroStyle.Button("Brush", "brushtab", _brushTab ? NeuroStyle.Selected : NeuroStyle.Choice, half))
@@ -264,6 +267,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         Im.Line.Spacing();
 
         _hidingSeen = false;
+        // Brushes only work while their panel can be seen.
+        if (!_brushTab && _shaping)
+            _shaping = false;
         if (_brushTab)
             DrawBrushTab();
         else
