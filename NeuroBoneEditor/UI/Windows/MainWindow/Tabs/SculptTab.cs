@@ -198,6 +198,12 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                 _otherHidden.Clear();
                 OpenPreset();
             }
+            else
+            {
+                // Keep the body that is there, and try again in a moment.
+                _shownFrom = null;
+                _watch.Failed();
+            }
         }
 
         // Right after logging in the body may not be there yet, so keep asking now and then.
@@ -605,7 +611,10 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         using (Im.Disabled(preset == null && clothesToShow.Count == 0 || _painting || _fitting))
         {
             if (NeuroStyle.Button(shown ? "Update" : "Show on me", "show", NeuroStyle.Selected, WideButton(2)))
+            {
                 _live.Show(preset, Settings.ShownClothes.Concat(clothesToShow.Select(c => c.Id)));
+                _watch.Reset();
+            }
         }
         CtrlHelper.AddHoverText("Puts your sculpt and the clothes you changed here on your character in the game.\n\nFor clothes: wear them in the game, with their mod turned on in Penumbra.\nYour character blinks for a moment. That is normal.");
         Im.Line.Same();
@@ -659,6 +668,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private readonly ModelWatch _watch = new();
     private bool _keepView;
 
+    /// <summary>What the body in the view was loaded from. <see cref="_sources"/> can be newer, as loading clothes asks again.</summary>
+    private SculptLive.Sources? _shownFrom;
+
     /// <summary>
     /// Loads the body again when the character got another one, such as when mods are put on a moment after logging in.
     /// Only if it really is another one, and never while something is being changed here.
@@ -683,7 +695,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             static IEnumerable<(string, string)> You(SculptLive.Sources sources)
                 => sources.Worn.Where(w => w.GamePath.StartsWith("chara/human/", StringComparison.OrdinalIgnoreCase));
 
-            if (fresh.Race != old.Race || !Same(fresh.Body, old.Body) || !Same(You(fresh), You(old)))
+            if (_shownFrom is not { } body || fresh.Race != body.Race || !Same(fresh.Body, body.Body) || !Same(You(fresh), You(body)))
             {
                 LoadModels(true);
                 return;
@@ -720,10 +732,11 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             {
                 _loading = false;
                 _message = problem;
+                _watch.Failed();
                 return;
             }
 
-            _sources = sources;
+            _sources = _shownFrom = sources;
             _watch.ShouldLoad(_live.ModelsKey);
             _watch.Started();
 
@@ -747,6 +760,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         catch (Exception ex)
         {
             _loading = false;
+            _watch.Failed();
             _message = "Could not ask Penumbra for your models. Is it loaded?";
             _logger.Error($"Finding the body to sculpt failed: {ex}");
         }

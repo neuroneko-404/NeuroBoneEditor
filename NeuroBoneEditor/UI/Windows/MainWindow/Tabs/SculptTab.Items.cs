@@ -87,9 +87,9 @@ public sealed partial class SculptTab
                 ToggleList();
             CtrlHelper.AddHoverText("Start here to make clothes from a mod fit your body.\n\n1. Pick a mod from the list. You do not have to wear it.\n2. It is fitted to your body right away, so you can see how it looks.\n3. Happy with it? Press Fit all + save in mod.\n\nThe size closest to your body is picked for you. You can change it under Mod options.\nIt is not magic: the bigger the difference, the more the clothes stretch.\n\nNothing in the mod changes before step 3.");
             Im.Line.Same();
-            if (NeuroStyle.Button("What I wear", "loadworn", NeuroStyle.Clipboard, half))
+            if (NeuroStyle.Button("Me in game", "loadworn", NeuroStyle.Clipboard, half))
                 AddItem(string.Empty, "What I wear");
-            CtrlHelper.AddHoverText("Loads the clothes your character has on right now.\nUse Load a mod instead if you want to save the result into a mod.");
+            CtrlHelper.AddHoverText("Shows you the way you are in the game right now: your body and the clothes you have on.\nChanged something in the game? Press it again.\n\nUse Load a mod instead if you want to save the result into a mod.");
         }
 
         if (_choosing)
@@ -275,9 +275,6 @@ public sealed partial class SculptTab
         }
     }
 
-    public void LoadWorn()
-        => AddItem(string.Empty, "What I wear");
-
     public bool DeleteSaved(ClothesPreset preset)
     {
         if (!_clothes.Remove(preset))
@@ -347,6 +344,9 @@ public sealed partial class SculptTab
 
     private void AddItem(string folder, string name)
     {
+        // Also looks whether the body in the view is still the one you have now.
+        _watch.Reset();
+
         // Something that was saved before is opened again. With Copy there can be more than one for a mod.
         if (_clothes.Presets.FirstOrDefault(c => c.Item.Mod == folder) is { } saved)
         {

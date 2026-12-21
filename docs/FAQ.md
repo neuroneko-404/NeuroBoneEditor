@@ -35,7 +35,7 @@ Sizes that were often closest in our tests:
 
 ### How do I put pieces of different mods together?
 Use the **NeuroStitch** tab:
-1. Open your mods with **Load a mod** or **What I wear**.
+1. Open your mods with **Load a mod** or **Me in game**.
 2. Tick the pieces you want.
 3. Give it a name and press **Stitch**. You get one new mod, and your own mods stay as they are.
 

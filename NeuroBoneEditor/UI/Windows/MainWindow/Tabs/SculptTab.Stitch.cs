@@ -96,7 +96,7 @@ public sealed partial class SculptTab
         Im.Line.Spacing();
         NeuroStyle.Note("Wear a hat and a top as one item: press Change at the hat, then Sew onto, and pick the top. Now the hat comes with the top, and your hat slot is free.");
         Im.Line.Spacing();
-        NeuroStyle.Note("Add something to your hair: open What I wear, press Change at the piece, then Sew onto, and pick your hair.");
+        NeuroStyle.Note("Add something to your hair: press Me in game, press Change at the piece, then Sew onto, and pick your hair.");
         Im.Line.Spacing();
         NeuroStyle.Note("Put it on another item: press Change, then Lands on, and pick an item of the game. You can also pick another slot, such as a ring that becomes glasses. Wear that item to see it.");
         Im.Line.Spacing();
@@ -117,9 +117,9 @@ public sealed partial class SculptTab
                 ToggleList();
             CtrlHelper.AddHoverText("Pick a mod to take pieces from. You do not have to wear it.\nOpen as many as you need.");
             Im.Line.Same();
-            if (NeuroStyle.Button("What I wear", "stitchworn", NeuroStyle.Clipboard, half))
+            if (NeuroStyle.Button("Me in game", "stitchworn", NeuroStyle.Clipboard, half))
                 AddItem(string.Empty, "What I wear");
-            CtrlHelper.AddHoverText("Takes the clothes, tail and ears your character has on right now.");
+            CtrlHelper.AddHoverText("Shows you the way you are in the game right now, so you can use the clothes, tail and ears you have on.\nChanged something in the game? Press it again.");
         }
 
         if (_choosing)
@@ -365,7 +365,7 @@ public sealed partial class SculptTab
         }
 
         if (hosts.Count == 0)
-            NeuroStyle.TipNote("Open another mod or What I wear first.");
+            NeuroStyle.TipNote("Load another mod or press Me in game first.");
         Im.Separator();
         NeuroStyle.TipNote("These are the pieces you have open. To put it on something you do not have open, such as glasses, use Lands on.");
     }
