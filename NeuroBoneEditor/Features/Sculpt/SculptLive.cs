@@ -625,16 +625,24 @@ public sealed class SculptLive : IDisposable
         return mod.Find(options).Where(m => m.GamePath.Equals(gamePath, StringComparison.OrdinalIgnoreCase)).Select(m => m.File).FirstOrDefault();
     }
 
+    private const SculptGroup Head = SculptGroup.Face | SculptGroup.Ear;
+
     private static (SculptGroup Group, bool Clothes) KindOf(string gamePath)
     {
         var lower = gamePath.ToLowerInvariant();
+        // Hats, earrings and hair are not fitted, they only follow the sculpt of the head.
+        var slot = Path.GetFileNameWithoutExtension(lower).Split('_')[^1];
         if (lower.StartsWith("chara/equipment/"))
-            return Path.GetFileNameWithoutExtension(lower).Split('_')[^1] is "top" or "glv" or "dwn" or "sho" ? (SculptGroup.Body, true) : (SculptGroup.None, false);
+            return slot is "top" or "glv" or "dwn" or "sho" ? (SculptGroup.Body, true) : slot == "met" ? (Head, true) : (SculptGroup.None, false);
+
+        if (lower.StartsWith("chara/accessory/"))
+            return slot == "ear" ? (Head, true) : (SculptGroup.None, false);
 
         if (!lower.StartsWith("chara/human/"))
             return (SculptGroup.None, false);
 
-        return lower.Contains("/obj/body/") ? (SculptGroup.Body, false)
+        return lower.Contains("/obj/hair/") ? (Head, true)
+            : lower.Contains("/obj/body/") ? (SculptGroup.Body, false)
             : lower.Contains("/obj/face/") ? (SculptGroup.Face, false)
             : lower.Contains("/obj/zear/") ? (SculptGroup.Ear, false)
             : lower.Contains("/obj/tail/") ? (SculptGroup.Tail, false)

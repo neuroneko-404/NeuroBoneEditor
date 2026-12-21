@@ -1124,7 +1124,7 @@ public sealed partial class SculptTab
             if (NeuroStyle.Button("Refit this", $"refit{piece.Key}", NeuroStyle.Selected, WideButton(1) with { Y = NeuroStyle.TallButton }))
                 Fit([piece], inMod ? preset : null);
         }
-        CtrlHelper.AddHoverText(!piece.CanFit ? "This sits on your head or is hair, so there is nothing to fit."
+        CtrlHelper.AddHoverText(!piece.CanFit ? piece.FollowsHead ? "Hair, hats and earrings are not fitted like clothes.\nThey follow the sculpt of your head by themselves, here and in the game. Shape your head in the Sculpt tab." : "This sits on your head, so there is nothing to fit."
             : inMod ? "One click and it is done: fits only this piece to your body and saves it into the mod.\nThe original stays in the mod, so you can always go back."
             : "One click and it is done: fits only this piece to your body.");
         if (!Settings.Advanced)
@@ -1633,9 +1633,11 @@ public sealed partial class SculptTab
         if (state != _followed)
         {
             _followed = (mesh, mesh.Version, Settings.ClothesFollow, _itemRun, shapes);
-            var skin = Settings.ClothesFollow && mesh.IsChanged ? new SculptField(mesh.ToPoints(), SculptGroup.Body) : null;
+            var points = Settings.ClothesFollow && mesh.IsChanged ? mesh.ToPoints() : null;
+            var skin = points == null ? null : new SculptField(points, SculptGroup.Body);
+            var head = points == null ? null : new SculptField(points, SculptGroup.Face | SculptGroup.Ear);
             foreach (var piece in _pieces)
-                piece.Follow(skin);
+                piece.Follow(skin, head);
             _itemsVersion++;
         }
 

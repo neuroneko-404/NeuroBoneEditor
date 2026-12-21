@@ -190,10 +190,17 @@ public sealed class SculptPiece
     public bool FollowsSkin
         => Slot is "top" or "glv" or "dwn" or "sho";
 
+    /// <summary>Hair, hats and earrings: never fitted, they only follow the sculpt of the head.</summary>
+    public bool FollowsHead
+        => Slot is "hir" or "met" or "ear";
+
     /// <summary>Lets clothes lie on the sculpted skin, the same way as on the character.</summary>
-    public void Follow(SculptField? skin)
+    /// <param name="head">The sculpt of the face and ears, for hair, hats and earrings.</param>
+    public void Follow(SculptField? skin, SculptField? head = null)
     {
-        if (skin is { IsEmpty: false } && FollowsSkin)
+        if (FollowsHead)
+            skin = head;
+        if (skin is { IsEmpty: false } && (FollowsSkin || FollowsHead))
             Parallel.For(0, _follow.Length, v => _follow[v] = skin!.Find(Shape.Current[Spots[v]], null, out var offset, out _) ? offset : Vector3.Zero);
         else
             Array.Clear(_follow);
