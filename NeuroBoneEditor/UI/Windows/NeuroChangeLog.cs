@@ -42,7 +42,8 @@ public class NeuroChangeLog
         Add0_2_0_9,
         Add0_2_1_0,
         Add0_2_1_1,
-        Add0_2_1_2
+        Add0_2_1_2,
+        Add0_2_1_3
     };
 
     private readonly PluginConfiguration _configuration;
@@ -505,4 +506,9 @@ public class NeuroChangeLog
             .RegisterEntry("New, a test: body and face shapes over Lightless. Lightless ignored this plugin, because it looks for the name CustomizePlus."u8)
             .RegisterEntry("Open the settings, Integrations, Body shapes in Lightless. It shows the steps you need to do once. Both people need it."u8)
             .RegisterEntry("PlayerSync does not need this."u8);
+
+    private static void Add0_2_1_3(Changelog log)
+        => log.NextVersion("Version 0.2.1.3 - Clear steps for Lightless"u8)
+            .RegisterEntry("New: a popup shows how to turn on body shapes in Lightless. It opens once every start of the game, until it is done or you press Do not ask again."u8)
+            .RegisterEntry("Fixed: the steps did not say that you first need to tick Enable Developer Mode in the Dalamud settings."u8);
 }

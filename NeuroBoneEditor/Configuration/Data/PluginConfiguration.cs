@@ -145,6 +145,9 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
 
         /// <summary>Keep Neuro Sync Helper on, so Lightless sends and shows body shapes.</summary>
         public bool LightlessHelperEnabled { get; set; } = true;
+
+        /// <summary>The start of the game in which the steps for Lightless were shown last, so they show once every start.</summary>
+        public long LightlessStepsShownIn { get; set; }
     }
 
     public IntegrationSettingsEntries IntegrationSettings { get; set; } = new();

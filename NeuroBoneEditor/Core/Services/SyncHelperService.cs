@@ -27,6 +27,11 @@ public sealed class SyncHelperService : IDisposable
     private readonly IFramework _framework;
     private readonly PluginConfiguration _configuration;
     private readonly Logger _logger;
+    private readonly IClientState _clientState;
+    private readonly long _gameStart = GameStart();
+
+    /// <summary>Lightless is on and the helper is not there. Once every start of the game, after logging in.</summary>
+    public event Action? SetupNeeded;
 
     private DateTime _next = DateTime.UtcNow + Pause;
     private bool _triedOn;
@@ -42,13 +47,14 @@ public sealed class SyncHelperService : IDisposable
     public string? HelperFile { get; private set; }
 
     public SyncHelperService(IDalamudPluginInterface pluginInterface, ICommandManager commands, IFramework framework,
-        PluginConfiguration configuration, Logger logger)
+        PluginConfiguration configuration, Logger logger, IClientState clientState)
     {
         _pluginInterface = pluginInterface;
         _commands = commands;
         _framework = framework;
         _configuration = configuration;
         _logger = logger;
+        _clientState = clientState;
         _framework.Update += OnUpdate;
     }
 
@@ -97,6 +103,7 @@ public sealed class SyncHelperService : IDisposable
         LightlessOn = lightlessOn;
         if (State == HelperState.Missing && lightlessOn && HelperFile == null && !_triedFiles)
             PrepareFiles();
+        AskOnce();
 
         // Only once each, so it never works against someone who switches the helper in the plugin list.
         var wanted = _configuration.IntegrationSettings.LightlessHelperEnabled && !realOn;
@@ -140,6 +147,25 @@ public sealed class SyncHelperService : IDisposable
         {
             _logger.Warning($"Could not put Neuro Sync Helper in the settings folder: {ex.Message}");
         }
+    }
+
+    private void AskOnce()
+    {
+        var settings = _configuration.IntegrationSettings;
+        if (State != HelperState.Missing || !LightlessOn || HelperFile == null || !settings.LightlessHelperEnabled
+            || !_clientState.IsLoggedIn || settings.LightlessStepsShownIn == _gameStart)
+            return;
+
+        // Saved, so an update of this plugin while playing does not show it again.
+        settings.LightlessStepsShownIn = _gameStart;
+        _configuration.Save();
+        SetupNeeded?.Invoke();
+    }
+
+    private static long GameStart()
+    {
+        using var game = System.Diagnostics.Process.GetCurrentProcess();
+        return game.StartTime.ToUniversalTime().Ticks;
     }
 
     private void Run(string command)

@@ -117,6 +117,7 @@ public static class ServiceManagerBuilder
             .AddSingleton<PopupSystem>()
             .AddSingleton<NeuroChangeLog>()
             .AddSingleton<NeuroWindowSystem>()
+            .AddSingleton<SyncHelperWindow>()
             .AddSingleton<MainWindow>();
 
         return services;

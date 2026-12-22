@@ -17,6 +17,7 @@ public class NeuroWindowSystem : IDisposable, IUiService
         MainWindow mainWindow,
         NeuroChangeLog changelog,
         PopupSystem popupSystem,
+        SyncHelperWindow syncHelperWindow,
         PluginConfiguration configuration)
     {
         _uiBuilder = uiBuilder;
@@ -26,6 +27,7 @@ public class NeuroWindowSystem : IDisposable, IUiService
         _windowSystem.AddWindow(mainWindow);
         _windowSystem.AddWindow(changelog.Changelog);
         _windowSystem.AddWindow(popupSystem);
+        _windowSystem.AddWindow(syncHelperWindow);
         _uiBuilder.OpenMainUi += _mainWindow.Toggle;
         _uiBuilder.OpenConfigUi += _mainWindow.OpenSettings;
 
