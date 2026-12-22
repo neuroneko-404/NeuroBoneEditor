@@ -15,15 +15,25 @@ Open it in the game with `/neuro`.
 
 Questions are answered in the [FAQ](docs/FAQ.md).
 
-## What it can do
-- NeuroTemplates: click a dot on your character and move, rotate or scale it
-- NeuroSculpt: shape your body, face, ears, tail and hair with brushes
-- NeuroLink: one preset for your whole look
-- Pick a NeuroLink preset per character for when you log in
-- Copies your Customize+ profiles and Dynamic Bridge presets
-- Copy and paste edits per body part
+## The two plugins
+### Neuro Bone Editor (this one)
+- Click a dot on your character in 3D and move, rotate or scale it
+- Shape your body, face, ears, tail and hair with brushes
+- See your template on your body while you sculpt
+- One preset for your whole look, also per character when you log in
+- Import whole poses, and copy your Customize+ profiles
 
-Sculpting is experimental, so back up your mods first.
+### [Neuro Stitch](https://github.com/neuroneko-404/NeuroStitch): for clothes
+- Brush clothes: pull out, push in, smooth and more
+- Move, turn or resize parts, like a bow
+- Hide parts and make toggles for them
+- Stitch pieces of different mods into one new mod
+- Saves in the mod, so it works in Penumbra without the plugin
+
+### How is Neuro Bone Editor different from Customize+?
+Customize+ changes bones with a list of numbers. Neuro Bone Editor is built on it and adds a 3D view you can click and drag in, brushes that change the shape of the model itself, and presets that link with your other plugins.
+
+Sculpting and editing clothes are experimental, so back up your mods first.
 
 
 <img width="1465" height="1346" alt="image" src="https://github.com/user-attachments/assets/0cfe83c9-8118-459c-9bc2-2aa6ed44a7c4" /> <img width="1468" height="1352" alt="image" src="https://github.com/user-attachments/assets/712c6545-c573-473b-98da-a73e2581572f" />
