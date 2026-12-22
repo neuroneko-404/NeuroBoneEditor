@@ -22,6 +22,7 @@ public class SettingsTab : ITab<MainTabType>
     private readonly TemplateEditorManager _templateEditorManager;
     private readonly NeuroChangeLog _changeLog;
     private readonly PcpService _pcpService;
+    private readonly SyncHelperService _syncHelper;
 
     public SettingsTab(
         IDalamudPluginInterface pluginInterface,
@@ -30,7 +31,8 @@ public class SettingsTab : ITab<MainTabType>
         HookingService hookingService,
         TemplateEditorManager templateEditorManager,
         NeuroChangeLog changeLog,
-        PcpService pcpService)
+        PcpService pcpService,
+        SyncHelperService syncHelper)
     {
         _pluginInterface = pluginInterface;
         _configuration = configuration;
@@ -39,6 +41,7 @@ public class SettingsTab : ITab<MainTabType>
         _templateEditorManager = templateEditorManager;
         _changeLog = changeLog;
         _pcpService = pcpService;
+        _syncHelper = syncHelper;
     }
 
     public ReadOnlySpan<byte> Label
@@ -333,7 +336,58 @@ public class SettingsTab : ITab<MainTabType>
         if (!isShouldDraw)
             return;
 
+        DrawLightlessHelper();
         DrawPenumbraIntegrationSettings();
+    }
+
+    private void DrawLightlessHelper()
+    {
+        var isChecked = _configuration.IntegrationSettings.LightlessHelperEnabled;
+        if (CtrlHelper.CheckboxWithTextAndHelp("##lightlesshelper", "Body shapes in Lightless",
+                "Lightless only sends and shows body shapes when it finds a plugin named CustomizePlus.\nOn: Neuro Sync Helper is kept on, so Lightless finds this plugin.\nPlayerSync does not need this.", ref isChecked))
+            _syncHelper.SetEnabled(isChecked);
+
+        if (!isChecked)
+            return;
+
+        switch (_syncHelper.State)
+        {
+            case SyncHelperService.HelperState.On:
+                Im.Text("Working: Lightless can find this plugin. The other person needs this too."u8);
+                break;
+            case SyncHelperService.HelperState.Off:
+                Im.Text("Neuro Sync Helper is off. Untick and tick this to turn it on."u8);
+                break;
+            case SyncHelperService.HelperState.RealCustomizePlus:
+                Im.Text("The real Customize+ is on, so the helper stays off."u8);
+                break;
+            default:
+                DrawHelperSteps();
+                break;
+        }
+    }
+
+    private void DrawHelperSteps()
+    {
+        if (!_syncHelper.LightlessOn)
+        {
+            Im.Text("Only needed with Lightless, and Lightless is not on."u8);
+            return;
+        }
+
+        if (_syncHelper.HelperFile is not { } file)
+        {
+            Im.Text("The helper file could not be made. Restart the game and look again."u8);
+            return;
+        }
+
+        Im.Text("Needed once, because Dalamud does not let a plugin do this by itself:"u8);
+        if (Im.Button("1. Copy the path"u8))
+            Im.Clipboard.Set(file);
+        Im.Line.Same();
+        if (Im.Button("2. Open the Dalamud settings"u8))
+            _pluginInterface.OpenDalamudSettingsTo(SettingsOpenKind.Experimental);
+        Im.Text("3. Paste it under Dev Plugin Locations, press + and save. Then connect Lightless again."u8);
     }
 
     public void DrawPenumbraIntegrationSettings()

@@ -41,7 +41,8 @@ public class NeuroChangeLog
         Add0_2_0_8,
         Add0_2_0_9,
         Add0_2_1_0,
-        Add0_2_1_1
+        Add0_2_1_1,
+        Add0_2_1_2
     };
 
     private readonly PluginConfiguration _configuration;
@@ -498,4 +499,10 @@ public class NeuroChangeLog
             .RegisterEntry("Fixed: NeuroSculpt could give tiny spikes in the game where two spots of a model almost touch."u8)
             .RegisterEntry("[NeuroFit] 1 neuro whipped 1 min (298 total)"u8)
             .RegisterEntry("[Other] 1 neuro whipped 1 min (240 total)"u8);
+
+    private static void Add0_2_1_2(Changelog log)
+        => log.NextVersion("Version 0.2.1.2 - Body shapes in Lightless"u8)
+            .RegisterEntry("New, a test: body and face shapes over Lightless. Lightless ignored this plugin, because it looks for the name CustomizePlus."u8)
+            .RegisterEntry("Open the settings, Integrations, Body shapes in Lightless. It shows the steps you need to do once. Both people need it."u8)
+            .RegisterEntry("PlayerSync does not need this."u8);
 }

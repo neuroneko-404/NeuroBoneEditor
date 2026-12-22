@@ -5,7 +5,7 @@
     <AssemblyTitle>NeuroBoneEditor</AssemblyTitle>
     <AssemblyName>NeuroBoneEditor</AssemblyName>
     <RootNamespace>NeuroBoneEditor</RootNamespace>
-    <Version>0.2.1.1</Version>
+    <Version>0.2.1.2</Version>
     <Description>Neuro Bone Editor</Description>
     <Copyright></Copyright>
     <UseWindowsForms>false</UseWindowsForms>
@@ -60,6 +60,15 @@
   <ItemGroup>
     <InternalsVisibleTo Include="NeuroBoneEditor.Tests" />
   </ItemGroup>
+
+  <!-- Neuro Sync Helper comes along in its own folder. SyncHelperService puts it where it can be added from. -->
+  <ItemGroup>
+    <ProjectReference Include="..\NeuroSyncHelper\CustomizePlus.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <Target Name="CopySyncHelper" AfterTargets="Build">
+    <Copy SourceFiles="..\NeuroSyncHelper\bin\$(Configuration)\CustomizePlus.dll;..\NeuroSyncHelper\bin\$(Configuration)\CustomizePlus.json" DestinationFolder="$(OutputPath)sync helper" />
+    <Delete Files="$(OutputPath)CustomizePlus.json" />
+  </Target>
 
   <!--<PropertyGroup Condition="'$(Configuration)'=='Debug'">
     <DefineConstants>INCOGNIFY_STRINGS</DefineConstants>

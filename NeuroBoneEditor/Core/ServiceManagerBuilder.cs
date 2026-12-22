@@ -139,6 +139,7 @@ public static class ServiceManagerBuilder
             .AddSingleton<HookingService>()
             .AddSingleton<ChatService>()
             .AddSingleton<CommandService>()
+            .AddSingleton<SyncHelperService>()
             .AddSingleton<SaveService>()
             .AddSingleton<FilenameService>()
             .AddSingleton<BackupService>()

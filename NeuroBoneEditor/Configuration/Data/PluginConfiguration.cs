@@ -142,6 +142,9 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
     public class IntegrationSettingsEntries
     {
         public bool PenumbraPCPIntegrationEnabled { get; set; } = true;
+
+        /// <summary>Keep Neuro Sync Helper on, so Lightless sends and shows body shapes.</summary>
+        public bool LightlessHelperEnabled { get; set; } = true;
     }
 
     public IntegrationSettingsEntries IntegrationSettings { get; set; } = new();
