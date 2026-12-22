@@ -1,6 +1,7 @@
 using NeuroBoneEditor.Api.Data;
 using NeuroBoneEditor.Api.Enums;
 using NeuroBoneEditor.Armatures.Events;
+using NeuroBoneEditor.Core.Data;
 using NeuroBoneEditor.Core.Extensions;
 using NeuroBoneEditor.GameData.Extensions;
 using NeuroBoneEditor.Profiles.Data;
@@ -86,9 +87,17 @@ public partial class NeuroBoneEditorIpc
 
         try
         {
+            var asking = AskingPlugin();
+            TidyRoot(convertedProfile, asking);
             var json = JsonConvert.SerializeObject(convertedProfile, _ipcProfileSerializerSettings);
-            // So the log tells what other players are shown, when they see something else than the user does.
-            _logger.Information($"Another plugin asked for profile {profile.UniqueId}: gave {convertedProfile.Bones.Count} bones, {convertedProfile.Bones.Keys.Count(b => b.StartsWith("j_f_", StringComparison.Ordinal))} of the face.");
+            // So the log tells what other players are shown, when they see something else than the user does. Some ask every frame, so only what is new.
+            var told = $"{asking} asked for profile {profile.UniqueId}: gave {convertedProfile.Bones.Count} bones, {convertedProfile.Bones.Keys.Count(b => b.StartsWith("j_f_", StringComparison.Ordinal))} of the face.";
+            if (!_told.TryGetValue(asking, out var before) || before != told)
+            {
+                _told[asking] = told;
+                _logger.Information(told);
+            }
+
             return ((int)ErrorCode.Success, json);
         }
         catch (Exception ex)
@@ -96,6 +105,36 @@ public partial class NeuroBoneEditorIpc
             _logger.Error($"Exception in IPCCharacterProfile.FromFullProfile for id {uniqueId}: {ex}");
             return ((int)ErrorCode.UnknownError, null);
         }
+    }
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _told = new();
+
+    /// <summary>The internal name of the plugin that is asking for a profile now.</summary>
+    private string AskingPlugin()
+    {
+        try
+        {
+            return _pluginInterface.GetIpcProvider<Guid, (int, string?)>("CustomizePlus.Profile.GetByUniqueId").GetContext()?.SourcePlugin?.InternalName ?? "Another plugin";
+        }
+        catch (Exception)
+        {
+            return "Another plugin";
+        }
+    }
+
+    /// <summary>
+    /// The root bone holds the size of the whole character and where it stands. Moving it is only passed on when that is allowed in the settings.
+    /// Simple Heels says it does not work as soon as there is a root bone, also if that only has a size, which it can work with.
+    /// </summary>
+    private void TidyRoot(IPCCharacterProfile profile, string asking)
+    {
+        if (!profile.Bones.TryGetValue(Constants.RootBoneName, out var root))
+            return;
+
+        if (!_configuration.EditorConfiguration.RootPositionEditingEnabled)
+            (root.Translation, root.Rotation) = (Vector3.Zero, Vector3.Zero);
+        if (asking == "SimpleHeels" && root.Translation == Vector3.Zero)
+            profile.Bones.Remove(Constants.RootBoneName);
     }
 
     /// <summary>

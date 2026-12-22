@@ -8,7 +8,7 @@ using NeuroBoneEditor.Features;
 namespace NeuroBoneEditor.UI.Windows.Controls;
 
 /// <summary>
-/// A picture of a character in a pose, for the pose editor and the bone editor. It is drawn in the background, because the game waits
+/// A picture of a character in a pose, for the bone editor. It is drawn in the background, because the game waits
 /// for everything a window does itself. The window shows the last picture until the next one is done.
 /// </summary>
 /// <typeparam name="TMarks">What belongs to a picture, such as where its dots are. They have to be drawn with the picture they were made for, or they slide over it.</typeparam>

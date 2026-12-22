@@ -26,6 +26,7 @@ public partial class NeuroBoneEditorIpc : IDisposable
     private readonly ActorManager _actorManager;
     private readonly GameObjectService _gameObjectService;
     private readonly CutsceneService _cutsceneService;
+    private readonly Configuration.Data.PluginConfiguration _configuration;
 
     private readonly ArmatureChanged _armatureChangedEvent;
     private readonly TemplateChanged _templateChangedEvent;
@@ -43,10 +44,12 @@ public partial class NeuroBoneEditorIpc : IDisposable
         ActorManager actorManager,
         GameObjectService gameObjectService,
         CutsceneService cutsceneService,
+        Configuration.Data.PluginConfiguration configuration,
         ArmatureChanged armatureChangedEvent,
         TemplateChanged templateChangedEvent)
     {
         _pluginInterface = pluginInterface;
+        _configuration = configuration;
         _logger = logger;
         _hookingService = hookingService;
         _profileManager = profileManager;

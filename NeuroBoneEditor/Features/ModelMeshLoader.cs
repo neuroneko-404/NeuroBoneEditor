@@ -19,13 +19,10 @@ public sealed class ViewerModelPart
 
     private string? _kind;
 
-    /// <summary>What it really is, such as "Hair". Clothes and everything else in NeuroFit get "Body" as their <see cref="Group"/>, so the brushes work on them.</summary>
+    /// <summary>What it really is, such as "Hair".</summary>
     public string Kind
         => _kind ?? Group;
 
-    /// <summary>Lets the brushes work on all of it, and remembers what it is.</summary>
-    public void MakeBrushable()
-        => (_kind, Group) = (Kind, "Body");
     public Vector3[] Positions = Array.Empty<Vector3>();
     public int[] Indices = Array.Empty<int>();
 
@@ -729,10 +726,6 @@ public static partial class ModelMeshLoader
     // and the bare body has no gaps there for them to cover.
     [GeneratedRegex(@"^chara/human/c\d{4}/obj/body/b000[235678]/", RegexOptions.IgnoreCase)]
     private static partial Regex HelperModelRegex();
-
-    /// <summary>Flat see-through cards that lie on the skin, such as body hair.</summary>
-    internal static bool IsSkinCard(string material)
-        => SkinRegex().IsMatch(material) && SeeThroughRegex().IsMatch(material);
 
     [GeneratedRegex(@"mt_c\d{4}b\d{4}", RegexOptions.IgnoreCase)]
     private static partial Regex SkinRegex();

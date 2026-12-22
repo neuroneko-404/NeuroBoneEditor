@@ -1,12 +1,47 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using NeuroBoneEditor.Armatures.Data;
+using NeuroBoneEditor.Core.Data;
+using NeuroBoneEditor.Core.Extensions;
+using NeuroBoneEditor.Templates.Data;
 
 namespace NeuroBoneEditor.Features;
 
 /// <summary>One bone edit from the template, in the form the viewer needs.</summary>
 public readonly record struct ViewerBoneEdit(Vector3 Translation, Quaternion Rotation, Vector3 Scaling,
-    bool Propagate, bool PropagateRotation, bool PropagateScale, Vector3? ChildScaling);
+    bool Propagate, bool PropagateRotation, bool PropagateScale, Vector3? ChildScaling)
+{
+    /// <summary>The same edits that are put on the character. The root bone is skipped, as it moves the whole character.</summary>
+    public static void Collect(Armature armature, Dictionary<string, ViewerBoneEdit> edits)
+    {
+        foreach (var bone in armature.GetAllBones())
+        {
+            if (bone.CustomizedTransform is { } edit)
+                Add(bone.BoneName, edit, edits);
+        }
+    }
+
+    /// <summary>The edits of one template, whether it is on the character or not.</summary>
+    public static void Collect(Template template, Dictionary<string, ViewerBoneEdit> edits)
+    {
+        foreach (var (bone, edit) in template.Bones)
+            Add(bone, edit, edits);
+    }
+
+    private static void Add(string bone, BoneTransform edit, Dictionary<string, ViewerBoneEdit> edits)
+    {
+        if (!edit.IsEdited() || bone == "n_root")
+            return;
+
+        var independent = edit.ChildScalingIndependent;
+        edits.TryAdd(bone, new ViewerBoneEdit(edit.Translation, edit.Rotation.ToQuaternion(), edit.Scaling,
+            edit.PropagateTranslation || edit.PropagateRotation || edit.PropagateScale,
+            edit.PropagateRotation && edit.Rotation != Vector3.Zero,
+            edit.PropagateScale && (edit.Scaling != Vector3.One || (independent && edit.ChildScaling != Vector3.One)),
+            independent ? edit.ChildScaling : null));
+    }
+}
 
 /// <summary>A still pose for the viewer, instead of the live one.</summary>
 /// <param name="Name">Shown on the button.</param>
@@ -19,6 +54,9 @@ public sealed record ViewerPose(string Name, float ArmDegrees, float LegDegrees,
     public static readonly ViewerPose A = new("A-pose", -45f, 8f, "Arms down at an angle, legs a little apart. Shoulders and armpits look the most natural, the way 3D models are made.");
     public static readonly ViewerPose Star = new("Star", 25f, 30f, "Like the Vitruvian Man: arms raised a little, legs wide apart. Good for the sides, armpits and inner legs.");
     public static readonly ViewerPose Together = new("Feet together", 0f, 2f, "Like the Vitruvian Man: arms straight out, legs closed. Shows how legs and hips look when standing.");
+
+    /// <summary>No pose at all: how the models were made. Not in the list, as it is what the view shows without a pose.</summary>
+    public static readonly ViewerPose AsMade = new("As made", 0f, 0f, string.Empty);
 
     public static readonly ViewerPose[] All = [T, A, Star, Together];
 }
@@ -85,6 +123,9 @@ public static class ViewerTPose
     // Arms go out to the sides at the angle of the pose; legs are turned outwards from the hip.
     private static Matrix4x4 LimbTurn(List<BoneNode> nodes, Dictionary<string, int> byName, int index, in Matrix4x4 fromParent, ViewerPose pose)
     {
+        if (pose == ViewerPose.AsMade)
+            return Matrix4x4.Identity;
+
         var name = nodes[index].Name;
         var end = name switch
         {

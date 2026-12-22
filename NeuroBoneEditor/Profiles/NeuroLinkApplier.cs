@@ -208,13 +208,6 @@ public sealed class NeuroLinkApplier(
             }
         }
 
-        // Clothes that were only tried on belong to the look before this one. Fits saved in a mod stay as they are in Penumbra.
-        if (_sculpts.Settings.ShownClothes.Count > 0)
-        {
-            _sculptLive.ShowClothes([]);
-            results.Add("NeuroFit: try-on taken off");
-        }
-
         void Step(string plugin, bool linked, Func<string> run)
         {
             if (!linked)

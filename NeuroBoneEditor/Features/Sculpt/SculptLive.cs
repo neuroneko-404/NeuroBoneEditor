@@ -24,7 +24,7 @@ public sealed class SculptLive : IDisposable
     private readonly IObjectTable _objects;
     private readonly IFramework _framework;
     private readonly SculptPresetStore _store;
-    private readonly ClothesStore _clothes;
+
     private readonly Logger _logger;
 
     /// <summary>For when the folder of Penumbra can not be used. Other players do not see what is in here.</summary>
@@ -61,14 +61,13 @@ public sealed class SculptLive : IDisposable
     public bool IsShown
         => _active;
 
-    public SculptLive(IDalamudPluginInterface pi, IDataManager data, IObjectTable objects, IFramework framework, SculptPresetStore store, ClothesStore clothes, Logger logger)
+    public SculptLive(IDalamudPluginInterface pi, IDataManager data, IObjectTable objects, IFramework framework, SculptPresetStore store, Logger logger)
     {
         _pi = pi;
         _data = data;
         _objects = objects;
         _framework = framework;
         _store = store;
-        _clothes = clothes;
         _logger = logger;
         _ownFolder = Path.Combine(pi.GetPluginConfigDirectory(), "sculpt_live");
         Directory.CreateDirectory(_ownFolder);
@@ -158,148 +157,6 @@ public sealed class SculptLive : IDisposable
         }
     }
 
-    /// <summary>The folder and name of every mod in Penumbra.</summary>
-    public Dictionary<string, string> Mods()
-        => new GetModList(_pi).Invoke();
-
-    /// <summary>The options that are chosen for a mod in Penumbra, or null if it was never set up there.</summary>
-    public Dictionary<string, List<string>>? ChosenOptions(Guid collection, string mod, string name)
-    {
-        var (answer, settings) = new GetCurrentModSettings(_pi).Invoke(collection, mod, name);
-        return answer == PenumbraApiEc.Success && settings is { } found ? found.Item3.ToDictionary(o => o.Key, o => o.Value.ToList()) : null;
-    }
-
-    /// <summary>All option groups of a mod as Penumbra has them, what is chosen in them now, and whether the mod is on.</summary>
-    /// <param name="Groups">By name: the options, and whether only one of them can be on.</param>
-    public sealed record ModSettings(List<(string Name, string[] Options, bool OnlyOne)> Groups, Dictionary<string, List<string>> Chosen, bool Enabled);
-
-    /// <summary>Asks Penumbra for the options of a mod. Null if it does not know the mod.</summary>
-    public ModSettings? SettingsOf(Sources sources, SculptItem item)
-    {
-        if (new GetAvailableModSettings(_pi).Invoke(item.Mod, item.Name) is not { } groups)
-            return null;
-
-        var (answer, settings) = new GetCurrentModSettings(_pi).Invoke(Collection(sources), item.Mod, item.Name);
-        var chosen = answer == PenumbraApiEc.Success && settings is { } found ? found.Item3.ToDictionary(o => o.Key, o => o.Value.ToList()) : new Dictionary<string, List<string>>();
-        var enabled = answer == PenumbraApiEc.Success && settings is { } on && on.Item1;
-        return new ModSettings(groups.Select(g => (g.Key, g.Value.Item1, g.Value.Item2 == GroupType.Single)).ToList(), chosen, enabled);
-    }
-
-    /// <summary>Chooses options of a mod in Penumbra, for the character's collection.</summary>
-    /// <returns>Empty if it worked, else what to tell the user.</returns>
-    public string SetOptions(Sources sources, SculptItem item, string group, IReadOnlyList<string> options)
-    {
-        var answer = new TrySetModSettings(_pi).Invoke(Collection(sources), item.Mod, group, options, item.Name);
-        if (answer is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged))
-        {
-            _logger.Error($"Penumbra did not change {group} of {item.Mod}: {answer}");
-            return $"Penumbra did not change it ({answer}).";
-        }
-
-        Redraw();
-        return string.Empty;
-    }
-
-    /// <summary>What the character uses for a path of the game now: the file of a mod, or the path itself.</summary>
-    public string Resolve(string gamePath)
-        => new ResolvePlayerPath(_pi).Invoke(gamePath);
-
-    /// <summary>The folders of the mods that change any of these paths now. The sculpt on the character does not count.</summary>
-    public List<string> ModsOf(Sources sources, IEnumerable<string> gamePaths)
-    {
-        if (_active)
-            new RemoveTemporaryMod(_pi).Invoke(Tag, _collection, Priority);
-        try
-        {
-            return gamePaths.Select(p => ModOf(sources, Resolve(p))).OfType<string>().Distinct().ToList();
-        }
-        finally
-        {
-            if (_active)
-                new AddTemporaryMod(_pi).Invoke(Tag, _collection, _paths, string.Empty, Priority);
-        }
-    }
-
-    /// <summary>The folder of the mod a file belongs to. Null for files of the game.</summary>
-    public static string? ModOf(Sources sources, string file)
-        => Path.IsPathRooted(file) && Path.GetRelativePath(sources.ModFolder, file).Replace('\\', '/').Split('/') is { Length: > 1 } parts && parts[0] != ".." && parts[0] != OwnFolderName && !Path.IsPathRooted(parts[0]) ? parts[0] : null;
-
-    /// <summary>Adds a mod written into the folder of Penumbra, and turns it on, over the mods it was made from.</summary>
-    /// <param name="from">The folders of the mods it was made from.</param>
-    /// <returns>What to tell the user if something went wrong, or empty.</returns>
-    public string AddNewMod(Sources sources, string folder, IEnumerable<string> from)
-    {
-        var added = new AddMod(_pi).Invoke(folder);
-        if (added != PenumbraApiEc.Success)
-        {
-            _logger.Error($"Penumbra did not add {folder}: {added}");
-            return $"The mod was written, but Penumbra did not add it ({added}). Press Rediscover in Penumbra to find it.";
-        }
-
-        // Above the mods it came from, so its pieces are the ones shown where they change the same files.
-        var collection = Collection(sources);
-        var priority = 0;
-        foreach (var mod in from.Where(m => m.Length > 0).Distinct())
-        {
-            if (new GetCurrentModSettings(_pi).Invoke(collection, mod).Item2 is { } settings)
-                priority = Math.Max(priority, settings.Item2 + 1);
-        }
-
-        var enabled = new TrySetMod(_pi).Invoke(collection, folder, true);
-        if (priority > 0)
-            new TrySetModPriority(_pi).Invoke(collection, folder, priority);
-        if (enabled is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged))
-        {
-            _logger.Error($"Penumbra did not turn {folder} on: {enabled}");
-            return $"The mod is in Penumbra, but it could not be turned on ({enabled}). Turn it on in Penumbra.";
-        }
-
-        Redraw();
-        return string.Empty;
-    }
-
-    /// <summary>Turns a mod on or off in Penumbra, for the character's collection.</summary>
-    public string SetEnabled(Sources sources, SculptItem item, bool enabled)
-    {
-        var answer = new TrySetMod(_pi).Invoke(Collection(sources), item.Mod, enabled, item.Name);
-        if (answer is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged))
-        {
-            _logger.Error($"Penumbra did not turn {item.Mod} {(enabled ? "on" : "off")}: {answer}");
-            return $"Penumbra did not do it ({answer}).";
-        }
-
-        Redraw();
-        return string.Empty;
-    }
-
-    /// <summary>The fits that are saved in a mod, which of them is on, and whether the mod itself is on.</summary>
-    public sealed record ModFits(List<string> Options, string On, bool Enabled);
-
-    private string Backups
-        => Path.Combine(_pi.GetPluginConfigDirectory(), "mod_backups");
-
-    /// <summary>The name an option gets in a mod.</summary>
-    public static string OptionName(ClothesPreset clothes)
-        => (clothes.FitName ?? clothes.Name).Trim() is { Length: > 0 } name && name != ModOptionWriter.Off ? name : "My fit";
-
-    /// <summary>Asks Penumbra which fits a mod has.</summary>
-    public ModFits FindFits(Sources sources, SculptItem item)
-    {
-        var groups = new GetAvailableModSettings(_pi).Invoke(item.Mod, item.Name);
-        var options = groups != null && groups.TryGetValue(ModOptionWriter.GroupName, out var group)
-            ? group.Item1.Where(o => o != ModOptionWriter.Off).ToList()
-            : [];
-        var (answer, settings) = new GetCurrentModSettings(_pi).Invoke(Collection(sources), item.Mod, item.Name);
-        if (answer != PenumbraApiEc.Success || settings is not { } found)
-            return new ModFits(options, ModOptionWriter.Off, false);
-
-        return new ModFits(options, found.Item3.GetValueOrDefault(ModOptionWriter.GroupName)?.FirstOrDefault() ?? ModOptionWriter.Off, found.Item1);
-    }
-
-    /// <summary>Shows a mod in the window of Penumbra.</summary>
-    public bool OpenInPenumbra(SculptItem item)
-        => new OpenMainWindow(_pi).Invoke(global::Penumbra.Api.Enums.TabType.Mods, item.Mod, item.Name) == PenumbraApiEc.Success;
-
     /// <summary>Main thread only: the bones of the character as they are now.</summary>
     public bool ReadSkeleton(List<BoneNode> nodes)
         => _objects.LocalPlayer is { } player && BoneSkeletonReader.Read(player.Address, nodes);
@@ -313,281 +170,10 @@ public sealed class SculptLive : IDisposable
         ModelMeshLoader.Shown = BoneSkeletonReader.ShownParts(player.Address);
     }
 
-    /// <summary>The collection the character uses now, which can be another one than when the models were loaded.</summary>
-    private Guid Collection(Sources sources)
-    {
-        if (_objects.LocalPlayer is not { } player)
-            return sources.Collection;
-
-        var (valid, _, collection) = new GetCollectionForObject(_pi).Invoke(player.ObjectIndex);
-        return valid ? collection.Id : sources.Collection;
-    }
-
-    /// <summary>The toggles this plugin made in a mod.</summary>
-    public Dictionary<string, string> SwitchesIn(Sources sources, SculptItem item)
-        => ModOptionWriter.SwitchNames(Path.Combine(sources.ModFolder, item.Mod));
-
-    /// <summary>Gives a fit in a mod another name.</summary>
-    /// <returns>Whether it has the name now, and what to tell the user.</returns>
-    public (bool Done, string Message) RenameFit(Sources sources, SculptItem item, string option, string name)
-    {
-        var on = FindFits(sources, item).On;
-        if (ModOptionWriter.RenameFit(Path.Combine(sources.ModFolder, item.Mod), option, name, Backups) is { } problem)
-            return (false, problem);
-
-        var answer = Reload(item);
-        if (answer != PenumbraApiEc.Success)
-            return (true, $"It has a new name, but Penumbra could not reload the mod ({answer}). Press Reload Mod there.");
-        if (on != ModOptionWriter.Off)
-            TurnOn(sources, item, on == option ? name.Trim() : on);
-        return (true, $"\"{option}\" is now called \"{name.Trim()}\".");
-    }
-
-    /// <summary>Gives a show and hide tick in a mod another name, or with an empty name deletes it.</summary>
-    /// <returns>Whether it worked, and what to tell the user.</returns>
-    public (bool Done, string Message) ChangeSwitch(Sources sources, SculptItem item, string attribute, string? name)
-    {
-        var mod = Path.Combine(sources.ModFolder, item.Mod);
-        var ticked = TickedSwitches(sources, item);
-        if (name == null)
-            ModOptionWriter.AddSwitches(mod, [], new HashSet<string> { attribute }, Backups);
-        else if (ModOptionWriter.RenameSwitch(mod, attribute, name, Backups) is { } problem)
-            return (false, problem);
-
-        ModOptionWriter.Listen(mod, Backups);
-        var answer = Reload(item);
-        if (answer != PenumbraApiEc.Success)
-            return (true, $"It is changed, but Penumbra could not reload the mod ({answer}). Press Reload Mod there.");
-
-        // Deleting one moves the others up, so their ticks are put back.
-        TickSwitches(sources, item, ticked);
-        Redraw();
-        return (true, name == null ? "Deleted the toggle." : $"The toggle is now called \"{name.Trim()}\".");
-    }
-
-    /// <summary>Saves pieces into their mod as a new option, and turns that option on.</summary>
-    /// <param name="hidden">Toggles that are ticked right away, because their part is hidden here.</param>
-    /// <returns>What to tell the user.</returns>
-    public string AddToMod(Sources sources, ClothesPreset clothes, Dictionary<string, byte[]> models, IReadOnlyList<PartSwitch> switches, IReadOnlySet<string> dropped, IReadOnlySet<string> hidden)
-    {
-        var (item, option) = (clothes.Item, OptionName(clothes));
-        ModOptionWriter.Add(Path.Combine(sources.ModFolder, item.Mod), option, models, Backups);
-        var ticked = TickedSwitches(sources, item);
-        ticked.UnionWith(hidden);
-        ModOptionWriter.AddSwitches(Path.Combine(sources.ModFolder, item.Mod), switches, dropped, Backups);
-        ModOptionWriter.Listen(Path.Combine(sources.ModFolder, item.Mod), Backups);
-        var answer = Reload(item);
-        if (answer == PenumbraApiEc.Success)
-            TickSwitches(sources, item, ticked);
-        return answer == PenumbraApiEc.Success
-            ? $"Saved in the mod. {TurnOn(sources, item, option)}"
-            : $"It is saved in the mod, but Penumbra could not reload it ({answer}). Press Reload Mod there.";
-    }
-
-    /// <summary>Puts toggles in a mod. They work for every size and fit of it, and do not need one of our fits.</summary>
-    /// <returns>What to tell the user.</returns>
-    public string SaveToggles(Sources sources, SculptItem item, IReadOnlyList<PartSwitch> switches, IReadOnlySet<string> dropped, IReadOnlySet<string> hidden)
-    {
-        var mod = Path.Combine(sources.ModFolder, item.Mod);
-        var ticked = TickedSwitches(sources, item);
-        ticked.UnionWith(hidden);
-        ModOptionWriter.AddSwitches(mod, switches, dropped, Backups);
-        ModOptionWriter.Listen(mod, Backups);
-        var answer = Reload(item);
-        if (answer != PenumbraApiEc.Success)
-            return $"The toggles are in the mod, but Penumbra could not reload it ({answer}). Press Reload Mod there.";
-
-        TickSwitches(sources, item, ticked);
-        Redraw();
-        return $"The toggles are in the mod, in Penumbra under \"{ModOptionWriter.SwitchGroup}\".";
-    }
-
-    /// <summary>What is hidden with the ticks now. Penumbra remembers them by their place, which shifts when one before it goes away.</summary>
-    private HashSet<string> TickedSwitches(Sources sources, SculptItem item)
-    {
-        var names = ModOptionWriter.SwitchNames(Path.Combine(sources.ModFolder, item.Mod));
-        if (names.Count == 0 || ChosenOptions(Collection(sources), item.Mod, item.Name)?.GetValueOrDefault(ModOptionWriter.SwitchGroup) is not { } on)
-            return [];
-
-        return names.Where(n => on.Contains(n.Value)).Select(n => n.Key).ToHashSet();
-    }
-
-    private void TickSwitches(Sources sources, SculptItem item, HashSet<string> ticked)
-    {
-        // Also when nothing is ticked: a tick that moved up must not take over from the one that went away.
-        var names = ModOptionWriter.SwitchNames(Path.Combine(sources.ModFolder, item.Mod));
-        if (names.Count == 0)
-            return;
-
-        var on = names.Where(n => ticked.Contains(n.Key)).Select(n => n.Value).ToList();
-        var answer = new TrySetModSettings(_pi).Invoke(Collection(sources), item.Mod, ModOptionWriter.SwitchGroup, on, item.Name);
-        if (answer is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged))
-            _logger.Warning($"Penumbra did not put the ticks of {item.Mod} back: {answer}");
-    }
-
-    /// <summary>Lets Penumbra read a mod again. It can stumble over one of its collections after it already did so, which is no reason to stop halfway.</summary>
-    private PenumbraApiEc Reload(SculptItem item)
-    {
-        try
-        {
-            return new ReloadMod(_pi).Invoke(item.Mod, item.Name);
-        }
-        catch (Exception ex)
-        {
-            _logger.Warning($"Penumbra had a problem while reloading {item.Mod}: {ex.InnerException?.Message ?? ex.Message}");
-
-            // If it still answers, it did read the mod again.
-            FindAnswer(item);
-            return PenumbraApiEc.Success;
-        }
-    }
-
-    private void FindAnswer(SculptItem item)
-        => new GetAvailableModSettings(_pi).Invoke(item.Mod, item.Name);
-
-    /// <summary>Turns on one of the fits saved in a mod, or with <see cref="ModOptionWriter.Off"/> none of them.</summary>
-    /// <returns>What to tell the user.</returns>
-    public string TurnOn(Sources sources, SculptItem item, string option)
-    {
-        var answer = new TrySetModSetting(_pi).Invoke(Collection(sources), item.Mod, ModOptionWriter.GroupName, option, item.Name);
-        if (answer is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged))
-        {
-            _logger.Error($"Penumbra did not switch {ModOptionWriter.GroupName} of {item.Mod} to {option}: {answer}");
-            return $"Penumbra did not switch it ({answer}). Choose \"{option}\" under \"{ModOptionWriter.GroupName}\" there.";
-        }
-
-        // The mod has it now. A temporary copy of the same clothes would hide it.
-        if (option != ModOptionWriter.Off && _store.Settings.ShownClothes.RemoveAll(id => _clothes.Find(id)?.Item.Mod == item.Mod) > 0)
-        {
-            _store.SaveSettings();
-            Refresh();
-        }
-
-        Redraw();
-        if (option == ModOptionWriter.Off)
-            return "Turned off. The mod is back to its own shape.";
-        return FindFits(sources, item).Enabled ? $"\"{option}\" is on." : $"\"{option}\" is chosen, but the mod itself is off. Turn the mod on in Penumbra to see it.";
-    }
-
-    /// <summary>Takes the ticks that hide parts out of a mod.</summary>
-    /// <returns>What to tell the user.</returns>
-    /// <param name="keep">The ones another save of the mod still uses.</param>
-    public string RemoveSwitches(Sources sources, SculptItem item, IReadOnlySet<string> keep)
-    {
-        var ticked = TickedSwitches(sources, item);
-        if (!ModOptionWriter.RemoveSwitches(Path.Combine(sources.ModFolder, item.Mod), Backups, keep))
-            return "There were no show and hide ticks in this mod.";
-        ModOptionWriter.Listen(Path.Combine(sources.ModFolder, item.Mod), Backups);
-
-        var answer = Reload(item);
-        if (answer == PenumbraApiEc.Success)
-            TickSwitches(sources, item, ticked);
-        Redraw();
-        return answer == PenumbraApiEc.Success ? "The show and hide ticks are gone from the mod." : $"They are gone, but Penumbra could not reload the mod ({answer}). Press Reload Mod there.";
-    }
-
-    /// <summary>Deletes a fit from its mod.</summary>
-    /// <returns>What to tell the user.</returns>
-    public string DeleteFromMod(Sources sources, SculptItem item, string option)
-    {
-        var on = FindFits(sources, item).On;
-        var ticked = TickedSwitches(sources, item);
-        var removed = ModOptionWriter.Remove(Path.Combine(sources.ModFolder, item.Mod), option, Backups);
-        ModOptionWriter.Listen(Path.Combine(sources.ModFolder, item.Mod), Backups);
-        if (!removed)
-            return $"\"{option}\" was not in the mod anymore.";
-
-        var answer = Reload(item);
-        if (answer != PenumbraApiEc.Success)
-            return $"It is deleted from the mod, but Penumbra could not reload it ({answer}). Press Reload Mod there.";
-
-        // The toggles stay, also when the last fit is gone.
-        TickSwitches(sources, item, ticked);
-
-        // What was chosen can shift when an option before it goes away.
-        if (FindFits(sources, item).Options.Count > 0)
-            TurnOn(sources, item, on == option ? ModOptionWriter.Off : on);
-        else
-            Redraw();
-        return $"Deleted \"{option}\" from the mod.";
-    }
-
-    private readonly Dictionary<string, List<(string Name, string Id)>> _items = new();
-
-    /// <summary>
-    /// The items of the game that use a slot, such as "top" or "ear", by name, for NeuroStitch to put a piece on.
-    /// Items that share a model are listed together, because a mod changes all of them.
-    /// </summary>
-    public List<(string Name, string Id)> ItemsFor(string slot)
-    {
-        lock (_items)
-        {
-            if (_items.TryGetValue(slot, out var known))
-                return known;
-
-            var found = new List<(string Name, string Id)>();
-            try
-            {
-                var letter = slot is "ear" or "nek" or "wrs" or "rir" or "ril" ? 'a' : 'e';
-                foreach (var item in _data.GetExcelSheet<Lumina.Excel.Sheets.Item>())
-                {
-                    var model = (ushort)item.ModelMain;
-                    if (model == 0 || item.EquipSlotCategory.ValueNullable is not { } category)
-                        continue;
-
-                    var fits = slot switch
-                    {
-                        "met" => category.Head > 0, "top" => category.Body > 0, "glv" => category.Gloves > 0, "dwn" => category.Legs > 0, "sho" => category.Feet > 0,
-                        "ear" => category.Ears > 0, "nek" => category.Neck > 0, "wrs" => category.Wrists > 0, "rir" or "ril" => category.FingerR > 0 || category.FingerL > 0,
-                        _ => false,
-                    };
-                    var name = item.Name.ExtractText();
-                    if (fits && name.Length > 0)
-                        found.Add((name, $"{letter}{model:D4}"));
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.Warning($"Could not read the items of the game: {ex.Message}");
-            }
-
-            List<(string Name, string Id)> Listed()
-                => found.GroupBy(f => f.Id).Select(g => (Name: string.Join(", ", g.Select(f => f.Name).Distinct().Order().Take(3)) + (g.Select(f => f.Name).Distinct().Count() > 3 ? " and more" : string.Empty), Id: g.Key))
-                .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
-            known = Listed();
-            // Glasses are not items but have a list of their own.
-            if (slot == "gls")
-            {
-                try
-                {
-                    foreach (var glasses in _data.GetExcelSheet<Lumina.Excel.Sheets.Glasses>())
-                    {
-                        var (name, model) = (glasses.Name.ExtractText(), (ushort)glasses.Model);
-                        if (model != 0 && name.Length > 0)
-                            found.Add((name, $"e{model:D4}"));
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.Warning($"Could not read the glasses of the game: {ex.Message}");
-                }
-
-                known = Listed();
-            }
-
-            _items[slot] = known;
-            return known;
-        }
-    }
-
     public byte[]? ReadFile(string resolved, string gamePath)
         => Path.IsPathRooted(resolved)
             ? AnyCase(resolved) is { } file ? File.ReadAllBytes(file) : null
             : _data.GetFile(_data.FileExists(resolved) ? resolved : gamePath)?.Data;
-
-    /// <summary>Whether the game itself has this file, without reading it.</summary>
-    public bool InGame(string gamePath)
-        => gamePath.Contains('/') && _data.FileExists(gamePath);
 
     /// <summary>
     /// The file, even when its name has other capitals than the mod says. Windows does not mind those, so mods are full of them,
@@ -637,23 +223,7 @@ public sealed class SculptLive : IDisposable
         Refresh();
     }
 
-    /// <summary>Puts a sculpt and clothes on the character together.</summary>
-    public void Show(SculptPreset? preset, IEnumerable<Guid> clothes)
-    {
-        _takeNew = true;
-        _store.Settings.Shown = preset?.Id ?? Guid.Empty;
-        ShowClothes(clothes);
-    }
-
-    /// <summary>Puts saved clothes on the character, in place of those that are on it now.</summary>
-    public void ShowClothes(IEnumerable<Guid> ids)
-    {
-        _store.Settings.ShownClothes = ids.Distinct().ToList();
-        _store.SaveSettings();
-        Refresh();
-    }
-
-    /// <summary>Takes off only the sculpt of the skin, and leaves the clothes.</summary>
+    /// <summary>Takes the sculpt off the character.</summary>
     public void HideSculpt()
     {
         _store.Settings.Shown = Guid.Empty;
@@ -661,19 +231,18 @@ public sealed class SculptLive : IDisposable
         Refresh();
     }
 
-    /// <summary>On the character, or waiting until the clothes it is for are worn.</summary>
+    /// <summary>On the character, or waiting until it can be put on.</summary>
     private bool IsWanted
         => _active || _character.Length > 0 && AnythingShown;
 
     private bool AnythingShown
-        => _store.Find(_store.Settings.Shown) != null || _store.Settings.ShownClothes.Any(id => _clothes.Find(id) != null);
+        => _store.Find(_store.Settings.Shown) != null;
 
     /// <summary>Back to how the mods have it.</summary>
     public void Hide()
     {
         var before = _collection;
         _store.Settings.Shown = Guid.Empty;
-        _store.Settings.ShownClothes.Clear();
         _store.SaveSettings();
         _run++;
         _refreshAt = 0;
@@ -775,27 +344,12 @@ public sealed class SculptLive : IDisposable
             _takeNew = false;
             var shape = _applied?.Shape ?? string.Empty;
             var clothes = _store.Settings.ClothesFollow;
-            var items = _store.Settings.ShownClothes.Select(_clothes.Find).OfType<ClothesPreset>().Select(c => c.Item.Copy()).Where(i => i.IsChanged).ToList();
-
-            // With an older fit turned on in the mod, the changes have to start from the model as the mod came.
-            foreach (var item in items.Where(i => i.Mod.Length > 0))
-            {
-                try
-                {
-                    if (ChosenOptions(sources.Collection, item.Mod, item.Name) is { } chosen)
-                        item.Options = chosen;
-                }
-                catch (Exception ex)
-                {
-                    _logger.Debug($"Asking Penumbra for the options of {item.Mod} failed: {ex.Message}");
-                }
-            }
 
             Task.Run(() =>
             {
                 try
                 {
-                    var paths = WriteModels(sources, SculptField.Unpack(shape), items, clothes, out var problems);
+                    var paths = WriteModels(sources, SculptField.Unpack(shape), clothes, out var problems);
                     _framework.RunOnFrameworkThread(() => PutOn(run, sources, paths, problems));
                 }
                 catch (Exception ex)
@@ -828,11 +382,11 @@ public sealed class SculptLive : IDisposable
         Refresh();
     }
 
-    private Dictionary<string, string> WriteModels(Sources sources, List<SculptPoint> points, List<SculptItem> items, bool clothes, out List<string> problems)
+    private Dictionary<string, string> WriteModels(Sources sources, List<SculptPoint> points, bool clothes, out List<string> problems)
     {
         problems = new List<string>();
         var paths = new Dictionary<string, string>();
-        if (points.Count == 0 && items.Count == 0)
+        if (points.Count == 0)
             return paths;
 
         var fields = new Dictionary<SculptGroup, SculptField>();
@@ -841,28 +395,16 @@ public sealed class SculptLive : IDisposable
             pbd = new PbdFile(pbdBytes);
 
         var folder = FolderIn(sources.ModFolder);
-        SculptFit? bones = null;
         var body = sources.Body.Select(b => b.GamePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var (worn, gamePath) in sources.Body.Concat(sources.Worn.Where(w => !body.Contains(w.GamePath))))
+        foreach (var (resolved, gamePath) in sources.Body.Concat(sources.Worn.Where(w => !body.Contains(w.GamePath))))
         {
-            var resolved = worn;
             var (group, isClothes) = body.Contains(gamePath) ? (SculptGroup.Body, false) : KindOf(gamePath);
-            var item = body.Contains(gamePath) ? null : FindItem(items, sources.ModFolder, resolved, gamePath);
-            if (item != null && ModOptionWriter.IsOurs(resolved))
-            {
-                if ((Original(sources.ModFolder, item, gamePath) ?? (ModOptionWriter.Untouched(resolved) is var from && !ModOptionWriter.IsOurs(from) ? from : null)) is { } original && Fits(item, original, gamePath))
-                    resolved = original;
-                else
-                    item = null;
-            }
 
             SculptField? field = null;
             // Hair always takes what was sculpted on it. It is moved like clothes, so all its layers go along with the head.
             if (group != SculptGroup.None && (clothes || !isClothes || (group & SculptGroup.Hair) != 0) && !fields.TryGetValue(group, out field))
                 fields[group] = field = new SculptField(points, group);
-            if (field is { IsEmpty: true })
-                field = null;
-            if (field == null && item == null)
+            if (field is not { IsEmpty: false })
                 continue;
 
             var name = Path.GetFileName(gamePath);
@@ -873,17 +415,6 @@ public sealed class SculptLive : IDisposable
                     problems.Add($"{name} could not be read");
                     continue;
                 }
-
-                var key = ModModels.KeyOf(gamePath);
-                SculptField? own = null;
-                if (item != null && item.Shapes.GetValueOrDefault(SculptItem.ShapeKey(key, ModelMeshLoader.ContentHash(bytes))) is { } saved)
-                    own = new SculptField(SculptField.Unpack(saved), SculptGroup.Body);
-                else if (item != null && item.Shapes.Keys.Any(s => s.StartsWith(key + "@", StringComparison.Ordinal)))
-                    problems.Add($"{item.Name}: your shape is for another size or option of this mod than the one you wear");
-
-                var match = item is { MatchBones: true } && item.Fitted.Contains(key) && own != null;
-                if (match)
-                    bones ??= new SculptFit(LoadBody(sources), false);
 
                 List<global::Penumbra.GameData.Data.RacialDeformer>? deformers = null;
                 var race = ModelMeshLoader.ModelRace(gamePath);
@@ -897,18 +428,7 @@ public sealed class SculptLive : IDisposable
                     }
                 }
 
-                var hidden = item?.Off.GetValueOrDefault(SculptItem.ShapeKey(key, ModelMeshLoader.ContentHash(bytes))) is { } off ? ModelMeshLoader.Hide(bytes, off) : null;
-                byte[]? changed;
-                if (match && !item!.Places.ContainsKey(key))
-                {
-                    // The skin of the body goes in first, then the sculpt changes it just like the bare body.
-                    var fitted = WithRealSkin(ModelMeshLoader.Reshape(hidden ?? bytes, null, deformers, sources.BoneParents, isClothes, null, own, bones) ?? hidden ?? bytes, gamePath, sources, pbd);
-                    changed = field == null ? fitted : ModelMeshLoader.Reshape(fitted, field, deformers, sources.BoneParents, isClothes) ?? fitted;
-                }
-                else
-                    changed = ModelMeshLoader.Reshape(hidden ?? bytes, field, deformers, sources.BoneParents, isClothes, item?.Places.GetValueOrDefault(key), own, match ? bones : null) ?? hidden;
-
-                if (changed == null)
+                if (ModelMeshLoader.Reshape(bytes, field, deformers, sources.BoneParents, isClothes) is not { } changed)
                     continue;
 
                 // Named after what is in it: the game keeps files it knows by name, so a new shape needs a new name.
@@ -929,23 +449,6 @@ public sealed class SculptLive : IDisposable
         }
 
         return paths;
-    }
-
-    /// <summary>Fitted clothes with the skin of the character's own body in them, instead of the copy the clothes came with.</summary>
-    public byte[] WithRealSkin(byte[] model, string gamePath, Sources sources, PbdFile? pbd)
-    {
-        try
-        {
-            var body = sources.Body.Select(b => (Bytes: ReadFile(b.Resolved, b.GamePath), b.GamePath)).Where(b => b.Bytes is { Length: > 0 }).Select(b => (b.Bytes!, b.GamePath)).ToList();
-            return RealSkin.Apply(model, gamePath, body, sources.BoneParents,
-                race => race == sources.Race || race == 0 || sources.Race == 0 || pbd == null ? null : ModelMeshLoader.GetDeformers(pbd, sources.Race, race),
-                (file, from, to) => pbd == null ? null : ModelMeshLoader.BetweenRaces(file, pbd, from, to, sources.BoneParents));
-        }
-        catch (Exception ex)
-        {
-            _logger.Error($"The skin of the body could not go into {gamePath}: {ex}");
-            return model;
-        }
     }
 
     private string FolderIn(string mods)
@@ -1024,45 +527,6 @@ public sealed class SculptLive : IDisposable
         }
     }
 
-    /// <summary>The untouched body, fitted to the character's race.</summary>
-    public SculptMesh LoadBody(Sources sources)
-        => new(ModelMeshLoader.Load([], sources.Body, ReadFile, sources.Deformer, sources.Race, sources.BoneParents).Parts);
-
-    /// <summary>The saved clothes for a worn piece. They only count for the mod they were made for, as another mod can use the same item for something else.</summary>
-    private static SculptItem? FindItem(List<SculptItem> items, string modFolder, string resolved, string gamePath)
-    {
-        if (!ModModels.IsItem(gamePath))
-            return null;
-
-        var key = ModModels.KeyOf(gamePath);
-        var file = resolved.Replace('\\', '/');
-        var root = modFolder.Replace('\\', '/').TrimEnd('/');
-        return items.OrderBy(i => i.Mod.Length == 0)
-            .Where(i => i.Changes(key))
-            .FirstOrDefault(i => i.Mod.Length == 0 || file.StartsWith($"{root}/{i.Mod}/", StringComparison.OrdinalIgnoreCase));
-    }
-
-    /// <summary>Whether the saved changes are for this very model, and not for another size of it.</summary>
-    private bool Fits(SculptItem item, string file, string gamePath)
-    {
-        var key = ModModels.KeyOf(gamePath);
-        return item.Places.ContainsKey(key) || ReadFile(file, gamePath) is { Length: > 0 } bytes && SculptItem.ShapeKey(key, ModelMeshLoader.ContentHash(bytes)) is var name
-            && (item.Shapes.ContainsKey(name) || item.Off.ContainsKey(name));
-    }
-
-    /// <summary>The model as the mod came, without the fits that were saved into it.</summary>
-    private static string? Original(string modFolder, SculptItem item, string gamePath)
-    {
-        if (item.Mod.Length == 0)
-            return null;
-
-        var mod = new ModModels(Path.Combine(modFolder, item.Mod));
-        var options = mod.Defaults();
-        foreach (var (group, chosen) in item.Options)
-            options[group] = chosen;
-        return mod.Find(options).Where(m => m.GamePath.Equals(gamePath, StringComparison.OrdinalIgnoreCase)).Select(m => m.File).FirstOrDefault();
-    }
-
     private const SculptGroup Head = SculptGroup.Face | SculptGroup.Ear;
 
     private static (SculptGroup Group, bool Clothes) KindOf(string gamePath)
@@ -1128,7 +592,7 @@ public sealed class SculptLive : IDisposable
             }
 
             _look = Look();
-            Finish(paths.Count == 0 ? "Nothing you wear is changed by this. For clothes: wear them, with their mod turned on." + note : $"It is on your character ({paths.Count} models)." + note);
+            Finish(paths.Count == 0 ? "Nothing on your character is changed by this." + note : $"It is on your character ({paths.Count} models)." + note);
         }
         catch (Exception ex)
         {
@@ -1220,7 +684,6 @@ public sealed class SculptLive : IDisposable
                     else
                     {
                         _store.Settings.Shown = Guid.Empty;
-                        _store.Settings.ShownClothes.Clear();
                         _store.SaveSettings();
                     }
                 }

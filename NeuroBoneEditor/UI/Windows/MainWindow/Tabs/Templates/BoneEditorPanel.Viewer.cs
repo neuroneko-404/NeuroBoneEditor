@@ -245,19 +245,7 @@ public partial class BoneEditorPanel
         if (_editorManager.EditorProfile == null || _editorManager.EditorProfile.Armatures.Count == 0)
             return;
 
-        var armature = _editorManager.EditorProfile.Armatures[0];
-        foreach (var bone in armature.GetAllBones())
-        {
-            if (bone.CustomizedTransform is not { } edit || !edit.IsEdited() || bone.BoneName == "n_root")
-                continue;
-
-            var independent = edit.ChildScalingIndependent;
-            _viewEdits.TryAdd(bone.BoneName, new ViewerBoneEdit(edit.Translation, edit.Rotation.ToQuaternion(), edit.Scaling,
-                edit.PropagateTranslation || edit.PropagateRotation || edit.PropagateScale,
-                edit.PropagateRotation && edit.Rotation != Vector3.Zero,
-                edit.PropagateScale && (edit.Scaling != Vector3.One || (independent && edit.ChildScaling != Vector3.One)),
-                independent ? edit.ChildScaling : null));
-        }
+        ViewerBoneEdit.Collect(_editorManager.EditorProfile.Armatures[0], _viewEdits);
     }
 
     private void ResetView()

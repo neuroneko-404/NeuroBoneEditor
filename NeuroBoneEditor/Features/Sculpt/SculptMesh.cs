@@ -17,8 +17,7 @@ public enum SculptTool
     Bridge,
     Move,
     Rotate,
-    Scale,
-    Shrinkwrap
+    Scale
 }
 
 /// <summary>
@@ -64,9 +63,6 @@ public sealed class SculptMesh
     public readonly IReadOnlyList<ViewerModelPart> Models;
     public readonly IReadOnlyList<int[]> Joined;
 
-    /// <summary>Which limb every spot hangs on.</summary>
-    public readonly LimbShare[] Limbs;
-
     public SculptMesh(IEnumerable<ViewerModelPart> source)
     {
         var models = source.ToList();
@@ -78,13 +74,14 @@ public sealed class SculptMesh
         var parts = new List<(SculptGroup, int[])>();
         var pieces = new Dictionary<(SculptGroup, string), List<int>>();
         var maps = new List<int[]>();
+        var exact = new Dictionary<(bool Loose, Vector3 Place), int>();
         var used = new List<ViewerModelPart>();
-        var limbs = new List<LimbShare>();
 
         // Models repeat a spot where the texture is cut, and where one body part meets the next. Join those, or the skin would tear open.
         int Join(Vector3 place, SculptGroup group, Dictionary<(int, int, int), List<int>> cells)
         {
             var cell = ((int)MathF.Floor(place.X / JoinDistance), (int)MathF.Floor(place.Y / JoinDistance), (int)MathF.Floor(place.Z / JoinDistance));
+            var (closest, best) = (-1, JoinDistance * JoinDistance);
             for (var x = -1; x <= 1; x++)
             for (var y = -1; y <= 1; y++)
             for (var z = -1; z <= 1; z++)
@@ -94,12 +91,18 @@ public sealed class SculptMesh
 
                 foreach (var other in there)
                 {
-                    if (Vector3.DistanceSquared(positions[other], place) > JoinDistance * JoinDistance)
+                    var distance = Vector3.DistanceSquared(positions[other], place);
+                    if (distance > best || distance == best && closest >= 0)
                         continue;
 
-                    groups[other] |= group;
-                    return other;
+                    (closest, best) = (other, distance);
                 }
+            }
+
+            if (closest >= 0)
+            {
+                groups[closest] |= group;
+                return closest;
             }
 
             if (!cells.TryGetValue(cell, out var list))
@@ -117,12 +120,14 @@ public sealed class SculptMesh
                 continue;
 
             var joined = new int[model.Positions.Length];
-            var bones = model.BoneNames.Select(LimbShare.Of).ToArray();
             for (var v = 0; v < joined.Length; v++)
             {
-                joined[v] = Join(model.Positions[v], group, loose.Contains((model, v)) ? looseCells : skinCells);
-                if (joined[v] == limbs.Count)
-                    limbs.Add(LimbShare.At(model, v, bones));
+                var cells = loose.Contains((model, v)) ? looseCells : skinCells;
+                // The very same place is always the same spot, also if another spot came closer to it meanwhile.
+                if (exact.TryGetValue((cells == looseCells, model.Positions[v]), out joined[v]))
+                    groups[joined[v]] |= group;
+                else
+                    exact[(cells == looseCells, model.Positions[v])] = joined[v] = Join(model.Positions[v], group, cells);
             }
 
             maps.Add(joined);
@@ -155,7 +160,6 @@ public sealed class SculptMesh
         _hidden = new bool[Base.Length];
         Models = used;
         Joined = maps;
-        Limbs = limbs.ToArray();
         _triangles = parts.SelectMany(p => p.Item2).ToArray();
         _onSkin = new bool[Base.Length];
         foreach (var (model, joined) in used.Zip(maps))
@@ -370,9 +374,6 @@ public sealed class SculptMesh
 
         return (start, list);
     }
-
-    public ReadOnlySpan<int> NeighborsOf(int spot)
-        => _neighbors.AsSpan(_neighborStart[spot].._neighborStart[spot + 1]);
 
     private void UpdateNormals()
     {
@@ -708,26 +709,6 @@ public sealed class SculptMesh
         ChangedAt(held);
     }
 
-    /// <summary>For Shrinkwrap on clothes: where a spot should lie, just above the skin of the body. Null where there is no skin close by.</summary>
-    public Func<Vector3, Vector3?>? WrapTarget { get; set; }
-
-    /// <summary>Shrinkwrap for the whole piece at once. Can be undone like a stroke.</summary>
-    public bool WrapAll(Func<Vector3, Vector3?> target, float limit)
-    {
-        BeginStroke();
-        for (var v = 0; v < _offsets.Length; v++)
-        {
-            if (target(_current[v]) is not { } goal)
-                continue;
-
-            _offsets[v] = Limit(_offsets[v], _offsets[v] + goal - _current[v], limit);
-            _current[v] = Base[v] + _offsets[v];
-        }
-
-        Changed();
-        return EndStroke();
-    }
-
     /// <param name="amount">Distance for Pull out and Push in; for the others a share from 0 to 1.</param>
     public void Dab(SculptTool tool, Vector3 center, Vector3 facing, float radius, float amount, float limit, bool mirror, SculptGroup groups)
     {
@@ -776,15 +757,6 @@ public sealed class SculptMesh
                         sum += _current[_neighbors[i]];
                     var step = sum / (end - start) - _current[v];
                     _scratch[v] = Limit(_offsets[v], _offsets[v] + step * (weight * Math.Clamp(amount, 0f, 1f)), limit);
-                    break;
-                }
-                case SculptTool.Shrinkwrap:
-                {
-                    if (WrapTarget?.Invoke(_current[v]) is not { } goal)
-                        break;
-
-                    var step = (goal - _current[v]) * Math.Clamp(weight * amount, 0f, 1f);
-                    _scratch[v] = Limit(_offsets[v], _offsets[v] + step, limit);
                     break;
                 }
                 case SculptTool.Restore:
@@ -954,6 +926,33 @@ public sealed class SculptMesh
         {
             if (keep[v])
                 points.Add(new SculptPoint(Base[v], _baseNormals[v], offsets[v], turns[v], Groups[v] | (_onSkin[v] ? SculptGroup.Skin : 0)));
+        }
+
+        // A shape is looked up by place. A point that was joined to one spot can lie closer to another one that moved in another way,
+        // so those are saved with their own place too. Else they would stay behind, or go along with the wrong part.
+        var all = new PointTree(Base);
+        for (var m = 0; m < Models.Count; m++)
+        {
+            var (places, joined) = (Models[m].Positions, Joined[m]);
+            var apart = new bool[places.Length];
+            Parallel.For(0, places.Length, v =>
+            {
+                var spot = joined[v];
+                if (!keep[spot] || places[v] == Base[spot])
+                    return;
+
+                // Any other spot that a joined point near here can belong to.
+                Span<int> near = stackalloc int[16];
+                Span<float> distance = stackalloc float[16];
+                var found = all.Nearest(places[v], JoinDistance * 2.5f, near, distance);
+                for (var i = 0; i < found && !apart[v]; i++)
+                    apart[v] = Vector3.DistanceSquared(offsets[near[i]], offsets[spot]) > 1e-8f;
+            });
+            for (var v = 0; v < places.Length; v++)
+            {
+                if (apart[v])
+                    points.Add(new SculptPoint(places[v], _baseNormals[joined[v]], offsets[joined[v]], turns[joined[v]], Groups[joined[v]] | (_onSkin[joined[v]] ? SculptGroup.Skin : 0)));
+            }
         }
 
         return points;

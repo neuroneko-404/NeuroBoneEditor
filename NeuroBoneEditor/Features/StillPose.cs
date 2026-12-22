@@ -1,35 +1,36 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Threading.Tasks;
 using NeuroBoneEditor.Features.Sculpt;
 
 namespace NeuroBoneEditor.Features;
 
 /// <summary>
-/// Shows models in one of the still poses of <see cref="ViewerPose"/>, instead of the pose they were made in.
+/// Shows models in one of the still poses of <see cref="ViewerPose"/> and with bone edits, instead of the way they were made.
 /// Only for showing: what is sculpted or fitted stays in the pose the models were made in.
 /// </summary>
 public sealed class StillPose
 {
-    private static readonly IReadOnlyDictionary<string, ViewerBoneEdit> NoEdits = new Dictionary<string, ViewerBoneEdit>();
-
     private readonly Dictionary<string, Matrix4x4> _skins = new();
-    private readonly Dictionary<ViewerModelPart, (Matrix4x4[] Palette, bool[] Has, Matrix4x4 Fallback)> _palettes = new();
-    private readonly Dictionary<SculptMesh, (int[] Model, int[] Vertex)> _spots = new();
+    // Asked by the window and by the drawing in the background at the same time.
+    private readonly ConcurrentDictionary<ViewerModelPart, (Matrix4x4[] Palette, bool[] Has, Matrix4x4 Fallback)> _palettes = new();
+    private readonly ConcurrentDictionary<SculptMesh, (int[] Model, int[] Vertex)> _spots = new();
 
     public ViewerPose Pose { get; }
 
     private StillPose(ViewerPose pose)
         => Pose = pose;
 
-    /// <summary>Puts the bones of the character in <paramref name="nodes"/> into the pose.</summary>
+    /// <summary>Puts the bones of the character in <paramref name="nodes"/> into the pose, with the edits of a template on top.</summary>
     /// <returns>Null if there were no bones to pose.</returns>
-    public static StillPose? Of(List<BoneNode> nodes, ViewerPose pose)
+    public static StillPose? Of(List<BoneNode> nodes, ViewerPose pose, IReadOnlyDictionary<string, ViewerBoneEdit> edits)
     {
         if (nodes.Count == 0)
             return null;
 
-        ViewerTPose.Apply(nodes, NoEdits, pose);
+        ViewerTPose.Apply(nodes, edits, pose);
         var still = new StillPose(pose);
         foreach (var node in nodes)
         {
@@ -71,12 +72,44 @@ public sealed class StillPose
     public void Move(SculptMesh mesh, IReadOnlyList<Vector3> places, IReadOnlyList<Vector3> normals, Vector3[] posedPlaces, Vector3[] posedNormals)
     {
         var (model, vertex) = SpotsOf(mesh);
-        for (var s = 0; s < places.Count && s < posedPlaces.Length; s++)
+        Parallel.For(0, Math.Min(places.Count, posedPlaces.Length), s =>
         {
             (posedPlaces[s], posedNormals[s]) = model[s] < 0
                 ? (places[s], normals[s])
                 : Move(mesh.Models[model[s]], vertex[s], places[s], normals[s]);
+        });
+    }
+
+    /// <summary>What <see cref="Move(SculptMesh, IReadOnlyList{Vector3}, IReadOnlyList{Vector3}, Vector3[], Vector3[])"/> does to one spot, the other way around.</summary>
+    /// <returns>False if it can not be undone, such as where a bone is made so small that nothing is left.</returns>
+    public bool BackFrom(SculptMesh mesh, int spot, out Matrix4x4 back)
+    {
+        back = Matrix4x4.Identity;
+        var (model, vertex) = SpotsOf(mesh);
+        if (spot < 0 || spot >= model.Length)
+            return false;
+        if (model[spot] < 0)
+            return true;
+
+        var part = mesh.Models[model[spot]];
+        var v = vertex[spot];
+        if (v + 1 >= part.InfluenceStart.Length)
+            return true;
+
+        var (palette, has, fallback) = PaletteOf(part);
+        var (sum, total) = (default(Matrix4x4), 0f);
+        for (var i = part.InfluenceStart[v]; i < part.InfluenceStart[v + 1]; i++)
+        {
+            var bone = part.InfluenceBones[i];
+            if (bone >= has.Length || !has[bone])
+                continue;
+
+            sum += palette[bone] * part.InfluenceWeights[i];
+            total += part.InfluenceWeights[i];
         }
+
+        var there = total < 1e-4f ? fallback : sum * (1f / total);
+        return MathF.Abs(there.GetDeterminant()) > 1e-6f && Matrix4x4.Invert(there, out back);
     }
 
     // A spot of a joined mesh can come from more than one model; any one of them moves it the same way.
@@ -116,7 +149,7 @@ public sealed class StillPose
             has[i] = _skins.TryGetValue(part.BoneNames[i], out palette[i]);
 
         // Vertices without bones of their own follow the head or the hips.
-        var main = part.Kind is "Face" or "Hair" or "Ear" ? Posing.PoseModel.Head : "j_kosi";
+        var main = part.Kind is "Face" or "Hair" or "Ear" ? "j_kao" : "j_kosi";
         var fallback = _skins.TryGetValue(main, out var found) ? found : Matrix4x4.Identity;
         if (_palettes.Count > 256)
             _palettes.Clear();

@@ -487,9 +487,15 @@ public class NeuroChangeLog
             .RegisterEntry("[Other] 1 neuro whipped 1 min (239 total)"u8);
 
     private static void Add0_2_1_1(Changelog log)
-        => log.NextVersion("Version 0.2.1.1 - You decide when it fits"u8)
-            .RegisterEntry("Changed: nothing is fitted by itself anymore. Loading a mod or picking a size or body shows the clothes as the maker made them."u8)
-            .RegisterEntry("Clothes are only fitted when you press Fit all + save in mod, Only fit or Refit this."u8)
+        => log.NextVersion("Version 0.2.1.1 - Clothes move out"u8)
+            .RegisterEntry("Moved: NeuroFit and NeuroStitch left this plugin. Editing clothes and stitching mods is now its own plugin, Neuro Stitch."u8)
+            .RegisterEntry("Everything you saved in your mods stays. Clothes that were still open here open in Neuro Stitch by themselves."u8)
+            .RegisterEntry("Removed: fitting clothes to your body, and Find my size."u8)
+            .RegisterEntry("Removed: the NeuroPose tab. Templates and pose files you saved with it keep working."u8)
+            .RegisterEntry("New: importing a pose file in NeuroTemplates takes the whole pose, not only the sizes. You choose which parts."u8)
+            .RegisterEntry("Fixed: Simple Heels said it does not work because of the root bone. Templates only move the root bone if you turn on Root editing in the settings."u8)
+            .RegisterEntry("New: NeuroSculpt shows your template on the body, and you can pick which one to sculpt on."u8)
+            .RegisterEntry("Fixed: NeuroSculpt could give tiny spikes in the game where two spots of a model almost touch."u8)
             .RegisterEntry("[NeuroFit] 1 neuro whipped 1 min (298 total)"u8)
             .RegisterEntry("[Other] 1 neuro whipped 1 min (240 total)"u8);
 }

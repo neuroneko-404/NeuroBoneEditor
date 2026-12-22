@@ -9,7 +9,7 @@ public enum PoseGizmoMode
     Scale
 }
 
-/// <summary>The gizmo of the Pose Editor, in the top right corner of its view. Looks and works like the one of the bone editor.</summary>
+/// <summary>The gizmo of the sculpt view, in the top right corner. Looks and works like the one of the bone editor.</summary>
 public sealed class PoseGizmo
 {
     private const int None = -1;

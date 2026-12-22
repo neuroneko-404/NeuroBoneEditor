@@ -64,24 +64,6 @@ public static partial class ModelMeshLoader
         return found;
     }
 
-    /// <summary>For each of <see cref="ViewerModelPart.PartNames"/>: whether most of it follows the head, such as the ears in the model of a tail.</summary>
-    public static bool[] PartsOnHead(ViewerModelPart part)
-    {
-        var (head, all) = (new float[part.PartNames.Length], new float[part.PartNames.Length]);
-        for (var t = 0; t < part.TriangleParts.Length; t++)
-        {
-            var (group, vertex) = (part.TriangleParts[t], part.Indices[t * 3]);
-            for (var i = part.InfluenceStart[vertex]; i < part.InfluenceStart[vertex + 1]; i++)
-            {
-                all[group] += part.InfluenceWeights[i];
-                if (IsHeadBone(part.BoneNames[part.InfluenceBones[i]]))
-                    head[group] += part.InfluenceWeights[i];
-            }
-        }
-
-        return head.Select((h, i) => h > all[i] * 0.5f).ToArray();
-    }
-
     private static readonly string[] HeadBones = ["j_kao", "j_mimi", "j_zer", "n_ear", "j_kami", "j_ago", "j_f_", "n_f_", "j_ex_h"];
 
     private static bool IsHeadBone(string bone)
@@ -162,69 +144,5 @@ public static partial class ModelMeshLoader
                     yield return (shape.ShapeName, mdl.ShapeValues[(int)c].BaseIndicesIndex, mdl.ShapeValues[(int)c].ReplacingVertexIndex);
             }
         }
-    }
-
-    /// <summary>A copy of a model in which some parts can not be seen. Everything else stays where it is.</summary>
-    /// <param name="hidden">Names from <see cref="ViewerModelPart.PartNames"/>.</param>
-    /// <returns>Null if it has none of these parts.</returns>
-    public static byte[]? Hide(byte[] original, IReadOnlySet<string> hidden)
-    {
-        var mdl = new MdlFile(original);
-        if (hidden.Count == 0 || !mdl.Valid)
-            return null;
-
-        var data = (byte[])mdl.RemainingData.Clone();
-        var touched = false;
-        for (var lod = 0; lod < Math.Min((int)mdl.LodCount, mdl.Lods.Length); lod++)
-        {
-            var info = mdl.Lods[lod];
-            for (int m = info.MeshIndex; m < Math.Min(info.MeshIndex + info.MeshCount, mdl.Meshes.Length); m++)
-            {
-                var mesh = mdl.Meshes[m];
-                foreach (var (mask, ranges) in PartsOf(mdl, m))
-                {
-                    if (!hidden.Contains(PartId(m - info.MeshIndex, mask)))
-                        continue;
-
-                    // Triangles with all corners in one spot are not drawn.
-                    foreach (var (start, end) in ranges)
-                    {
-                        for (var i = Math.Max(0, start); i < Math.Min(end, mesh.IndexCount); i++)
-                        {
-                            var at = (long)mdl.IndexOffset[lod] + 2L * (mesh.StartIndex + i);
-                            if (at + 2 <= data.Length)
-                                (data[at], data[at + 1], touched) = (0, 0, true);
-                        }
-                    }
-
-                    // The other shapes of the model would bring corners of them back.
-                    foreach (var shape in mdl.Shapes)
-                    {
-                        for (int s = shape.ShapeMeshStartIndex[lod]; s < Math.Min(shape.ShapeMeshStartIndex[lod] + shape.ShapeMeshCount[lod], mdl.ShapeMeshes.Length); s++)
-                        {
-                            var changes = mdl.ShapeMeshes[s];
-                            if (changes.MeshIndexOffset != mesh.StartIndex)
-                                continue;
-
-                            for (var c = (long)changes.ShapeValueOffset; c < Math.Min((long)changes.ShapeValueOffset + changes.ShapeValueCount, mdl.ShapeValues.Length); c++)
-                            {
-                                var change = mdl.ShapeValues[(int)c];
-                                if (!ranges.Any(r => change.BaseIndicesIndex >= r.Start && change.BaseIndicesIndex < r.End))
-                                    continue;
-
-                                change.ReplacingVertexIndex = 0;
-                                mdl.ShapeValues[(int)c] = change;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (!touched)
-            return null;
-
-        mdl.RemainingData = data;
-        return mdl.Write();
     }
 }

@@ -16,23 +16,21 @@ The unit tests are in `NeuroBoneEditor.Tests` (`dotnet test`).
 ## Where things are
 | Folder or file | What is in it |
 | --- | --- |
-| `NeuroBoneEditor/UI/Windows/MainWindow/Tabs` | One file per tab. `SculptTab*.cs` holds Sculpt and NeuroFit (`.Items` = clothes, `.Bodies` = bodies to fit to). `PoseTab.cs`, `NeuroLinkTab.cs`, `Templates/`. |
+| `NeuroBoneEditor/UI/Windows/MainWindow/Tabs` | One file per tab. `SculptTab*.cs` holds NeuroSculpt (`.Picture` = its 3D view). `NeuroLinkTab.cs`, `Templates/`. |
 | `NeuroBoneEditor/UI/Windows/Controls/NeuroStyle.cs` | Colors, buttons and notes used by every tab. Use these instead of making new ones. |
 | `NeuroBoneEditor/UI/Windows/NeuroChangeLog.cs` | The patch notes shown in the plugin. |
-| `NeuroBoneEditor/Features/Sculpt` | Sculpting and clothes fitting. `SculptMesh` = the joined body, `SculptField` = carries a sculpt over to other models, `SculptFit` = fits clothes, `SculptSize` = finds the closest size, `SculptLive` = talks to Penumbra and the game, `SculptModelWriter` / `ModOptionWriter` = save fitted models into a mod. |
+| `NeuroBoneEditor/Features/Sculpt` | Sculpting. `SculptMesh` = the joined body, `SculptField` = carries a sculpt over to other models, `SculptLive` = talks to Penumbra and the game, `SculptModelWriter` = writes the sculpted models. |
 | `NeuroBoneEditor/Features/ModelMeshLoader.cs` | Reads game models (.mdl) for the 3D views. |
 | `NeuroBoneEditor/Features/MeshRasterizer.cs` | Draws the 3D views (no GPU, draws into a picture). `SeeThrough.cs` = see-through parts such as lashes and hair. |
-| `NeuroBoneEditor/Features/Sculpt/StitchWriter.cs` | NeuroStitch: makes the new mod (materials, textures, what the game must know about items). `ModelJoiner.cs` = two models into one, at most 10 materials. The page is `SculptTab.Stitch.cs`. |
 | `NeuroBoneEditor/Features/BoneSkeletonReader.cs` | Reads bones, colors and shown parts from the live game character. |
-| `NeuroBoneEditor/Features/Posing` | The Pose Editor. |
+| `NeuroBoneEditor/Features/Posing` | The gizmo of the 3D view. |
 | `NeuroBoneEditor/Armatures`, `Profiles`, `Templates`, `Api` | Mostly from Customize+: bones, profiles, templates and the IPC for other plugins. Change these as little as possible. |
 | `submodules/` | Penumbra, Luna and other libraries. Never change them here. |
 
 ## Rules that keep it working
-- **Game thread:** game memory (characters, models) may only be read on the game's main thread. Loading and fitting run in the background and only work on copies.
+- **Game thread:** game memory (characters, models) may only be read on the game's main thread. Loading and sculpting run in the background and only work on copies.
 - **3D views:** pictures are drawn in the background (`PosedPicture.cs`, `SculptTab.Picture.cs`). When the window closes, `MainWindow.OnClose` calls `Rest()` of each tab after ten seconds, which lets go of all models. A new field that holds a model has to be cleared there too.
 - **No `stackalloc` inside a loop.** It keeps taking stack until the method ends and can crash the game. Make it once before the loop. The build warns about it as CA2014: keep that warning at zero.
-- **Penumbra:** settings of mods are changed through `SculptLive` only, so the view, the size list and Penumbra stay the same.
 - **Saved files:** do not change what an existing enum value means; settings and presets are saved with these numbers.
 - **Texts in the UI:** short and in simple English.
 

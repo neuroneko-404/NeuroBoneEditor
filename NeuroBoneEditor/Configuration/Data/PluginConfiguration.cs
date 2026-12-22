@@ -86,7 +86,7 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
     public class EditorConfigurationEntries
     {
         /// <summary>
-        /// Hides root position from the UI. DOES NOT DISABLE LOADING IT FROM THE CONFIG!
+        /// Off: the root bone is not in the editor, and own templates can not move it. Its size always counts.
         /// </summary>
         public bool RootPositionEditingEnabled { get; set; } = false;
 

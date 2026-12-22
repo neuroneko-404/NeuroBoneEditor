@@ -101,12 +101,8 @@ public static class ServiceManagerBuilder
             .AddSingleton<NeuroLinkLogin>()
             .AddSingleton<NeuroLinkTab>()
             .AddSingleton<SculptPresetStore>()
-            .AddSingleton<ClothesStore>()
             .AddSingleton<SculptLive>()
             .AddSingleton<SculptTab>()
-            .AddSingleton<RefitterTab>()
-            .AddSingleton<NeuroStitchTab>()
-            .AddSingleton<PoseTab>()
             //.AddSingleton<ProfileFileSystemSelector>()
             .AddSingleton<ProfilePanel>()
             // /profile

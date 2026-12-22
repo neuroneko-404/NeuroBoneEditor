@@ -32,7 +32,9 @@ public sealed class TemplateFileSystemDrawer : FileSystemDrawer<TemplateFileSyst
         PoseFileBoneLoader poseFileBoneLoader,
         PluginConfiguration configuration,
         ColorsService colorsService,
-        ProfileManager profileManager)
+        ProfileManager profileManager,
+        Armatures.Services.ArmatureManager armatureManager,
+        Dalamud.Plugin.Services.IObjectTable objects)
         : base(messager, fileSystem, new TemplateFilter(configuration, profileManager))
     {
         TemplateChanged = templateChanged;
@@ -43,7 +45,7 @@ public sealed class TemplateFileSystemDrawer : FileSystemDrawer<TemplateFileSyst
         ProfileManager = profileManager;
 
         Footer.Buttons.AddButton(new NewTemplateButton(templateManager, editorManager, popupSystem), 1000);
-        Footer.Buttons.AddButton(new AnamnesisImportButton(templateManager, editorManager, popupSystem, messager, poseFileBoneLoader, fileDialogManager), 800);
+        Footer.Buttons.AddButton(new AnamnesisImportButton(templateManager, editorManager, popupSystem, messager, poseFileBoneLoader, fileDialogManager, armatureManager, objects), 800);
         Footer.Buttons.AddButton(new ImportTemplateButton(templateManager, editorManager, popupSystem), 800);
         Footer.Buttons.AddButton(new DuplicateTemplateButton(fileSystem, templateManager, editorManager, popupSystem), 700);
         Footer.Buttons.AddButton(new DeleteTemplateButton(fileSystem, templateManager, editorManager, popupSystem, configuration), -100);

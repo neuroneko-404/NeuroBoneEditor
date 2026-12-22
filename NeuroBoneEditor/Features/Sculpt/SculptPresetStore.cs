@@ -62,12 +62,6 @@ public sealed class SculptPreset
             _later = shape;
         Revision++;
     }
-
-    /// <summary>Only in files of version 0.1.1.6. Clothes have their own files now, see <see cref="ClothesStore"/>.</summary>
-    public List<SculptItem> Items { get; set; } = new();
-
-    public bool ShouldSerializeItems()
-        => Items.Count > 0;
 }
 
 /// <summary>What is remembered for the NeuroSculpt tab as a whole.</summary>
@@ -81,26 +75,23 @@ public sealed class SculptSettings
     public Guid Shown { get; set; }
     public bool ShowAfterRestart { get; set; }
 
-    /// <summary>The saved clothes that are open in the view.</summary>
-    public List<Guid> OpenClothes { get; set; } = new();
-
-    /// <summary>The saved clothes that are on the character. The first one wins if two change the same thing.</summary>
-    public List<Guid> ShownClothes { get; set; } = new();
-
-    /// <summary>How far above the skin fitted clothes lie, in mm.</summary>
-    public float FitGap { get; set; } = 2f;
-
-    /// <summary>How much loose clothes are pulled in, from 0 to 100.</summary>
-    public float FitSnug { get; set; } = 50f;
-
-    /// <summary>How much fitted clothes keep the folds and lines their maker gave them, from 0 to 100.</summary>
-    [JsonProperty("FitOriginalLook")]
-    public float FitOriginal { get; set; } = 100f;
     public bool ClothesFollow { get; set; } = true;
+
+    /// <summary>Not used here any more: Neuro Stitch reads which clothes were still open.</summary>
+    public List<Guid>? OpenClothes { get; set; }
+
+    public bool ShouldSerializeOpenClothes()
+        => OpenClothes != null;
 
     /// <summary>Show the tools and settings most people never need.</summary>
     public bool Advanced { get; set; }
     public bool Mirror { get; set; } = true;
+
+    /// <summary>Show the body in the view with bone edits: those of <see cref="ViewTemplate"/>, or what is on the character now.</summary>
+    public bool ShowTemplates { get; set; } = true;
+
+    /// <summary>The template that was picked for the view, or empty for what is on the character now.</summary>
+    public Guid ViewTemplate { get; set; }
     public float BrushSize { get; set; } = 60f;
     public float PullSpeed { get; set; } = 10f;
     public float SmoothStrength { get; set; } = 30f;
@@ -219,10 +210,6 @@ public sealed class SculptPresetStore
             _logger.Error($"Saving a sculpt failed: {ex}");
         }
     }
-
-    /// <summary>Keeps the file as it is now next to the new one.</summary>
-    public void KeepCopy(SculptPreset preset)
-        => File.Copy(FileOf(preset), FileOf(preset) + ".before-clothes", true);
 
     public void SaveSettings()
         => Write(_logger, _settingsFile, Settings);

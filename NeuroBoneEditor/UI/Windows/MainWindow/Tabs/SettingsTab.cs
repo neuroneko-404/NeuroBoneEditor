@@ -233,7 +233,7 @@ public class SettingsTab : ITab<MainTabType>
 
         var notDummy = _configuration.UISettings.DeleteWithoutAsking;
         if (CtrlHelper.CheckboxWithTextAndHelp("##deletewithoutasking", "I'm not a dummy: delete without asking",
-                "Delete buttons delete on the first click: no \"Sure?\" and no keys to hold.\nThis is everywhere in the plugin: templates, profiles, presets, sculpts and saved clothes.\nWhat is deleted cannot be brought back.", ref notDummy))
+                "Delete buttons delete on the first click: no \"Sure?\" and no keys to hold.\nThis is everywhere in the plugin: templates, profiles, presets and sculpts.\nWhat is deleted cannot be brought back.", ref notDummy))
         {
             _configuration.UISettings.DeleteWithoutAsking = notDummy;
             _configuration.Save();
@@ -384,10 +384,11 @@ public class SettingsTab : ITab<MainTabType>
     {
         var isChecked = _configuration.EditorConfiguration.RootPositionEditingEnabled;
         if (CtrlHelper.CheckboxWithTextAndHelp("##rootpos", "Root editing",
-                "Enables ability to edit the root bones.", ref isChecked))
+                "The root bone moves your whole character.\nOff: templates can not move it, also not the ones that try to, so Simple Heels keeps working. Your overall size still counts.\nOn: you can edit it, and templates can move your character. Simple Heels can stop working then.", ref isChecked))
         {
             _configuration.EditorConfiguration.RootPositionEditingEnabled = isChecked;
             _configuration.Save();
+            _armatureManager.RebindAllArmatures();
         }
     }
 

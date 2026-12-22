@@ -18,16 +18,12 @@ Questions are answered in the [FAQ](docs/FAQ.md).
 ## What it can do
 - NeuroTemplates: click a dot on your character and move, rotate or scale it
 - NeuroSculpt: shape your body, face, ears, tail and hair with brushes
-- NeuroFit: fits clothing mods to your own body (start with the size closest to yours)
-- NeuroStitch: stitch pieces of different mods (clothes, hats, ears, tails) into one new mod
-- Save fitted clothes as a new option in the mod, with your own Hide toggles
-- NeuroPose: grab, edit and save poses and expressions
 - NeuroLink: one preset for your whole look
 - Pick a NeuroLink preset per character for when you log in
 - Copies your Customize+ profiles and Dynamic Bridge presets
 - Copy and paste edits per body part
 
-Sculpting and clothes fitting are experimental, so back up your mods first.
+Sculpting is experimental, so back up your mods first.
 
 
 <img width="1465" height="1346" alt="image" src="https://github.com/user-attachments/assets/0cfe83c9-8118-459c-9bc2-2aa6ed44a7c4" /> <img width="1468" height="1352" alt="image" src="https://github.com/user-attachments/assets/712c6545-c573-473b-98da-a73e2581572f" />

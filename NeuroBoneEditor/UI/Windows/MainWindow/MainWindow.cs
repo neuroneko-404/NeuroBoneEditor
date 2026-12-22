@@ -50,12 +50,11 @@ public class MainWindow : LunaWindow, IDisposable
         PenumbraIpcHandler penumbraIpcHandler,
         Dalamud.Plugin.Services.IFramework framework,
         SculptTab sculpt,
-        PoseTab pose,
         BoneEditorPanel bones
         ) : base($"Neuro Bone Editor {VersionHelper.Version}###CPlusMainWindow")
     {
         _mainTabBar = mainTabBar;
-        (_framework, _rests) = (framework, [sculpt.Rest, pose.Rest, bones.Rest]);
+        (_framework, _rests) = (framework, [sculpt.Rest, bones.Rest]);
 
         _pluginStateBlock = pluginStateBlock;
 
@@ -240,7 +239,4 @@ public enum MainTabType
     StateMonitoring = 4,
     NeuroLink = 5,
     Sculpt = 6,
-    Pose = 7,
-    Refitter = 8,
-    Stitch = 9,
 }

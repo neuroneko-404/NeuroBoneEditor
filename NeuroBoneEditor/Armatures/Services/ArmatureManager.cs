@@ -30,6 +30,7 @@ public unsafe sealed class ArmatureManager : IDisposable
     private readonly GPoseService _gposeService;
     private readonly ArmatureChanged _event;
     private readonly EmoteService _emoteService;
+    private readonly Configuration.Data.PluginConfiguration _configuration;
 
     /// <summary>
     /// This is a movement flag for every object. Used to prevent calls to ApplyRootTranslation from both movement and render hooks.
@@ -51,8 +52,10 @@ public unsafe sealed class ArmatureManager : IDisposable
         ActorManager actorManager,
         GPoseService gposeService,
         ArmatureChanged @event,
-        EmoteService emoteService)
+        EmoteService emoteService,
+        Configuration.Data.PluginConfiguration configuration)
     {
+        _configuration = configuration;
         _profileManager = profileManager;
         _objectTable = objectTable;
         _gameObjectService = gameObjectService;
@@ -84,11 +87,33 @@ public unsafe sealed class ArmatureManager : IDisposable
         try
         {
             RefreshArmatures();
+            RunBeforeEdits();
             ApplyArmatureTransforms();
         }
         catch (Exception ex)
         {
             _logger.Error($"Exception while rendering armatures:\n\t{ex}");
+        }
+    }
+
+    private Action? _beforeEdits;
+
+    /// <summary>Runs once in the next frame, when characters are as the game animates them and have no edits yet.</summary>
+    public void BeforeEdits(Action action)
+        => System.Threading.Interlocked.Exchange(ref _beforeEdits, action);
+
+    private void RunBeforeEdits()
+    {
+        if (System.Threading.Interlocked.Exchange(ref _beforeEdits, null) is not { } action)
+            return;
+
+        try
+        {
+            action();
+        }
+        catch (Exception ex)
+        {
+            _logger.Error($"Could not read a character without edits: {ex}");
         }
     }
 
@@ -376,6 +401,10 @@ public unsafe sealed class ArmatureManager : IDisposable
                 cBase->DrawObject.Object.Position = actor.AsObject->Position;
                 return;
             }
+
+            // Off in the settings: own templates may not move the whole character. What other players send is theirs.
+            if (!_configuration.EditorConfiguration.RootPositionEditingEnabled && !arm.Profile.IsTemporary)
+                return;
 
             //warn: hotpath for characters with n_root edits. IsApproximately might have some performance hit.
             var rootBoneTransform = arm.GetAppliedBoneTransform("n_root");
