@@ -23,7 +23,7 @@ public sealed class SyncHelperWindow : LunaWindow, IDisposable
         _pluginInterface = pluginInterface;
         SizeConstraints = new WindowSizeConstraints
         {
-            MinimumSize = new Vector2(620, 330),
+            MinimumSize = new Vector2(620, 460),
             MaximumSize = new Vector2(1200, 900),
         };
         _helper.SetupNeeded += OnSetupNeeded;
@@ -72,6 +72,7 @@ public sealed class SyncHelperWindow : LunaWindow, IDisposable
             case SyncHelperService.HelperState.On:
                 Im.TextWrapped("Done, it is on. You do not need to install or turn on anything else."u8);
                 Im.TextWrapped("Disconnect and connect Lightless once. Your friend needs \"Done\" here too."u8);
+                DrawKeepOn();
                 return;
             case SyncHelperService.HelperState.Off:
                 Im.TextWrapped("Almost done: Neuro Sync Helper is installed, but it is off."u8);
@@ -110,10 +111,22 @@ public sealed class SyncHelperWindow : LunaWindow, IDisposable
 
         if (Im.Button("2. Open the Dalamud settings"u8))
             _pluginInterface.OpenDalamudSettingsTo(SettingsOpenKind.Experimental);
-        Im.TextWrapped("3. There, tick \"Enable Developer Mode\" and leave it on. Without it you do not see the next box."u8);
+        Im.TextWrapped("3. There, tick \"Enable Developer Mode\". Without it you do not see the next box."u8);
         Im.TextWrapped("4. Right below that is \"Dev Plugin Locations\". Click the empty box there and press Ctrl+V."u8);
         Im.TextWrapped("    Not in the box under \"Custom Plugin Repositories\": that one is for website links."u8);
         Im.TextWrapped("5. Press the + next to it, then the save button at the bottom right."u8);
         Im.TextWrapped("6. Come back here and wait 10 seconds. It turns on by itself and says \"Done\"."u8);
+        Im.Line.New();
+        DrawKeepOn();
+    }
+
+    /// <summary>What has to stay as it is afterwards.</summary>
+    private static void DrawKeepOn()
+    {
+        Im.TextWrapped("Good to know:"u8);
+        Im.TextWrapped("- Leave \"Enable Developer Mode\" on. If you turn it off, this stops working the next time you start the game."u8);
+        Im.TextWrapped("- Leave the path in \"Dev Plugin Locations\", and leave Neuro Sync Helper on in the plugin list."u8);
+        Im.TextWrapped("- Keep Customize+ off. Neuro Bone Editor replaces it."u8);
+        Im.TextWrapped("- You only do this once. Updates of Neuro Bone Editor do not change it."u8);
     }
 }
