@@ -15,6 +15,8 @@ namespace NeuroBoneEditor.UI.Windows.MainWindow;
 
 public class MainWindow : LunaWindow, IDisposable
 {
+    private static readonly Vector2 MinimumSize = new(700, 675);
+
     private readonly PluginStateBlock _pluginStateBlock;
 
     private readonly TemplateEditorManager _templateEditorManager;
@@ -68,12 +70,6 @@ public class MainWindow : LunaWindow, IDisposable
         _penumbraIpcHander = penumbraIpcHandler;
         _penumbraIpcHander.DrawSettingsSection += _mainTabBar.Settings.DrawPenumbraIntegrationSettings;
 
-        SizeConstraints = new WindowSizeConstraints()
-        {
-            MinimumSize = new Vector2(700, 675),
-            MaximumSize = Im.Viewport.Main.Size,
-        };
-
         IsOpen = configuration.UISettings.OpenWindowAtStart;
 
         //override some Luna settings
@@ -87,6 +83,17 @@ public class MainWindow : LunaWindow, IDisposable
         _templateEditorEvent.Unsubscribe(OnTemplateEditorEvent);
 
         _penumbraIpcHander.DrawSettingsSection -= _mainTabBar.Settings.DrawPenumbraIntegrationSettings;
+    }
+
+    /// <summary>As big as the game is now. At the start of the game its window is often still small, and it can move to another screen later.</summary>
+    public override void PreOpenCheck()
+    {
+        base.PreOpenCheck();
+        SizeConstraints = new WindowSizeConstraints
+        {
+            MinimumSize = MinimumSize,
+            MaximumSize = Vector2.Max(MinimumSize, Im.Viewport.Main.Size),
+        };
     }
 
     public override void Draw()
