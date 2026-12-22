@@ -70,6 +70,10 @@ public sealed class SyncHelperService : IDisposable
         _next = DateTime.UtcNow;
     }
 
+    /// <summary>In the settings folder, which stays the same after updates.</summary>
+    private string HelperFolder
+        => Path.Combine(_pluginInterface.ConfigDirectory.FullName, "sync helper");
+
     private void OnUpdate(IFramework _)
     {
         if (DateTime.UtcNow < _next)
@@ -101,7 +105,8 @@ public sealed class SyncHelperService : IDisposable
             : !helperThere ? HelperState.Missing
             : helperOn ? HelperState.On : HelperState.Off;
         LightlessOn = lightlessOn;
-        if (State == HelperState.Missing && lightlessOn && HelperFile == null && !_triedFiles)
+        // Also when it is there already: then it only gets the newest version, used from the next start of the game.
+        if (!_triedFiles && (State == HelperState.Missing ? lightlessOn : File.Exists(Path.Combine(HelperFolder, "CustomizePlus.dll"))))
             PrepareFiles();
         AskOnce();
 
@@ -137,15 +142,23 @@ public sealed class SyncHelperService : IDisposable
         try
         {
             var source = Path.Combine(_pluginInterface.AssemblyLocation.DirectoryName!, "sync helper");
-            var target = Path.Combine(_pluginInterface.ConfigDirectory.FullName, "sync helper");
+            var target = HelperFolder;
             Directory.CreateDirectory(target);
             foreach (var name in new[] { "CustomizePlus.json", "CustomizePlus.dll" })
-                File.Copy(Path.Combine(source, name), Path.Combine(target, name), true);
+            {
+                var (from, to) = (Path.Combine(source, name), Path.Combine(target, name));
+                if (!File.Exists(to) || !File.ReadAllBytes(from).AsSpan().SequenceEqual(File.ReadAllBytes(to)))
+                    File.Copy(from, to, true);
+            }
+
             HelperFile = Path.Combine(target, "CustomizePlus.dll");
         }
         catch (Exception ex)
         {
             _logger.Warning($"Could not put Neuro Sync Helper in the settings folder: {ex.Message}");
+            // An older one that is there already works just as well.
+            if (File.Exists(Path.Combine(HelperFolder, "CustomizePlus.dll")))
+                HelperFile = Path.Combine(HelperFolder, "CustomizePlus.dll");
         }
     }
 

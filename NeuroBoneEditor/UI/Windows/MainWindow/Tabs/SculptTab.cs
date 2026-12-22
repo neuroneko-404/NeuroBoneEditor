@@ -838,14 +838,13 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         var overGizmo = gizmo && _gizmo.IsOver(mouse);
         if (pressed && overGizmo)
         {
-            _gizmo.Press(mouse, _spot >= 0 && !_loading);
+            pressed = !_gizmo.Press(mouse, _spot >= 0 && !_loading);
             _tool = _gizmo.Mode switch { PoseGizmoMode.Position => SculptTool.Move, PoseGizmoMode.Rotation => SculptTool.Rotate, _ => SculptTool.Scale };
             if (_gizmo.IsDragging)
             {
                 _strokeBack = BackAt(mesh, _spot);
                 StartStroke(mesh, mesh.Current[_spot], groups);
             }
-            pressed = false;
         }
         else if (_gizmo.IsDragging && delta != Vector2.Zero)
         {
@@ -911,7 +910,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
             if (pressed)
             {
-                if (hit is { } start && !Im.Io.KeyAlt && !_loading)
+                if (hit is { } start && !overGizmo && !Im.Io.KeyAlt && !_loading)
                 {
                     if (UsesGizmo)
                         _spot = mesh.SpotAt(start, facing);

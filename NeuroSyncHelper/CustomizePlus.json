@@ -5,5 +5,10 @@
   "Description": "Does nothing by itself. Lightless only sends body shapes when a plugin with the internal name CustomizePlus is on. Neuro Bone Editor answers the questions. This is not Customize+. Turn it off if you use the real Customize+.",
   "InternalName": "CustomizePlus",
   "ApplicableVersion": "any",
-  "AssemblyVersion": "0.0.0.1"
+  "AssemblyVersion": "0.0.0.2",
+  "Tags": [
+    "lightless",
+    "sync",
+    "neuro bone editor"
+  ]
 }

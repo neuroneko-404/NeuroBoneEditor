@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>CustomizePlus</AssemblyName>
     <RootNamespace>NeuroSyncHelper</RootNamespace>
-    <Version>0.0.0.1</Version>
+    <Version>0.0.0.2</Version>
     <OutputPath>bin\$(Configuration)\</OutputPath>
     <Use_DalamudPackager>false</Use_DalamudPackager>
   </PropertyGroup>
