@@ -12,7 +12,7 @@ Type `/neuro` in the game chat.
 Yes. The first time it starts, Neuro Bone Editor copies them into a folder called "Customize+", switched off. Your originals are not changed.
 
 ### Where are NeuroFit and NeuroStitch?
-Editing clothes and stitching mods is now its own plugin: Neuro Stitch. Everything you saved in your mods stays and keeps working.
+Editing clothes and stitching mods is now its own plugin: [Neuro Stitch](https://github.com/neuroneko-404/NeuroStitch). Everything you saved in your mods stays and keeps working.
 
 ### Where are the backups?
 Close the game and look in the XIVLauncher folder under `backups/NeuroBoneEditor`. On Windows that is `%appdata%\XIVLauncher\backups\NeuroBoneEditor`.
