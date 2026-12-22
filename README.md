@@ -27,7 +27,7 @@ Questions are answered in the [FAQ](docs/FAQ.md).
 - Brush clothes: pull out, push in, smooth and more
 - Move, turn or resize parts, like a bow
 - Hide parts and make toggles for them
-- Stitch pieces of different mods into one new mod
+- Stitch pieces of different mods, or merge whole mods and upscales, into one new mod
 - Saves in the mod, so it works in Penumbra without the plugin
 
 ### How is Neuro Bone Editor different from Customize+?
