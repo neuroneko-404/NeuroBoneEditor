@@ -43,7 +43,8 @@ public class NeuroChangeLog
         Add0_2_1_0,
         Add0_2_1_1,
         Add0_2_1_2,
-        Add0_2_1_3
+        Add0_2_1_3,
+        Add0_2_1_4
     };
 
     private readonly PluginConfiguration _configuration;
@@ -511,4 +512,11 @@ public class NeuroChangeLog
         => log.NextVersion("Version 0.2.1.3 - Clear steps for Lightless"u8)
             .RegisterEntry("New: a popup shows how to turn on body shapes in Lightless. It opens once every start of the game, until it is done or you press Do not ask again."u8)
             .RegisterEntry("Fixed: the steps did not say that you first need to tick Enable Developer Mode in the Dalamud settings."u8);
+
+    private static void Add0_2_1_4(Changelog log)
+        => log.NextVersion("Version 0.2.1.4 - Small fixes"u8)
+            .RegisterEntry("Fixed: in NeuroSculpt, dragging next to the arrows in the corner did nothing. Now it turns the view."u8)
+            .RegisterEntry("Fixed: Neuro Sync Helper gave warnings in Dalamud. Its buttons now open this plugin."u8)
+            .RegisterEntry("New versions of Neuro Sync Helper now come along with this plugin."u8)
+            .RegisterEntry("The Lightless steps now say what has to stay on."u8);
 }
