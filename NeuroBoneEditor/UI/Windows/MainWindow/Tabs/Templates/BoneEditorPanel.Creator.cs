@@ -1,6 +1,9 @@
 using NeuroBoneEditor.Armatures.Data;
 using NeuroBoneEditor.Core.Data;
 using NeuroBoneEditor.Core.Helpers;
+using NeuroBoneEditor.UI.Windows.Controls;
+using NeuroBoneEditor.Templates.Data;
+using Dalamud.Interface.Utility;
 using Dalamud.Interface;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
@@ -26,13 +29,47 @@ public partial class BoneEditorPanel
             _ => family == BoneData.BoneFamily.Tail
         };
 
+    public bool IsCreatorView
+        => _creatorView;
+
+    /// <summary>One button for every body part, with how many of its bones this template changes.</summary>
+    /// <returns>Whether one was clicked. That part is then the open one.</returns>
+    public bool DrawPartChoice(Template template)
+    {
+        var clicked = false;
+        // All on one row over the whole width, or on more rows if the names would not fit.
+        var room = Im.ContentRegion.Available.X;
+        var count = CreatorPartNames.Length;
+        var width = MathF.Max(NeuroStyle.RoomFor(10, 80f), MathF.Floor((room - (count - 1) * Im.Style.ItemSpacing.X) / count));
+        var edge = Im.Cursor.ScreenPosition.X + room + 1f;
+        using var style = Im.Style.Push(ImStyleDouble.ButtonTextAlign, new Vector2(0.5f, 0.5f))
+            .Push(ImStyleSingle.FrameRounding, 6f * ImGuiHelpers.GlobalScale);
+        for (var i = 0; i < CreatorPartNames.Length; i++)
+        {
+            var changed = 0;
+            foreach (var (bone, transform) in template.Bones)
+            {
+                if (transform.IsEdited() && InCreatorPart(i, BoneData.GetBoneFamily(bone)))
+                    changed++;
+            }
+
+            if (FlowButton(changed > 0 ? $"{CreatorPartNames[i]} ({changed})" : CreatorPartNames[i], $"start_{i}", i == 0 ? float.MinValue : edge, changed > 0 ? NeuroStyle.Choice : null, width))
+                (_creatorPart, clicked) = (i, true);
+            Im.Tooltip.OnHover(changed == 0 ? "Not changed yet. Click to start editing here."
+                : changed == 1 ? "1 bone is changed. Click to start editing here."
+                : $"{changed} bones are changed. Click to start editing here.", HoveredFlags.AllowWhenDisabled);
+        }
+
+        return clicked;
+    }
+
     private void DrawCreator()
     {
         if (!_isUnlocked)
         {
-            Im.TextWrapped(IsEditorActive && !IsCharacterFound
-                ? "Your character is not loaded. You can pick another one under Options, Change preview character."
-                : "Press Start bone editing and make sure your character is loaded to use the creator.");
+            // Before editing, the template panel shows what is in the template.
+            if (IsEditorActive && !IsCharacterFound)
+                Im.TextWrapped("Your character is not loaded. You can pick another one under Options, Change preview character."u8);
             return;
         }
 
@@ -43,6 +80,19 @@ public partial class BoneEditorPanel
         }
 
         _viewDragging = false;
+        // In the 3D view these are below the arrows.
+        foreach (var (mode, label) in GizmoModes)
+        {
+            if (mode != GizmoModes[0].Mode)
+                Im.Line.Same();
+            if (!NeuroStyle.Button(label, $"mode{label}", _editingAttribute == mode ? NeuroStyle.Selected : NeuroStyle.Choice, new Vector2(NeuroStyle.RoomFor(10, 100f), 0)))
+                continue;
+
+            _editingAttribute = mode;
+            _configuration.EditorConfiguration.EditorMode = mode;
+            _configuration.Save();
+        }
+
         if (_editorManager.EditorProfile == null || _editorManager.EditorProfile.Armatures.Count == 0)
         {
             Im.Text("No character loaded."u8);

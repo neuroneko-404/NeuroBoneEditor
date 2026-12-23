@@ -14,7 +14,21 @@ namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
 
 public partial class BoneEditorPanel
 {
+    /// <summary>Goes on behind the last button, or on the next line when the window is too narrow for one more.</summary>
+    private static void SameLineIfRoom(float width)
+    {
+        Im.Line.Same();
+        if (Im.ContentRegion.Available.X < width)
+            Im.Line.New();
+    }
+
     private bool DrawEditorHeader()
+    {
+        DrawPreviewCharacter();
+        return DrawEditorModes();
+    }
+
+    private void DrawPreviewCharacter()
     {
         string characterText = null!;
 
@@ -52,17 +66,17 @@ public partial class BoneEditorPanel
                     Im.Line.Same();
                     _actorAssignmentUi.DrawPlayerInput(width.X / 2);
 
-                    var buttonWidth = new Vector2(165 * ImGuiHelpers.GlobalScale - Im.Style.ItemSpacing.X / 2, 0);
+                    var buttonWidth = new Vector2(NeuroStyle.RoomFor("Apply to current character".Length, 165f), 0);
 
                     if (UiHelpers.DrawDisabledButton("Apply to player character", buttonWidth, "Shows your edits on the player you entered above.\nThis is only to look at while editing.", !_actorAssignmentUi.CanSetPlayer))
                         _editorManager.ChangeEditorCharacter(_actorAssignmentUi.PlayerIdentifier);
 
-                    Im.Line.Same();
+                    SameLineIfRoom(buttonWidth.X);
 
                     if (UiHelpers.DrawDisabledButton("Apply to retainer", buttonWidth, "Shows your edits on the retainer whose name you entered above.\nThis is only to look at while editing.", !_actorAssignmentUi.CanSetRetainer))
                         _editorManager.ChangeEditorCharacter(_actorAssignmentUi.RetainerIdentifier);
 
-                    Im.Line.Same();
+                    SameLineIfRoom(buttonWidth.X);
 
                     if (UiHelpers.DrawDisabledButton("Apply to mannequin", buttonWidth, "Shows your edits on the mannequin whose name you entered above.\nThis is only to look at while editing.", !_actorAssignmentUi.CanSetMannequin))
                         _editorManager.ChangeEditorCharacter(_actorAssignmentUi.MannequinIdentifier);
@@ -86,7 +100,10 @@ public partial class BoneEditorPanel
         }
 
         Im.Separator();
+    }
 
+    private bool DrawEditorModes()
+    {
         using (var table = Im.Table.Begin("BoneEditorMenu"u8, 2))
         {
             if (!table)
@@ -161,14 +178,19 @@ public partial class BoneEditorPanel
 
             Im.Table.NextColumn();
 
-            if (Im.Slider("##Precision"u8, ref _precision, $"{_precision} Place{(_precision == 1 ? string.Empty : "s")}", 0, 6))
-            {
-                _configuration.EditorConfiguration.EditorValuesPrecision = _precision;
-                _configuration.Save();
-            }
-            CtrlHelper.AddHoverText("How many digits you see after the dot in the numbers, for example 1.250 with 3.\nLeave it at 3 if unsure.");
+            DrawPrecision();
         }
 
         return true;
+    }
+
+    private void DrawPrecision()
+    {
+        if (Im.Slider("##Precision"u8, ref _precision, $"{_precision} Place{(_precision == 1 ? string.Empty : "s")}", 0, 6))
+        {
+            _configuration.EditorConfiguration.EditorValuesPrecision = _precision;
+            _configuration.Save();
+        }
+        CtrlHelper.AddHoverText("How many digits you see after the dot in the numbers, for example 1.250 with 3.\nLeave it at 3 if unsure.");
     }
 }

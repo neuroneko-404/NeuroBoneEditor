@@ -51,6 +51,19 @@ public sealed partial class SculptTab
             return this;
         }
 
+        /// <summary>The body without the sculpt.</summary>
+        public Copied TakeUntouched(SculptMesh mesh)
+        {
+            if (IsNew(mesh, -1, mesh.Base.Length))
+            {
+                Offsets = new Vector3[Places.Length];
+                for (var v = 0; v < Places.Length; v++)
+                    (Places[v], Normals[v]) = (mesh.Base[v], mesh.BaseNormals[v]);
+            }
+
+            return this;
+        }
+
         private bool IsNew(object of, int version, int count)
         {
             if (_state == (of, version))
@@ -79,6 +92,7 @@ public sealed partial class SculptTab
         public bool[]? Picked { get; init; }
         public int[]? Pointed { get; init; }
         public int Look { get; init; }
+        public bool Protecting { get; init; }
         public StillPose? Still { get; init; }
     }
 
@@ -94,6 +108,7 @@ public sealed partial class SculptTab
 
     // Used by the window, and only while nothing is being drawn.
     private Copied _bodyCopy = new();
+    private Copied _untouchedCopy = new();
 
     // Used in the background only.
     private Vector3[] _corners = [];
@@ -139,6 +154,7 @@ public sealed partial class SculptTab
 
         DisposePictures();
         (_canvas, _nextCanvas, _drawing, _bodyCopy) = (new Canvas(), new Canvas(), null, new Copied());
+        _untouchedCopy = new Copied();
         _drawn.Clear();
         _looks.Clear();
         (_corners, _colors, _glow, _glowMirror) = ([], [], [], []);
@@ -189,6 +205,8 @@ public sealed partial class SculptTab
         hash.Add(Settings.BrushSize);
         hash.Add(Settings.Mirror);
         hash.Add(_tool);
+        hash.Add(mesh.Hardness);
+        hash.Add(_showUntouched);
         hash.Add(_lit);
         hash.Add(_litBit);
         hash.Add(_pickedVersion);
@@ -213,7 +231,7 @@ public sealed partial class SculptTab
 
     private Scene MakeScene(SculptMesh mesh, int width, int height, float detail, Matrix4x4 view, Vector3? brush, Vector3 toViewer, Vector3 brushFacing, StillPose? still)
     {
-        var body = _bodyCopy.Take(mesh);
+        var body = _showUntouched ? _untouchedCopy.TakeUntouched(mesh) : _bodyCopy.Take(mesh);
         return new Scene(mesh, body, width, height, detail, view, toViewer)
         {
             Brush = brush,
@@ -231,6 +249,7 @@ public sealed partial class SculptTab
             Pointed = _lit == SculptGroup.None && _litBit < 0 ? _pointed : null,
             Look = _configuration.UISettings.PolygonLook,
             Still = still,
+            Protecting = _tool == SculptTool.Protect,
         };
     }
 
@@ -250,13 +269,14 @@ public sealed partial class SculptTab
         if (scene.Brush is { } spot)
         {
             Vector3? facing = scene.BrushFacing is { } way ? SculptMesh.FacingAt(spot, way, scene.Body.Places, scene.Body.Normals) : null;
-            mesh.Weigh(_glow, spot, scene.Radius, facing, scene.Shown, scene.Body.Places, scene.Body.Normals);
+            mesh.Weigh(_glow, spot, scene.Radius, facing, scene.Shown, scene.Body.Places, scene.Body.Normals, scene.Protecting);
             if (scene.Mirror)
-                mesh.Weigh(_glowMirror, spot with { X = -spot.X }, scene.Radius, facing is { } f ? f with { X = -f.X } : null, scene.Shown, scene.Body.Places, scene.Body.Normals);
+                mesh.Weigh(_glowMirror, spot with { X = -spot.X }, scene.Radius, facing is { } f ? f with { X = -f.X } : null, scene.Shown, scene.Body.Places, scene.Body.Normals, scene.Protecting);
         }
 
         var lit = scene.LitBit >= 0 && scene.LitBit < mesh.Pieces.Count ? mesh.Pieces[scene.LitBit].Indices.ToHashSet() : null;
         var pointed = scene.Pointed?.ToHashSet();
+        var safe = mesh.Safe;
         var (current, normals, offsets) = (scene.Body.Places, scene.Body.Normals, scene.Body.Offsets);
         if (scene.Still is { } still)
         {
@@ -274,6 +294,8 @@ public sealed partial class SculptTab
                 var color = new Vector3(0.95f, 0.95f, 1f);
                 if (scene.ShowChanges)
                     color = Vector3.Lerp(color, new Vector3(0.45f, 0.75f, 1f), MathF.Min(0.75f, offsets[v].Length() * 60f));
+                if (safe[v] > 0f)
+                    color = Vector3.Lerp(color, SafeColor, 0.85f * safe[v]);
                 if (scene.AnyLit || lit != null)
                     color = (lit?.Contains(v) ?? (mesh.Groups[v] & scene.LitBody) != 0) ? LitColor : color * Dimmed;
                 else if (scene.Picked != null || pointed != null)

@@ -82,7 +82,7 @@ public abstract class TemplateComboBase : FilterComboBase<TemplateCacheItem>, ID
         using (ImGuiColor.Text.Push(ImGuiColor.Text))
         {
             ret = currentTemplate is null
-                ? base.Draw(label, "Select Template Here..."u8, StringU8.Empty, width, out var result)
+                ? base.Draw(label, "+ Add a template..."u8, StringU8.Empty, width, out var result)
                 : base.Draw(label, _configuration.UISettings.IncognitoMode ? currentTemplate!.Incognito : currentTemplate!.Name, StringU8.Empty, width, out result);
             newSelection = ret ? result.Template : currentTemplate;
         }

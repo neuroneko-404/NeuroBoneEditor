@@ -32,6 +32,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
     private int _quick;
     private string _copied = string.Empty;
     private bool _bridgeRuns;
+    private bool _refresh;
     private long _lastDrawn = long.MinValue / 2;
 
     public NeuroLinkTab(ProfileManager profileManager, NeuroPresetStore store, NeuroLinkPlugins plugins, SculptPresetStore sculpts, NeuroLinkApplier applier, IPlayerState playerState, IObjectTable objectTable, IDalamudPluginInterface pi)
@@ -59,8 +60,9 @@ public partial class NeuroLinkTab : ITab<MainTabType>
     {
         // Opening the tab picks up designs and collections made in the meantime.
         var now = Environment.TickCount64;
-        if (now - _lastDrawn > 1000)
+        if (_refresh || now - _lastDrawn > 1000)
             RefreshLists();
+        _refresh = false;
         _lastDrawn = now;
 
         using var style = Im.Style.Push(ImStyleSingle.FrameRounding, 6f * ImGuiHelpers.GlobalScale)
@@ -224,37 +226,82 @@ public partial class NeuroLinkTab : ITab<MainTabType>
         // Fields remember what is typed in them by this ID, so every preset needs its own.
         using var id = Im.Id.Push(_store.Presets.IndexOf(preset));
 
-        Im.Text("Preset name"u8);
-        var name = preset.Name;
-        Im.Item.SetNextWidthFull();
-        if (Im.Input.Text("##name"u8, ref name, "Preset name..."u8, maxLength: 64))
+        // The name and what you do most, together at the top.
+        var applyWidth = NeuroStyle.RoomFor(24, 200f);
+        using (Im.Style.Push(ImStyleDouble.FramePadding, Im.Style.FramePadding + new Vector2(0, (ButtonHeight - Im.Style.FrameHeight) * 0.5f)))
         {
-            preset.Name = name;
-            _store.Save();
+            var name = preset.Name;
+            Im.Item.SetNextWidth(MathF.Max(100f * ImGuiHelpers.GlobalScale, Im.ContentRegion.Available.X - applyWidth - Im.Style.ItemSpacing.X));
+            if (Im.Input.Text("##name"u8, ref name, "Preset name..."u8, maxLength: 64))
+            {
+                preset.Name = name;
+                _store.Save();
+            }
         }
 
+        Im.Line.Same();
+        if (NeuroStyle.Button("Apply to my character", "apply", NeuroStyle.Selected, new Vector2(applyWidth, ButtonHeight)))
+            _applier.Apply(preset);
+        CtrlHelper.AddHoverText("Puts this whole look on your character right now.\nWithout a sculpt in the preset, the sculpt you wear is taken off.\nEverything else you did not pick is left as it is.");
+
+        if (!string.IsNullOrEmpty(_applier.Status))
+            Im.TextWrapped($"{_applier.Status}");
+        if (!string.IsNullOrEmpty(_status))
+            Im.TextWrapped($"{_status}");
         if (preset.Note.Length > 0)
             Im.TextWrapped($"{preset.Note}");
 
+        // Side by side if both fit, and else below each other.
+        if (Im.ContentRegion.Available.X >= 2f * NeuroStyle.RoomFor(44, 360f))
+        {
+            var air = Im.Style.Push(ImStyleDouble.CellPadding, new Vector2(14f * ImGuiHelpers.GlobalScale, Im.Style.CellPadding.Y));
+            using var columns = Im.Table.Begin("linkcolumns"u8, 2, TableFlags.SizingStretchSame | TableFlags.BordersInnerVertical);
+            air.Dispose();
+            if (columns)
+            {
+                columns.NextColumn();
+                DrawLook(preset);
+                columns.NextColumn();
+                DrawExtras(preset);
+            }
+        }
+        else
+        {
+            DrawLook(preset);
+            DrawExtras(preset);
+        }
+
         Im.Line.Spacing();
+        DrawAtLogin(preset);
+        Im.Line.Spacing();
+        if (Im.Button("Duplicate##duplicate"u8))
+            _store.Add(preset.Copy());
+        CtrlHelper.AddHoverText("Makes a second preset with the same things in it, to change a little.");
+    }
+
+    /// <summary>How the character looks: body, skin, clothes and mods.</summary>
+    private void DrawLook(NeuroPreset preset)
+    {
+        NeuroStyle.Section("Your look", string.Empty, NeuroStyle.Selected);
         var profiles = _profileManager.Profiles.Where(p => !p.IsTemporary).Select(p => (Id: p.UniqueId, Name: p.Name)).OrderBy(p => p.Name).ToList();
-        if (DrawLink("NeuroProfiles", "Your body shape, a profile from the NeuroProfiles tab", NeuroStyle.Selected, profiles, preset.ProfileId, out var profileId))
+        if (DrawLink("NeuroProfiles", "Your body, from the NeuroProfiles tab", NeuroStyle.Selected, profiles, preset.ProfileId, out var profileId))
         {
             preset.ProfileId = profileId;
             _store.Save();
         }
 
-        var sculpts = _sculpts.Presets.Select(s => (s.Id, s.Name)).OrderBy(s => s.Name).Prepend((Id: NeuroPreset.NoSculpt, Name: "(take the sculpt off)")).ToList();
-        if (DrawLink("NeuroSculpt", _sculpts.Settings.WarningAccepted ? "Your skin shape, a preset from the NeuroSculpt tab (experimental)" : "Your skin shape (open the NeuroSculpt tab first)", NeuroStyle.View,
-                sculpts, preset.SculptId, out var sculptId))
+        var sculpts = _sculpts.Presets.Select(s => (s.Id, s.Name)).OrderBy(s => s.Name).ToList();
+        // Does the same as no sculpt, so it is only there for presets that already have it.
+        if (preset.SculptId == NeuroPreset.NoSculpt)
+            sculpts.Insert(0, (NeuroPreset.NoSculpt, "(take the sculpt off)"));
+        if (DrawLink("NeuroSculpt", _sculpts.Settings.WarningAccepted ? "Your skin, from the NeuroSculpt tab" : "Open the NeuroSculpt tab first", NeuroStyle.View,
+                sculpts, preset.SculptId, out var sculptId, none: "(no sculpt)"))
         {
             preset.SculptId = sculptId;
             _store.Save();
         }
 
-
         DrawDesigns(preset);
-
         if (DrawLink("Mods", "Penumbra collection", NeuroStyle.Clipboard, _collections, preset.CollectionId, out var collectionId,
                 preset.WantedCollection.Length > 0 ? $"{preset.WantedCollection} (not found in Penumbra)" : null))
         {
@@ -262,9 +309,17 @@ public partial class NeuroLinkTab : ITab<MainTabType>
             preset.CollectionId = collectionId;
             _store.Save();
         }
+    }
 
+    /// <summary>What other plugins show around the character. One that is off is left out, unless this preset uses it.</summary>
+    private void DrawExtras(NeuroPreset preset)
+    {
+        NeuroStyle.Section("Extras", string.Empty, NeuroStyle.Choice);
+        var off = new List<string>();
         var title = preset.TitleData ?? string.Empty;
-        if (DrawLink("Title", Source("Honorific title", _plugins.TitleNote), TitleColor, _plugins.Titles, NeuroLinkPlugins.TitleId(title), out var titleId,
+        if (_plugins.TitleNote == NeuroLinkPlugins.NotLoaded && title.Length == 0 && preset.WantedTitle.Length == 0)
+            off.Add("Honorific (titles)");
+        else if (DrawLink("Title", Source("Honorific title", _plugins.TitleNote), TitleColor, _plugins.Titles, NeuroLinkPlugins.TitleId(title), out var titleId,
                 preset.WantedTitle.Length > 0 ? $"{preset.WantedTitle} (not found in Honorific)" : NeuroLinkPlugins.TitleName(title)))
         {
             preset.WantedTitle = string.Empty;
@@ -272,53 +327,24 @@ public partial class NeuroLinkTab : ITab<MainTabType>
             _store.Save();
         }
 
-        if (DrawLink("Moodles", Source("Moodles preset or moodle", _plugins.MoodleNote), MoodleColor, _plugins.Moodles, preset.MoodleId, out var moodleId))
+        if (_plugins.MoodleNote == NeuroLinkPlugins.NotLoaded && preset.MoodleId == Guid.Empty)
+            off.Add("Moodles");
+        else if (DrawLink("Moodles", Source("Moodles preset or moodle", _plugins.MoodleNote), MoodleColor, _plugins.Moodles, preset.MoodleId, out var moodleId))
         {
             preset.MoodleId = moodleId;
             _store.Save();
         }
 
-        if (DrawLink("Loci", Source("Loci preset or status", _plugins.LociNote), NeuroStyle.View, _plugins.Loci, preset.LociId, out var lociId))
+        if (_plugins.LociNote == NeuroLinkPlugins.NotLoaded && preset.LociId == Guid.Empty)
+            off.Add("Loci");
+        else if (DrawLink("Loci", Source("Loci preset or status", _plugins.LociNote), NeuroStyle.View, _plugins.Loci, preset.LociId, out var lociId))
         {
             preset.LociId = lociId;
             _store.Save();
         }
 
-        if (NeuroStyle.Button("Apply to my character", "apply", NeuroStyle.Selected, new Vector2(Im.ContentRegion.Available.X, ButtonHeight * 1.25f)))
-            _applier.Apply(preset);
-        CtrlHelper.AddHoverText("Puts this whole look on your character right now.\nA sculpt set to (none) is taken off.\nOther things set to (none) are left as they are.");
-
-        if (!string.IsNullOrEmpty(_applier.Status))
-            Im.TextWrapped($"{_applier.Status}");
-        if (!string.IsNullOrEmpty(_status))
-            Im.TextWrapped($"{_status}");
-
-        Im.Line.Spacing();
-        DrawAtLogin(preset);
-
-        Im.Line.Spacing();
-        Im.Separator();
-        Im.Line.Spacing();
-        if (Im.Button("Duplicate##duplicate"u8))
-            _store.Add(preset.Copy());
-
-        Im.Line.Same();
-        if (Im.Button("Refresh lists##refresh"u8))
-            RefreshLists();
-        CtrlHelper.AddHoverText("Look for new things made in the other plugins.");
-
-        Im.Line.Same();
-        var now = Environment.TickCount64;
-        var asking = _sure.Id == preset.Id && now < _sure.Until;
-        if (Im.Button($"{(asking ? "Sure?" : "Delete")}###delete"))
-        {
-            // Ctrl+click deletes at once, a plain click asks once more.
-            var sure = NeuroStyle.SureToDelete(asking);
-            _sure = sure ? default : (preset.Id, now + 4000);
-            if (sure)
-                _store.Remove(preset);
-        }
-        CtrlHelper.AddHoverText("Deletes this preset: click twice, or Ctrl+click.\nWhat it links to, such as templates and Glamourer designs, stays.");
+        if (off.Count > 0)
+            NeuroStyle.Note($"{(off.Count == 3 ? "Turn on one of these plugins to use it here" : "Also possible, if you turn that plugin on")}: {string.Join(", ", off)}.");
     }
 
     /// <summary>The designs in the order they are put on, and a list below them to add one more.</summary>
@@ -326,7 +352,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
     {
         var ids = preset.DesignIds;
         List<Guid>? changed = null;
-        DrawBar("Outfit", "Glamourer designs, as many as you want", NeuroStyle.Choice, () =>
+        DrawBar("Outfit", "Glamourer designs", NeuroStyle.Choice, () =>
         {
             for (var i = 0; i < ids.Count; i++)
             {
@@ -350,13 +376,13 @@ public partial class NeuroLinkTab : ITab<MainTabType>
                 }
 
                 Im.Line.Same();
-                var name = _designs.FirstOrDefault(d => d.Id == ids[i]).Name ?? "(not found)";
+                var name = _designs.FirstOrDefault(d => d.Id == ids[i]).Name ?? "(not found any more)";
                 Im.Text($"{i + 1}. {name}");
             }
 
             // The current pick is always empty here: this list only adds.
             var more = _designs.Where(d => !ids.Contains(d.Id)).ToList();
-            if (PickFrom("##add"u8, more, Guid.Empty, out var picked, ids.Count == 0 ? "(none, click to pick a design)" : "+ Add another design") && picked != Guid.Empty)
+            if (PickFrom("##add"u8, more, Guid.Empty, out var picked, ids.Count == 0 ? NotPicked : "+ Add another design") && picked != Guid.Empty)
                 changed = [.. ids, picked];
             CtrlHelper.AddHoverText("They are put on from top to bottom.\nIf two designs change the same thing, the lowest one wins.\n\n"
               + "Tip: start with your full outfit, then add small designs\nthat only change the hair, a hat or the dyes.");
@@ -372,15 +398,18 @@ public partial class NeuroLinkTab : ITab<MainTabType>
     private static readonly Vector4 TitleColor = new(1.00f, 0.88f, 0.58f, 1f);
     private static readonly Vector4 MoodleColor = new(1.00f, 0.74f, 0.60f, 1f);
 
+    // What it means for the look, and not only that it is empty.
+    private const string NotPicked = "(leave as it is)";
+
     private static string Source(string source, string note)
         => note.Length == 0 ? source : $"{source} ({note})";
 
     /// <summary>One linked item: a colored bar, what it does, and the list to pick from.</summary>
     private bool DrawLink(string title, string source, Vector4 color, IReadOnlyList<(Guid Id, string Name)> items, Guid current, out Guid picked,
-        string? savedName = null)
+        string? savedName = null, string none = NotPicked)
     {
         var (changed, chosen) = (false, current);
-        DrawBar(title, source, color, () => changed = PickFrom("##pick"u8, items, current, out chosen, savedName));
+        DrawBar(title, source, color, () => changed = PickFrom("##pick"u8, items, current, out chosen, savedName, none));
         picked = chosen;
         return changed;
     }
@@ -409,10 +438,10 @@ public partial class NeuroLinkTab : ITab<MainTabType>
         Im.Line.Spacing();
     }
 
-    private bool PickFrom(ReadOnlySpan<byte> label, IReadOnlyList<(Guid Id, string Name)> items, Guid current, out Guid picked, string? savedName)
+    private bool PickFrom(ReadOnlySpan<byte> label, IReadOnlyList<(Guid Id, string Name)> items, Guid current, out Guid picked, string? savedName, string none = NotPicked)
     {
         picked = current;
-        var currentName = current == Guid.Empty ? string.IsNullOrEmpty(savedName) ? "(none)" : savedName : items.FirstOrDefault(x => x.Id == current).Name ?? savedName ?? "(not found)";
+        var currentName = current == Guid.Empty ? string.IsNullOrEmpty(savedName) ? none : savedName : items.FirstOrDefault(x => x.Id == current).Name ?? savedName ?? "(not found any more, pick another one)";
         Im.Item.SetNextWidthFull();
         using var combo = Im.Combo.Begin(label, $"{currentName}");
         if (!combo)
@@ -421,6 +450,8 @@ public partial class NeuroLinkTab : ITab<MainTabType>
         if (Im.Window.Appearing)
         {
             _search = string.Empty;
+            // Things made in the other plugins since then are in the list right after.
+            _refresh = true;
             Im.Keyboard.SetFocusHere();
         }
 
@@ -428,7 +459,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
         Im.Input.Text("##search"u8, ref _search, "Search..."u8, maxLength: 64);
 
         var changed = false;
-        if (Im.Selectable("(none)"u8, current == Guid.Empty))
+        if (Im.Selectable($"{none}", current == Guid.Empty))
         {
             picked = Guid.Empty;
             changed = true;

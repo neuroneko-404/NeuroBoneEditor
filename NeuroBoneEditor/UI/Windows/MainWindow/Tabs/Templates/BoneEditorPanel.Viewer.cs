@@ -151,7 +151,7 @@ public partial class BoneEditorPanel
             _viewScreen.Add(ViewProject(DotPosition(node), origin));
             _viewInPart.Add(node.Name.Length > 0 && InCreatorPart(_creatorPart, BoneData.GetBoneFamily(node.Name)));
             // The face and hair repeat some body bones; one dot each is enough.
-            _viewClickable.Add(node.Name.Length > 0 && _viewNames.Add(node.Name) && BoneDotShown(node.Name));
+            _viewClickable.Add(node.Name.Length > 0 && _viewNames.Add(node.Name) && BoneDotShown(node.Name) && MovesSomething(node.Name));
         }
 
         // The picture can be a moment older than the bones. The dots go where they are on the picture, so they never slide over it.
@@ -167,7 +167,7 @@ public partial class BoneEditorPanel
         for (var i = 0; i < _viewNodes.Count; i++)
         {
             var parent = _viewNodes[i].Parent;
-            if (parent < 0 || parent >= _viewNodes.Count || !BoneDotShown(_viewNodes[i].Name))
+            if (parent < 0 || parent >= _viewNodes.Count || !BoneDotShown(_viewNodes[i].Name) || !MovesSomething(_viewNodes[i].Name))
                 continue;
 
             var on = _viewInPart[i];
@@ -305,9 +305,19 @@ public partial class BoneEditorPanel
         _viewFramedPart = _creatorPart;
     }
 
-    // Face and chest dots sit on the skin their bone moves. Skin is pulled by several bones at once, so the dot follows that same mix. Everything else is shown at the bone itself.
+    // Face and chest dots sit on the skin their bone moves. Skin is pulled by several bones at once, so the dot follows that same mix.
+    // Every other dot is in the middle of what its bone moves. Only a bone that moves nothing by itself is shown where it turns.
     private Vector3 DotPosition(in BoneNode node)
-        => _skinDots.TryGetValue(node.Name, out var dot) ? dot.At(_viewBones) ?? node.Position : node.Position;
+    {
+        if (_skinDots.TryGetValue(node.Name, out var dot) && dot.At(_viewBones) is { } onSkin)
+            return onSkin;
+
+        return _middles.TryGetValue(node.Name, out var middle) && _viewBones.TryGetValue(node.Name, out var bone) ? Vector3.Transform(middle, bone) : node.Position;
+    }
+
+    /// <summary>Whether a bone does anything on this character. Until the models are read, every bone counts.</summary>
+    private bool MovesSomething(string bone)
+        => _movingBones.Count == 0 || _movingBones.Contains(bone);
 
     private Vector2 ViewProject(Vector3 point, Vector2 origin)
     {

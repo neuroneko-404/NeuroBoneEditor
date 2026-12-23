@@ -95,6 +95,9 @@ public sealed class SculptSettings
     public float BrushSize { get; set; } = 60f;
     public float PullSpeed { get; set; } = 10f;
     public float SmoothStrength { get; set; } = 30f;
+
+    /// <summary>How hard the edge of the brush is, from 0 to 100.</summary>
+    public float Hardness { get; set; }
     public float Limit { get; set; } = 50f;
 }
 

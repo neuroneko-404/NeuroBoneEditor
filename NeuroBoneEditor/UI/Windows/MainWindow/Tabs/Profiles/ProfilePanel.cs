@@ -94,28 +94,107 @@ public class ProfilePanel : IPanel
             .Push(ImStyleDouble.ButtonTextAlign, new Vector2(0.5f, 0.5f));
 
         DrawBasicSettings();
+        DrawStatus();
 
+        // Side by side if both fit, and else below each other. The templates go first: they are what a profile is about.
         using (Im.Disabled(Selection.IsWriteProtected))
         {
-            NeuroStyle.Section("Who wears it", "The characters this profile changes.", NeuroStyle.Choice);
-            DrawEveryoneToggles();
-            if (_manager.DefaultProfile != Selection && _manager.DefaultLocalPlayerProfile != Selection)
+            if (Im.ContentRegion.Available.X >= 2f * NeuroStyle.RoomFor(44, 360f))
             {
-                DrawCharacters();
-                DrawAddCharacters();
+                // Some air on both sides of the line. Only for this table, not for the ones inside it.
+                var air = Im.Style.Push(ImStyleDouble.CellPadding, new Vector2(14f * ImGuiHelpers.GlobalScale, Im.Style.CellPadding.Y));
+                using var columns = Im.Table.Begin("profilecolumns"u8, 2, TableFlags.SizingStretchSame | TableFlags.BordersInnerVertical);
+                air.Dispose();
+                if (columns)
+                {
+                    columns.NextColumn();
+                    DrawTemplates();
+                    columns.NextColumn();
+                    DrawWearers();
+                }
             }
             else
             {
-                NeuroStyle.Note("Single characters are not used while one of these is on.");
+                DrawTemplates();
+                DrawWearers();
             }
-
-            NeuroStyle.Section("NeuroTemplates", "The body shapes in this profile. If two templates change the same bone, the lower one wins. Drag a number to move it.", NeuroStyle.Selected);
-            DrawTemplateArea();
         }
 
         // Changes to the lists wait until nothing goes through them anymore.
         _endAction?.Invoke();
         _endAction = null;
+    }
+
+    private void DrawTemplates()
+    {
+        NeuroStyle.Section("Templates", string.Empty, NeuroStyle.Selected);
+        if (Selection.Templates.Count == 0)
+            NeuroStyle.Note("Which templates does this profile use? Pick the first one here.");
+        else if (Selection.Templates.Count > 1)
+            NeuroStyle.Note("If two change the same bone, the lower one wins. Drag a number to move it.");
+        DrawTemplateArea();
+    }
+
+    private void DrawWearers()
+    {
+        NeuroStyle.Section("Who wears it", string.Empty, NeuroStyle.Choice);
+        if (_manager.DefaultProfile != Selection && _manager.DefaultLocalPlayerProfile != Selection)
+        {
+            if (Selection.Characters.Count == 0)
+                NeuroStyle.Note("No characters yet. Add yours here.");
+            DrawCharacters();
+            DrawAddCharacters();
+            Im.Line.Spacing();
+            NeuroStyle.Note("Or give it to all of them at once:");
+        }
+        else
+        {
+            NeuroStyle.Note("The pink button decides who wears it. Click it again to pick single characters.");
+        }
+
+        DrawEveryoneToggles();
+    }
+
+    /// <summary>One line that says whether this profile does something now, and if not, what is missing.</summary>
+    private void DrawStatus()
+    {
+        if (IsEditing)
+            return;
+
+        if (Selection.IsWriteProtected)
+            NeuroStyle.Note("This profile is locked. Unlock it with the lock at the top right to change it.");
+
+        if (Selection.Templates.Count == 0)
+        {
+            NeuroStyle.Note("This profile does nothing yet: it has no template.");
+            return;
+        }
+
+        if (Selection.Characters.Count == 0 && _manager.DefaultProfile != Selection && _manager.DefaultLocalPlayerProfile != Selection)
+        {
+            NeuroStyle.Note("This profile does nothing yet: nobody wears it.");
+            return;
+        }
+
+        if (!Selection.Enabled)
+        {
+            NeuroStyle.Note("Nobody sees this now. Press the button above to turn it on.");
+            return;
+        }
+
+        var me = _actorManager.GetCurrentPlayer();
+        var mine = me.IsValid ? _manager.GetEnabledProfilesByActor(me).FirstOrDefault() : null;
+        if (mine == Selection)
+        {
+            using var color = Im.Color.Push(ImGuiColor.Text, NeuroStyle.View);
+            Im.TextWrapped("You are wearing this now."u8);
+        }
+        else
+        {
+            NeuroStyle.Note(!me.IsValid ? "This profile is on."
+                : mine == null || mine.IsTemporary ? "This profile is on, but not on the character you are playing."
+                : $"This profile is on, but the character you are playing uses \"{NameOf(mine)}\".");
+        }
     }
 
     private bool IsEditing
@@ -225,13 +304,18 @@ public class ProfilePanel : IPanel
 
     private void DrawEveryoneToggles()
     {
-        var width = new Vector2((Im.ContentRegion.Available.X - Im.Style.ItemSpacing.X) * 0.5f, NeuroStyle.TallButton);
+        // Next to each other only if both texts fit.
+        var room = Im.ContentRegion.Available.X;
+        var half = MathF.Floor((room - Im.Style.ItemSpacing.X) * 0.5f);
+        var together = half >= NeuroStyle.RoomFor(30, 0f);
+        var width = new Vector2(MathF.Max(together ? half : room, 1f), NeuroStyle.TallButton);
         var mine = _manager.DefaultLocalPlayerProfile;
         if (DrawEveryoneToggle("Every character I log in with", "everyMine", mine, width,
                 "Uses this profile on whichever character you are playing. Only one profile can do this."))
             _manager.SetDefaultLocalPlayerProfile(mine == Selection ? null : Selection);
 
-        Im.Line.Same();
+        if (together)
+            Im.Line.Same();
         var all = _manager.DefaultProfile;
         if (DrawEveryoneToggle("All players and retainers", "everyPlayer", all, width,
                 "Uses this profile on every player and retainer that has no profile of their own. Only one profile can do this."))
@@ -262,10 +346,6 @@ public class ProfilePanel : IPanel
 
     private void DrawCharacters()
     {
-        Im.Line.Spacing();
-        if (Selection.Characters.Count == 0)
-            NeuroStyle.Note("No characters yet. Add yours with the button below.");
-
         for (var i = 0; i < Selection.Characters.Count; i++)
         {
             var character = Selection.Characters[i];
@@ -294,7 +374,7 @@ public class ProfilePanel : IPanel
         if (active.Any(p => p.IsTemporary))
         {
             using var color = ImGuiColor.Text.Push(Constants.Colors.Error);
-            Im.Text("- another plugin is changing this character, so this profile is not used"u8);
+            Im.TextWrapped("- another plugin is changing this character, so this profile is not used"u8);
         }
         else if (active[0] == Selection)
         {
@@ -304,7 +384,7 @@ public class ProfilePanel : IPanel
         else
         {
             using var color = ImGuiColor.Text.Push(Constants.Colors.Warning);
-            Im.Text(active[0] == _templateEditorManager.EditorProfile
+            Im.TextWrapped(active[0] == _templateEditorManager.EditorProfile
                 ? "- showing the bone editor's preview right now"
                 : $"- uses \"{NameOf(active[0])}\" instead, as it goes first");
         }
@@ -327,10 +407,23 @@ public class ProfilePanel : IPanel
     {
         Im.Line.Spacing();
         var currentPlayer = _actorManager.GetCurrentPlayer().CreatePermanent();
-        AddButton("+ Add my character", "addMine", currentPlayer.IsValid, currentPlayer, "You are not logged in on a character.");
-        Im.Line.Spacing();
+        // Only while there is something to add.
+        if (!currentPlayer.IsValid || !Selection.Characters.Contains(currentPlayer))
+        {
+            AddButton("+ Add my character", "addMine", currentPlayer.IsValid, currentPlayer, "You are not logged in on a character.");
+            Im.Line.Same();
+        }
 
-        if (!Im.Tree.Header("Add someone else"u8))
+        if (NeuroStyle.Button("+ Add someone else", "addother", NeuroStyle.View, new Vector2(0, NeuroStyle.TallButton)))
+            Im.Popup.Open("##addother"u8);
+        DrawAddSomeoneElse();
+    }
+
+    private void DrawAddSomeoneElse()
+    {
+        Im.Window.SetNextSize(new Vector2(MathF.Min(NeuroStyle.RoomFor(64, 520f), Im.Window.Viewport.Size.X * 0.9f), 0), Condition.Always);
+        using var popup = Im.Popup.Begin("##addother"u8);
+        if (!popup)
             return;
 
         const string typeName = "Type the full name first.";
@@ -361,11 +454,11 @@ public class ProfilePanel : IPanel
             if (!table)
                 return;
 
-            table.SetupColumn("##del"u8, TableColumnFlags.WidthFixed, Im.Style.FrameHeight);
-            table.SetupColumn("##Index"u8, TableColumnFlags.WidthFixed, 30 * ImGuiHelpers.GlobalScale);
             table.SetupColumn("##Enabled"u8, TableColumnFlags.WidthFixed, Im.Style.FrameHeight);
+            table.SetupColumn("##Index"u8, TableColumnFlags.WidthFixed, 30 * ImGuiHelpers.GlobalScale);
             table.SetupColumn("##Template"u8, TableColumnFlags.WidthStretch);
             table.SetupColumn("##editbtn"u8, TableColumnFlags.WidthFixed, editWidth);
+            table.SetupColumn("##del"u8, TableColumnFlags.WidthFixed, Im.Style.FrameHeight);
 
             for (var i = 0; i < Selection.Templates.Count; i++)
             {
@@ -373,19 +466,15 @@ public class ProfilePanel : IPanel
                 var index = i;
                 using var id = Im.Id.Push(i);
                 table.NextColumn();
-                if (RemoveButton("template"))
-                    _endAction = () => _manager.DeleteTemplate(Selection, index);
+                var enabled = !Selection.DisabledTemplates.Contains(template.UniqueId);
+                if (Im.Checkbox("##EnableCheckbox"u8, ref enabled))
+                    _endAction = () => _manager.ToggleTemplate(Selection, index);
+                UiHelpers.DrawHoverTooltip("Whether this template is used.");
 
                 table.NextColumn();
                 Im.Cursor.FrameAlign();
                 Im.Selectable($"#{index + 1:D2}");
                 DrawDragDrop(Selection, index);
-
-                table.NextColumn();
-                var enabled = !Selection.DisabledTemplates.Contains(template.UniqueId);
-                if (Im.Checkbox("##EnableCheckbox"u8, ref enabled))
-                    _endAction = () => _manager.ToggleTemplate(Selection, index);
-                UiHelpers.DrawHoverTooltip("Whether this template is used.");
 
                 table.NextColumn();
                 _templateCombo.Draw(Selection, template, index);
@@ -401,17 +490,16 @@ public class ProfilePanel : IPanel
                 Im.Tooltip.OnHover(_templateEditorManager.IsEditorActive ? "You are already editing bones. Finish that first in the NeuroTemplates tab."
                     : template.IsWriteProtected ? "This template is locked."
                     : "Open this template in the bone editor.", HoveredFlags.AllowWhenDisabled);
-            }
 
-            table.NextColumn();
-            table.NextColumn();
-            table.NextColumn();
-            Im.Cursor.FrameAlign();
-            Im.Text("+"u8);
-            table.NextColumn();
-            _templateCombo.Draw(Selection, null, -1);
-            Im.Tooltip.OnHover("Pick a template here to add it to the profile.");
+                table.NextColumn();
+                if (RemoveButton("template"))
+                    _endAction = () => _manager.DeleteTemplate(Selection, index);
+            }
         }
+
+        // Outside the table, so the picker is as wide as the whole column.
+        _templateCombo.Draw(Selection, null, -1);
+        Im.Tooltip.OnHover("Pick a template here to add it to the profile.");
     }
 
     private void DrawDragDrop(Profile profile, int index)

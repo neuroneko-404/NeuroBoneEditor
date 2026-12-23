@@ -1,6 +1,7 @@
 using NeuroBoneEditor.Armatures.Services;
 using NeuroBoneEditor.Configuration.Data;
 using System.Threading.Tasks;
+using Dalamud.Interface;
 using Dalamud.Interface.Textures;
 using Dalamud.Interface.Textures.TextureWraps;
 using Dalamud.Interface.Utility;
@@ -21,19 +22,46 @@ namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs;
 /// <summary>Shape the skin of the character with brushes. Presets and brushes on the left, the model on the right.</summary>
 public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 {
-    private static readonly (SculptTool Tool, string Name, string Help)[] Tools =
+    private static readonly (string Title, (SculptTool Tool, string Name, FontAwesomeIcon Icon, string Help)[] Tools)[] ToolGroups =
     [
-        (SculptTool.Move, "Move", "Click a spot on the skin, then drag the arrows in the corner to move it."),
-        (SculptTool.Rotate, "Rotate", "Click a spot on the skin, then drag the rings in the corner to turn it."),
-        (SculptTool.Scale, "Scale", "Click a spot on the skin, then drag in the corner to make it bigger or smaller. The middle does all directions at once."),
-        (SculptTool.Grab, "Grab", "Take hold of the skin and drag it where you want it. The skin around it follows softly.\nScroll while you drag to take more or less along.\nBlender calls this proportional editing."),
-        (SculptTool.PullOut, "Pull out", "Hold the mouse on the skin to pull it outwards."),
-        (SculptTool.PushIn, "Push in", "Hold the mouse on the skin to push it inwards."),
-        (SculptTool.Smooth, "Smooth", "Softens bumps and edges. Small details of the body get softer too."),
-        (SculptTool.Relax, "Relax", "Evens out skin that your sculpt stretched, without changing the shape much. Does nothing on untouched skin."),
-        (SculptTool.Bridge, "Bridge", "Fills dips, so the skin goes straight across them. What sticks out stays as it is."),
-        (SculptTool.Restore, "Restore", "Paints the original shape back.")
+        ("Shape",
+        [
+            (SculptTool.PullOut, "Pull out", FontAwesomeIcon.ArrowUp, "Hold the mouse on the skin to pull it outwards."),
+            (SculptTool.PushIn, "Push in", FontAwesomeIcon.ArrowDown, "Hold the mouse on the skin to push it inwards."),
+            (SculptTool.Grab, "Grab", FontAwesomeIcon.HandRock, "Take hold of the skin and drag it where you want it. The skin around it follows softly.\nScroll while you drag to take more or less along.\nBlender calls this proportional editing."),
+            (SculptTool.Pinch, "Pinch", FontAwesomeIcon.CompressArrowsAlt, "Pulls the skin together, for a sharper line. Draw along the line you want, such as a collarbone."),
+            (SculptTool.Flatten, "Flatten", FontAwesomeIcon.GripLines, "Makes bumps and dips under the brush flat."),
+            (SculptTool.Bridge, "Bridge", FontAwesomeIcon.Archway, "Fills dips, so the skin goes straight across them. What sticks out stays as it is.")
+        ]),
+        ("Clean up",
+        [
+            (SculptTool.Smooth, "Smooth", FontAwesomeIcon.Water, "Softens bumps and edges. Small details of the body get softer too."),
+            (SculptTool.Relax, "Relax", FontAwesomeIcon.Feather, "Evens out skin that your sculpt stretched, without changing the shape much. Does nothing on untouched skin."),
+            (SculptTool.Restore, "Restore", FontAwesomeIcon.Eraser, "Paints the original shape back.")
+        ]),
+        ("Protect",
+        [
+            (SculptTool.Protect, "Protect", FontAwesomeIcon.ShieldAlt, "Paint over skin that has to stay as it is. It turns dark green, and no brush can change it.\nHold Ctrl to paint it away again.")
+        ]),
+        ("With arrows",
+        [
+            (SculptTool.Move, "Move", FontAwesomeIcon.ArrowsAlt, "Click a spot on the skin, then drag the arrows in the corner to move it."),
+            (SculptTool.Rotate, "Rotate", FontAwesomeIcon.SyncAlt, "Click a spot on the skin, then drag the rings in the corner to turn it."),
+            (SculptTool.Scale, "Scale", FontAwesomeIcon.ExpandArrowsAlt, "Click a spot on the skin, then drag in the corner to make it bigger or smaller. The middle does all directions at once.")
+        ])
     ];
+
+    /// <summary>A brush: its picture with the name below it.</summary>
+    private static bool ToolTile(string name, FontAwesomeIcon icon, bool selected, Vector2 size)
+    {
+        var clicked = NeuroStyle.Button(string.Empty, $"tool{name}", selected ? NeuroStyle.Selected : NeuroStyle.Choice, size);
+        var (min, max) = (Im.Item.Bounds.Minimum, Im.Item.Bounds.Maximum);
+        var middle = (min.X + max.X) * 0.5f;
+        NeuroList.Icon(icon, new Vector2(middle, min.Y + size.Y * 0.32f), NeuroStyle.DarkText);
+        var text = Im.Font.CalculateSize(name);
+        Im.Window.DrawList.Text(new Vector2(middle - text.X * 0.5f, max.Y - text.Y - 4f * ImGuiHelpers.GlobalScale), new Rgba32(26, 20, 38, 255), $"{name}");
+        return clicked;
+    }
 
     private static readonly (SculptGroup Group, string Name)[] PartNames =
         [(SculptGroup.Body, "Body"), (SculptGroup.Face, "Face"), (SculptGroup.Ear, "Ears"), (SculptGroup.Tail, "Tail"), (SculptGroup.Hair, "Hair")];
@@ -69,6 +97,10 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private int _litBit = -1;
     private static readonly Vector3 LitColor = new(0.95f, 0.60f, 0.80f);
     private const float Dimmed = 0.55f;
+
+    /// <summary>Skin that is protected from brushes.</summary>
+    private static readonly Vector3 SafeColor = new(0.20f, 0.42f, 0.36f);
+    private bool _showUntouched;
     private bool _showChanges = true;
 
     private float _yaw;
@@ -82,6 +114,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private bool _painting;
     private Vector3 _lastHit;
     private Vector3 _grabMove;
+    private bool _smoothing;
 
     // Move, Rotate and Scale work on a spot that stays picked.
     private readonly PoseGizmo _gizmo = new();
@@ -233,12 +266,21 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         using var style = Im.Style.Push(ImStyleSingle.FrameRounding, 6f * ImGuiHelpers.GlobalScale)
             .Push(ImStyleDouble.ButtonTextAlign, new Vector2(0.5f, 0.5f));
         var available = Im.ContentRegion.Available;
-        var width = MathF.Min(280f * ImGuiHelpers.GlobalScale, available.X * 0.45f);
+        var width = MathF.Min(NeuroStyle.RoomFor(38, 280f), available.X * 0.45f);
         using (var tools = Im.Child.Begin("sculptTools"u8, new Vector2(width, available.Y), true))
         {
             if (tools)
             {
-                DrawTools();
+                var line = Im.Font.CalculateSize("X"u8).Y;
+                var below = NeuroStyle.TallButton + 3 * line + 5 * Im.Style.ItemSpacing.Y;
+                using (var scroll = Im.Child.Begin("sculptScroll"u8, new Vector2(0, MathF.Max(80f, Im.ContentRegion.Available.Y - below))))
+                {
+                    if (scroll)
+                        DrawTools();
+                }
+
+                Im.Separator();
+                DrawShow();
             }
         }
 
@@ -263,7 +305,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         Im.TextWrapped("1. Your Penumbra mod folder. You can find where it is in the Penumbra settings, under Root Directory."u8);
         Im.TextWrapped("2. The pluginConfigs folder inside your XIVLauncher folder. On Windows that is %appdata%\\XIVLauncher."u8);
         Im.Line.Spacing();
-        Im.TextWrapped("If something looks wrong: press Take it off in this tab, or turn this plugin off. Then your normal body comes back."u8);
+        Im.TextWrapped("If something looks wrong: press Back to normal in this tab, or turn this plugin off. Then your normal body comes back."u8);
         Im.Line.Spacing();
         CtrlHelper.Checkbox("I made a backup, and I know this is experimental", ref _madeBackup);
         using (Im.Disabled(!_madeBackup))
@@ -340,54 +382,54 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             }
         }
 
-        for (var i = 0; i < Tools.Length; i++)
+        var tile = WideButton(3) with { Y = Im.Font.CalculateSize("X"u8).Y * 2f + 14f * ImGuiHelpers.GlobalScale };
+        foreach (var (title, tools) in ToolGroups)
         {
-            if (_wholeMode && Tools[i].Tool is not (SculptTool.Move or SculptTool.Rotate or SculptTool.Scale))
+            // A whole ear or tail can only be moved, turned and sized.
+            if (_wholeMode && tools[0].Tool != SculptTool.Move)
                 continue;
 
-            if (i % 2 == 1)
-                Im.Line.Same();
-            var (tool, name, help) = Tools[i];
-            if (NeuroStyle.Button(name, $"tool{i}", tool == _tool ? NeuroStyle.Selected : NeuroStyle.Choice, half))
-                _tool = tool;
+            if (!_wholeMode)
+                NeuroStyle.Note(title);
+            for (var i = 0; i < tools.Length; i++)
+            {
+                if (i % 3 != 0)
+                    Im.Line.Same();
+                var (tool, name, icon, help) = tools[i];
+                if (ToolTile(name, icon, tool == _tool, tile) && !_painting)
+                    _tool = tool;
+                CtrlHelper.AddHoverText(_wholeMode ? $"{name} what you picked, with the arrows in the corner of the view." : help);
+            }
 
-            CtrlHelper.AddHoverText(_wholeMode ? $"{name} what you picked, with the arrows in the corner of the view." : help);
+            if (tools[0].Tool == SculptTool.Protect)
+                DrawProtectButtons(tile);
         }
-
 
         Im.Line.Spacing();
         if (!_wholeMode)
             DrawBrushSettings();
 
         var target = _mesh;
-        using (Im.Disabled(_loading || target is not { CanUndo: true }))
-        {
-            if (Im.Button("Undo##undo"u8, half))
-            {
-                target!.Undo();
-                SaveShape();
-            }
-        }
-        CtrlHelper.AddHoverText("Takes back the last thing you did.\nPress it again to go back further.");
-
-        Im.Line.Same();
-        using (Im.Disabled(_loading || target is not { CanRedo: true }))
-        {
-            if (Im.Button("Redo##redo"u8, half))
-            {
-                target!.Redo();
-                SaveShape();
-            }
-        }
-        CtrlHelper.AddHoverText("Pressed Undo too often? This brings the change back.");
-
         using (Im.Disabled(target == null || _loading || _painting))
         {
-            if (Im.Button("Start over##clear"u8, WideButton(1)) && target!.Clear())
+            if (Im.Button("Reset this sculpt##clear"u8, WideButton(1)) && target!.Clear())
                 SaveShape();
         }
         CtrlHelper.AddHoverText("Removes all sculpting from what you are working on now.\nPressed it by accident? Use Undo.");
 
+    }
+
+    private void DrawProtectButtons(Vector2 tile)
+    {
+        using var busy = Im.Disabled(_loading || _painting || _mesh == null);
+        Im.Line.Same();
+        if (ToolTile("Swap", FontAwesomeIcon.ExchangeAlt, false, tile))
+            _mesh?.SwapProtected();
+        CtrlHelper.AddHoverText("Protects everything that is not protected now, and lets the rest go.\nHandy to change only one small area: paint that area, then press this.");
+        Im.Line.Same();
+        if (ToolTile("Clear", FontAwesomeIcon.Times, false, tile))
+            _mesh?.ProtectNothing();
+        CtrlHelper.AddHoverText("Protects nothing any more. Your sculpt stays as it is.");
     }
 
     private void DrawBrushSettings()
@@ -397,6 +439,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             Settings.PullSpeed = DrawSlider("Strength", "##speed", Settings.PullSpeed, $"{Settings.PullSpeed:F0} mm per second", 1f, 60f, "How fast the skin moves while you hold the mouse.\nHigher: big changes quickly.\nLower: slower and easier to control. Start low if you are new to this.");
         else if (_tool != SculptTool.Grab && !UsesGizmo)
             Settings.SmoothStrength = DrawSlider("Strength", "##strength", Settings.SmoothStrength, $"{Settings.SmoothStrength:F0} of 100", 1f, 100f, "How strongly the brush works while you hold the mouse.\nHigher: you see the change right away.\nLower: small steps, easier to stop in time.");
+        Settings.Hardness = DrawSlider("Edge", "##edge", Settings.Hardness, Settings.Hardness < 1f ? "soft" : $"{Settings.Hardness:F0} of 100 hard", 0f, 100f, "How the brush fades out.\nSoft: for big round shapes.\nHard: works up to its edge, for small details.");
         if (_mesh is { AtLimit: true })
         {
             using (Im.Color.Push(ImGuiColor.Text, NeuroStyle.Wrong))
@@ -493,7 +536,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         var selected = _store.Selected;
         using (Im.Disabled(_painting))
         {
-            Im.Item.SetNextWidthFull();
+            var small = NeuroStyle.RoomFor(4, 54f);
+            Im.Item.SetNextWidth(MathF.Max(60f, Im.ContentRegion.Available.X - 2 * (small + Im.Style.ItemSpacing.X)));
             using (var combo = Im.Combo.Begin("##preset"u8, $"{selected?.Name ?? "(none yet)"}"))
             {
                 if (combo)
@@ -507,10 +551,10 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                 }
             }
 
-            var third = WideButton(2);
+            Im.Line.Same();
             using (Im.Disabled(selected == null))
             {
-                if (NeuroStyle.Button("Save", "save", NeuroStyle.Selected, third))
+                if (NeuroStyle.Button("Save", "save", NeuroStyle.Selected, new Vector2(small, 0)))
                 {
                     _savedAt = _store.Save(selected!) ? Environment.TickCount64 : 0;
                     _message = _savedAt == 0 ? "Saving the sculpt failed, see the log." : _message;
@@ -518,54 +562,74 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             }
             CtrlHelper.AddHoverText("Saves this sculpt now.\nEvery stroke is saved by itself too, so you never lose anything.");
             Im.Line.Same();
-            if (NeuroStyle.Button("New", "new", NeuroStyle.View, third))
-                _store.Add("My sculpt");
-            CtrlHelper.AddHoverText("Starts a new, empty sculpt.\nThe one you have now stays saved in the list above.");
-            using (Im.Disabled(selected == null))
-            {
-                if (NeuroStyle.Button("Copy", "copy", NeuroStyle.Clipboard, third))
-                    _store.Add($"{selected!.Name} copy", selected.Shape);
-                CtrlHelper.AddHoverText("Makes a copy of this sculpt and opens it.\nUse it to try something without losing what you have.");
-                Im.Line.Same();
-                if (DeleteButton("Delete", $"sculpt{selected?.Id}", third) && selected != null)
-                {
-                    if (Settings.Shown == selected.Id)
-                        _live.HideSculpt();
-                    _store.Remove(selected);
-                }
-                CtrlHelper.AddHoverText("Deletes this sculpt for good. Click twice, or Ctrl+click.");
-            }
+            if (NeuroStyle.Button("More", "more", NeuroStyle.Choice, new Vector2(small, 0)))
+                Im.Popup.Open("##sculptmore"u8);
+            CtrlHelper.AddHoverText("New sculpt, copy, rename and delete.");
+            DrawPresetMenu(selected);
 
             if (Environment.TickCount64 - _savedAt < 3000)
                 NeuroStyle.Note($"Saved: {selected?.Name}");
         }
 
-        if (_store.Selected is not { } open)
-        {
+        if (_store.Selected == null)
             Im.TextWrapped("Just start painting. Your first sculpt is made for you."u8);
-            return;
-        }
-
-        using var own = Im.Id.Push(open.Id.ToString());
-        var name = open.Name;
-        Im.Text("Name (click to rename)"u8);
-        Im.Item.SetNextWidthFull();
-        if (Im.Input.Text("##name"u8, ref name, "Name..."u8, maxLength: 64))
-            open.Name = name;
-        if (Im.Item.DeactivatedAfterEdit)
-            _store.Save(open);
     }
 
-    private void DrawLive()
+    private void DrawPresetMenu(SculptPreset? selected)
     {
-        if (!NeuroStyle.Fold(_configuration, "sculpt.live", "On my character", string.Empty, NeuroStyle.Selected))
+        using var menu = Im.Popup.Begin("##sculptmore"u8);
+        if (!menu)
             return;
 
+        var wide = new Vector2(220f * ImGuiHelpers.GlobalScale, 0);
+        if (NeuroStyle.Button("New sculpt", "new", NeuroStyle.View, wide))
+        {
+            _store.Add("My sculpt");
+            Im.Popup.CloseCurrent();
+        }
+        CtrlHelper.AddHoverText("Starts a new, empty sculpt.\nThe one you have now stays saved in the list.");
+        if (selected == null)
+            return;
+
+        if (NeuroStyle.Button("Copy this sculpt", "copy", NeuroStyle.Clipboard, wide))
+        {
+            _store.Add($"{selected.Name} copy", selected.Shape);
+            Im.Popup.CloseCurrent();
+        }
+        CtrlHelper.AddHoverText("Makes a copy of this sculpt and opens it.\nUse it to try something without losing what you have.");
+
+        using (Im.Id.Push(selected.Id.ToString()))
+        {
+            var name = selected.Name;
+            NeuroStyle.Note("Name");
+            Im.Item.SetNextWidth(wide.X);
+            if (Im.Input.Text("##name"u8, ref name, "Name..."u8, maxLength: 64))
+                selected.Name = name;
+            if (Im.Item.DeactivatedAfterEdit)
+                _store.Save(selected);
+        }
+
+        Im.Line.Spacing();
+        if (DeleteButton("Delete this sculpt", $"sculpt{selected.Id}", wide))
+        {
+            if (Settings.Shown == selected.Id)
+                _live.HideSculpt();
+            _store.Remove(selected);
+            Im.Popup.CloseCurrent();
+        }
+        CtrlHelper.AddHoverText("Deletes this sculpt for good. Click twice, or Ctrl+click.");
+    }
+
+    /// <summary>Always at the bottom of the panel: this is what puts the sculpt on in the game.</summary>
+    private void DrawShow()
+    {
         var preset = _store.Selected;
         var shown = preset != null && Settings.Shown == preset.Id;
+        // Measured once: after the first button there is less room left.
+        var half = WideButton(2) with { Y = NeuroStyle.TallButton };
         using (Im.Disabled(preset == null || _painting))
         {
-            if (NeuroStyle.Button(shown ? "Update" : "Show on me", "show", NeuroStyle.Selected, WideButton(2)))
+            if (NeuroStyle.Button(shown ? "Update" : "Show on me", "show", NeuroStyle.Selected, half))
             {
                 _live.Show(preset!);
                 _watch.Reset();
@@ -575,10 +639,10 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         Im.Line.Same();
         using (Im.Disabled(Settings.Shown == Guid.Empty && !_live.IsShown))
         {
-            if (NeuroStyle.Button("Take it off", "hide", NeuroStyle.Choice, WideButton(2)))
+            if (NeuroStyle.Button("Back to normal", "hide", NeuroStyle.Choice, half))
                 _live.Hide();
         }
-        CtrlHelper.AddHoverText("Puts your normal body back. Use this if something looks wrong.\n\nNothing is deleted: your sculpts stay here.");
+        CtrlHelper.AddHoverText("Gives your character its normal body back in the game. Use this if something looks wrong.\n\nNothing is deleted: your sculpts stay here.");
 
         if (preset != null && Settings.Shown == preset.Id && _live.IsBehind(preset))
             NeuroStyle.Note("You changed your sculpt. Press Update to see it in the game.");
@@ -589,7 +653,11 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
         if (_live.Status.Length > 0)
             Im.TextWrapped($"{_live.Status}");
-        if (!Settings.Advanced || !Im.Tree.Header("Settings##live"u8))
+    }
+
+    private void DrawLive()
+    {
+        if (!Settings.Advanced || !NeuroStyle.Fold(_configuration, "sculpt.live", "On my character", string.Empty, NeuroStyle.Selected))
             return;
 
         var follow = Settings.ClothesFollow;
@@ -839,9 +907,41 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             SaveShape();
     }
 
+    /// <summary>Above the body, close to where you work.</summary>
+    private void DrawUndo()
+    {
+        var size = new Vector2(26f * ImGuiHelpers.GlobalScale, 0);
+        foreach (var undo in (ReadOnlySpan<bool>)[true, false])
+        {
+            using (Im.Disabled(_loading || _painting || !(undo ? _mesh is { CanUndo: true } : _mesh is { CanRedo: true })))
+            {
+                var clicked = NeuroStyle.Button(string.Empty, undo ? "undo" : "redo", NeuroStyle.Choice, size);
+                var bounds = Im.Item.Bounds;
+                NeuroList.Icon(undo ? FontAwesomeIcon.Undo : FontAwesomeIcon.Redo, (bounds.Minimum + bounds.Maximum) * 0.5f, NeuroStyle.DarkText);
+                if (clicked)
+                {
+                    if (undo)
+                        _mesh!.Undo();
+                    else
+                        _mesh!.Redo();
+                    SaveShape();
+                }
+            }
+            CtrlHelper.AddHoverText(undo ? "Undo: takes back the last thing you did.\nPress it again to go back further." : "Redo: brings back what you undid.");
+            Im.Line.Same();
+        }
+
+        using (Im.Disabled(_painting || _mesh is not { IsChanged: true }))
+            NeuroStyle.Button("Before", "untouched", _showUntouched ? NeuroStyle.Selected : NeuroStyle.View, Vector2.Zero);
+        _showUntouched = !_painting && Im.Item.Active;
+        CtrlHelper.AddHoverText("Hold this to see the body without your sculpt. Let go and your sculpt is back.\nNothing is changed.");
+        Im.Line.Same();
+    }
+
     private void DrawView()
     {
         var scale = ImGuiHelpers.GlobalScale;
+        DrawUndo();
         if (NeuroStyle.Button("Front", "front", NeuroStyle.View, Vector2.Zero))
             (_yaw, _pitch) = (0f, 0.1f);
         Im.Line.Same();
@@ -851,7 +951,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         if (NeuroStyle.Button("Back", "back", NeuroStyle.View, Vector2.Zero))
             (_yaw, _pitch) = (MathF.PI, 0.1f);
         Im.Line.Same();
-        if (NeuroStyle.Button("Re-center view", "center", NeuroStyle.View, Vector2.Zero))
+        if (NeuroStyle.Button("Center", "center", NeuroStyle.View, Vector2.Zero))
             _frame = true;
         CtrlHelper.AddHoverText("Lost your character? This puts it back in the middle of the view.");
         Im.Line.Same();
@@ -913,8 +1013,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         if (_message.Length > 0)
             Im.Text(_message);
         else
-            Im.Text(_wholeMode ? "Click what you want to move. Ctrl+click adds more to it." : Tools.First(t => t.Tool == _tool).Help);
-        NeuroStyle.Note("Experimental, keep backups. Drag next to the body, or hold Alt, to turn it. Right-drag moves it, scroll zooms. Every stroke is saved. The game only changes when you press the button under On my character.");
+            Im.Text(_wholeMode ? "Click what you want to move. Ctrl+click adds more to it." : ToolGroups.SelectMany(g => g.Tools).First(t => t.Tool == _tool).Help);
+        NeuroStyle.Note("Look around: drag next to the body or hold Alt to turn, right-drag to move, scroll to zoom." + (_wholeMode ? string.Empty : " Shift smooths, Ctrl does the opposite, Ctrl+scroll sizes the brush."));
     }
 
     private void DrawScene(SculptMesh mesh, Vector2 min, Vector2 max, Vector2 mouse, Vector2 delta, bool hovered, bool pressed)
@@ -934,8 +1034,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         }
 
         var groups = _shown;
+        mesh.Hardness = Settings.Hardness * 0.01f;
         // In a still pose the gizmo would not sit on what it moves, so it waits.
-        var gizmo = UsesGizmo && _viewPose == null;
+        var gizmo = UsesGizmo && _viewPose == null && _spot >= 0;
         if (gizmo)
         {
             _gizmo.Mode = _tool == SculptTool.Move ? PoseGizmoMode.Position : _tool == SculptTool.Rotate ? PoseGizmoMode.Rotation : PoseGizmoMode.Scale;
@@ -979,7 +1080,11 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             if (Im.Mouse.IsDown(MouseButton.Right))
                 _pan += delta;
             var wheel = Im.Io.MouseWheel;
-            if (wheel != 0)
+            if (wheel != 0 && Im.Io.KeyControl && !_wholeMode)
+            {
+                Settings.BrushSize = Math.Clamp(Settings.BrushSize * MathF.Pow(1.12f, wheel), 5f, 250f);
+            }
+            else if (wheel != 0)
                 _scale = Math.Clamp(_scale * MathF.Pow(1.12f, wheel), 30f, 30000f);
         }
 
@@ -1019,7 +1124,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             {
                 if (hit is { } start && !overGizmo && !Im.Io.KeyAlt && !_loading)
                 {
-                    if (_wholeMode || Im.Io.KeyControl)
+                    // On the skin itself there is nothing to pick, so there Ctrl makes the brush do the opposite.
+                    if (_wholeMode || Im.Io.KeyControl && (UsesGizmo || mesh.ObjectAt(start, groups) != null))
                         PickObject(mesh, start, groups, Im.Io.KeyControl);
                     else if (UsesGizmo)
                         _spot = mesh.SpotAt(start, facing);
@@ -1052,7 +1158,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
         if (gizmo)
             _gizmo.Draw(mouse, hovered, _spot >= 0);
-        if (hit != null && !_turning && !overGizmo && !_gizmo.IsDragging && !_wholeMode && !Im.Io.KeyControl)
+        if (hit != null && !_turning && !overGizmo && !_gizmo.IsDragging && !_wholeMode)
             Im.Window.DrawList.Shape.Circle(mouse, MathF.Max(3f, Settings.BrushSize * 0.001f * _scale * zoom), new Rgba32(245, 184, 217, 220), 1.5f * ImGuiHelpers.GlobalScale);
         if (brush != null)
             DrawBrushLegend(min, height);
@@ -1095,9 +1201,13 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private void StartStroke(SculptMesh mesh, Vector3 hit, SculptGroup groups)
     {
         _painting = true;
+        _smoothing = false;
         _lastHit = hit;
         _grabMove = Vector3.Zero;
-        mesh.BeginStroke();
+        if (_tool == SculptTool.Protect)
+            mesh.BeginProtect();
+        else
+            mesh.BeginStroke();
         if (_tool == SculptTool.Grab)
             mesh.BeginGrab(hit, Settings.BrushSize * 0.001f, Settings.Mirror, groups);
         else if (UsesGizmo && _picked != null)
@@ -1242,17 +1352,37 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         if (hit is not { } goal)
             return;
 
+        // Shift smooths with any brush, and letting go goes on with the brush.
+        var protect = _tool == SculptTool.Protect;
+        var opposite = Im.Io.KeyControl;
+        _smoothing = Im.Io.KeyShift && !protect;
+        var tool = _smoothing ? SculptTool.Smooth : _tool switch
+        {
+            SculptTool.PullOut when opposite => SculptTool.PushIn,
+            SculptTool.PushIn when opposite => SculptTool.PullOut,
+            _ => _tool
+        };
+
         // A slow frame should not make one big jump.
         var time = Math.Clamp(Im.Io.DeltaTime, 0f, 0.1f);
         var radius = Settings.BrushSize * 0.001f;
-        var amount = _tool is SculptTool.PullOut or SculptTool.PushIn ? Settings.PullSpeed * 0.001f * time : Settings.SmoothStrength * 0.01f * time * 15f;
+        var amount = tool is SculptTool.PullOut or SculptTool.PushIn ? Settings.PullSpeed * 0.001f * time : Settings.SmoothStrength * 0.01f * time * 15f;
+        // These two change the shape itself, so they go slower.
+        if (tool is SculptTool.Pinch or SculptTool.Flatten)
+            amount *= tool == SculptTool.Pinch ? opposite ? -0.2f : 0.2f : 0.4f;
 
         // Fill the way since the last frame, so a fast stroke is a line and not a row of dots.
         var steps = Math.Clamp((int)MathF.Ceiling(Vector3.Distance(_lastHit, goal) / (radius * 0.3f)), 1, 6);
         for (var i = 1; i <= steps; i++)
         {
             var spot = Vector3.Lerp(_lastHit, goal, i / (float)steps);
-            mesh.Dab(_tool, spot, mesh.FacingAt(spot, toViewer), radius, amount / steps, limit, Settings.Mirror, groups);
+            if (protect)
+            {
+                mesh.Protect(spot, mesh.FacingAt(spot, toViewer), radius, (opposite ? -amount : amount) / steps, Settings.Mirror, groups);
+                continue;
+            }
+
+            mesh.Dab(tool, spot, mesh.FacingAt(spot, toViewer), radius, amount / steps, limit, Settings.Mirror, groups);
         }
 
         _lastHit = goal;
@@ -1302,7 +1432,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private void DrawPartsMenu()
     {
         // The same right end as the other 3D views: the look slider, then the lists.
-        var (width, slider) = (170f * ImGuiHelpers.GlobalScale, 130f * ImGuiHelpers.GlobalScale);
+        var (width, slider) = (170f * ImGuiHelpers.GlobalScale, 100f * ImGuiHelpers.GlobalScale);
         var both = slider + width + Im.Style.ItemSpacing.X;
         Im.Line.Same();
         var room = Im.ContentRegion.Available.X;

@@ -49,5 +49,15 @@ public class TemplatesTab : TwoPanelLayout, ITab<MainTabType>
         => _configuration.LunaUiConfiguration.TemplatesTabScale = new TwoPanelWidth(width, mode);
 
     public void DrawContent()
-        => Draw(_configuration.LunaUiConfiguration.TemplatesTabScale);
+    {
+        // Another template can not be picked while editing, so the list makes room for the body.
+        if (_templateEditorManager.IsEditorActive)
+        {
+            using var id = Im.Id.Push(Label);
+            DrawRightGroup();
+            return;
+        }
+
+        Draw(_configuration.LunaUiConfiguration.TemplatesTabScale);
+    }
 }

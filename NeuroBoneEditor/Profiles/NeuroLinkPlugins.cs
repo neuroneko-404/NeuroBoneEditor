@@ -13,7 +13,7 @@ public sealed class NeuroLinkPlugins(IDalamudPluginInterface pi, Logger logger)
     /// <summary>Saved instead of a title: takes away a title that was set from here, so Honorific shows its own again.</summary>
     public const string RemoveTitle = "remove";
 
-    private const string NotLoaded = "plugin not loaded";
+    public const string NotLoaded = "plugin not loaded";
 
     private static readonly string[] LociResults =
     {

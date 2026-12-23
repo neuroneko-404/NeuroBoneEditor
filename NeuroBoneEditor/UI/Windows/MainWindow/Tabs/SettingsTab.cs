@@ -3,6 +3,7 @@ using NeuroBoneEditor.Configuration.Data;
 using NeuroBoneEditor.Core.Helpers;
 using NeuroBoneEditor.Core.Services;
 using NeuroBoneEditor.Templates;
+using NeuroBoneEditor.UI.Windows.Controls;
 using Dalamud.Interface;
 using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Interface.Utility;
@@ -13,8 +14,6 @@ namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs;
 
 public class SettingsTab : ITab<MainTabType>
 {
-    private const uint DeleteColor = 0xFF0000FF;
-
     private readonly IDalamudPluginInterface _pluginInterface;
     private readonly PluginConfiguration _configuration;
     private readonly ArmatureManager _armatureManager;
@@ -64,314 +63,178 @@ public class SettingsTab : ITab<MainTabType>
         if (!child)
             return;
 
-        DrawGeneralSettings();
+        DrawPower();
+        DrawWhereProfilesShow();
+        DrawWindow();
+        DrawEditing();
+        DrawOtherPlugins();
+        DrawAdvancedSettings();
+        DrawUpdateHistory();
+    }
 
-        Im.Line.New();
-        Im.Line.New();
-        Im.Line.New();
-        Im.Line.New();
-
-        using (var child2 = Im.Child.Begin("SettingsChild"u8))
+    /// <summary>A tick with its explanation below it, so nobody has to look for it.</summary>
+    private bool Setting(string name, string explanation, bool on, Action<bool> set)
+    {
+        var changed = CtrlHelper.Checkbox(name, ref on);
+        if (changed)
         {
-            DrawProfileApplicationSettings();
-            DrawInterface();
-            DrawCommands();
-            DrawExternal();
-            DrawAdvancedSettings();
+            set(on);
+            _configuration.Save();
         }
 
-        DrawUpdateHistoryButton();
+        Below(() => NeuroStyle.Note(explanation));
+        return changed;
     }
 
-    #region General Settings
-    // General Settings
-    private void DrawGeneralSettings()
+    /// <summary>Right below the name of a tick, and not below the box in front of it.</summary>
+    private static void Below(Action draw)
     {
-        DrawPluginEnabledCheckbox();
+        using (new Im.IndentDisposable().Indent(Im.Style.FrameHeight + Im.Style.ItemInnerSpacing.X))
+            draw();
+        Im.Line.Spacing();
     }
 
-    private void DrawPluginEnabledCheckbox()
+    private void DrawPower()
     {
-        using (var disabled = Im.Disabled(_templateEditorManager.IsEditorActive))
+        var on = _configuration.PluginEnabled;
+        using (Im.Disabled(_templateEditorManager.IsEditorActive))
         {
-            var isChecked = _configuration.PluginEnabled;
-
-            //users doesn't really need to know what exactly this checkbox does so we just tell them it toggles all profiles
-            if (CtrlHelper.CheckboxWithTextAndHelp("##pluginenabled", "Enable Neuro Bone Editor",
-                    "Globally enables or disables all plugin functionality.", ref isChecked))
+            if (NeuroStyle.Button(on ? "Neuro Bone Editor is ON" : "Neuro Bone Editor is OFF", "power", on ? NeuroStyle.Selected : NeuroStyle.Choice,
+                    new Vector2(NeuroStyle.RoomFor(28, 240f), NeuroStyle.TallButton)))
             {
-                _configuration.PluginEnabled = isChecked;
+                _configuration.PluginEnabled = !on;
                 _configuration.Save();
                 _hookingService.ReloadHooks();
             }
         }
+
+        NeuroStyle.Note(_templateEditorManager.IsEditorActive ? "You are editing bones right now. Finish that first in the NeuroTemplates tab."
+            : on ? "Click to turn all your body shapes off at once. Nothing is deleted."
+            : "Your body shapes are not used now. Click to turn them on again.");
     }
-    #endregion
 
-    #region Profile application settings
-    private void DrawProfileApplicationSettings()
+    private void DrawWhereProfilesShow()
     {
-        var isShouldDraw = Im.Tree.Header("Profile Application"u8);
-
-        if (!isShouldDraw)
+        if (!NeuroStyle.Fold(_configuration, "settings.where", "Where your body shape shows", string.Empty, NeuroStyle.Selected))
             return;
 
-        DrawApplyInCharacterWindowCheckbox();
-        DrawApplyInTryOnCheckbox();
-        DrawApplyInCardsCheckbox();
-        DrawApplyInInspectCheckbox();
-        DrawApplyInLobbyCheckbox();
+        NeuroStyle.Note("In the game world it always shows. These are the other places.");
+        var places = _configuration.ProfileApplicationSettings;
+        Place("Character window", "Your own character in the character window.", places.ApplyInCharacterWindow, on => places.ApplyInCharacterWindow = on);
+        Place("Try-on, dye preview and glamour plates", "Your own character in the windows where you try things on.", places.ApplyInTryOn, on => places.ApplyInTryOn = on);
+        Place("Adventurer plates", "The character on the adventurer plate you look at.", places.ApplyInCards, on => places.ApplyInCards = on);
+        Place("Inspecting someone", "The character you inspect.", places.ApplyInInspect, on => places.ApplyInInspect = on);
+        Place("Character select screen", "The character you pick when you log in.", places.ApplyInLobby, on => places.ApplyInLobby = on);
     }
 
-    private void DrawApplyInCharacterWindowCheckbox()
+    private void Place(string name, string help, bool on, Action<bool> set)
     {
-        var isChecked = _configuration.ProfileApplicationSettings.ApplyInCharacterWindow;
-
-        if (CtrlHelper.CheckboxWithTextAndHelp("##applyincharwindow", "Apply Profiles in Character Window",
-                "Apply profile for your character in your main character window, if it is set.", ref isChecked))
+        if (CtrlHelper.Checkbox(name, ref on))
         {
-            _configuration.ProfileApplicationSettings.ApplyInCharacterWindow = isChecked;
+            set(on);
             _configuration.Save();
             _armatureManager.RebindAllArmatures();
         }
+
+        CtrlHelper.AddHoverText(help);
     }
 
-    private void DrawApplyInTryOnCheckbox()
+    private void DrawWindow()
     {
-        var isChecked = _configuration.ProfileApplicationSettings.ApplyInTryOn;
-
-        if (CtrlHelper.CheckboxWithTextAndHelp("##applyintryon", "Apply Profiles in Try-On Window",
-                "Apply profile for your character in your try-on, dye preview or glamour plate window, if it is set.", ref isChecked))
-        {
-            _configuration.ProfileApplicationSettings.ApplyInTryOn = isChecked;
-            _configuration.Save();
-            _armatureManager.RebindAllArmatures();
-        }
-    }
-
-    private void DrawApplyInCardsCheckbox()
-    {
-        var isChecked = _configuration.ProfileApplicationSettings.ApplyInCards;
-
-        if (CtrlHelper.CheckboxWithTextAndHelp("##applyincards", "Apply Profiles in Adventurer Cards",
-                "Apply appropriate profile for the adventurer card you are currently looking at.", ref isChecked))
-        {
-            _configuration.ProfileApplicationSettings.ApplyInCards = isChecked;
-            _configuration.Save();
-            _armatureManager.RebindAllArmatures();
-        }
-    }
-
-    private void DrawApplyInInspectCheckbox()
-    {
-        var isChecked = _configuration.ProfileApplicationSettings.ApplyInInspect;
-
-        if (CtrlHelper.CheckboxWithTextAndHelp("##applyininspect", "Apply Profiles in Inspect Window",
-                "Apply appropriate profile for the character you are currently inspecting.", ref isChecked))
-        {
-            _configuration.ProfileApplicationSettings.ApplyInInspect = isChecked;
-            _configuration.Save();
-            _armatureManager.RebindAllArmatures();
-        }
-    }
-
-    private void DrawApplyInLobbyCheckbox()
-    {
-        var isChecked = _configuration.ProfileApplicationSettings.ApplyInLobby;
-
-        if (CtrlHelper.CheckboxWithTextAndHelp("##applyinlobby", "Apply Profiles on Character Select Screen",
-                "Apply appropriate profile for the character you have currently selected on character select screen during login.", ref isChecked))
-        {
-            _configuration.ProfileApplicationSettings.ApplyInLobby = isChecked;
-            _configuration.Save();
-            _armatureManager.RebindAllArmatures();
-        }
-    }
-    #endregion
-
-    #region Chat Commands Settings
-    private void DrawCommands()
-    {
-        var isShouldDraw = Im.Tree.Header("Chat Commands"u8);
-
-        if (!isShouldDraw)
+        if (!NeuroStyle.Fold(_configuration, "settings.window", "This window", string.Empty, NeuroStyle.Choice))
             return;
 
-        DrawPrintSuccessMessages();
+        var ui = _configuration.UISettings;
+        var builder = _pluginInterface.UiBuilder;
+        Setting("Open when the game starts", "You can always open it with /neurobone.", ui.OpenWindowAtStart, on => ui.OpenWindowAtStart = on);
+        NeuroStyle.Note("Hide this window");
+        Hide("In cutscenes", ui.HideWindowInCutscene, on => (ui.HideWindowInCutscene, builder.DisableCutsceneUiHide) = (on, !on));
+        Hide("In GPose", ui.HideWindowInGPose, on => (ui.HideWindowInGPose, builder.DisableGposeUiHide) = (on, !on));
+        Hide("When I hide the game's own windows", ui.HideWindowWhenUiHidden, on => (ui.HideWindowWhenUiHidden, builder.DisableUserUiHide) = (on, !on));
+        Im.Line.Spacing();
     }
 
-    private void DrawPrintSuccessMessages()
+    private void Hide(string name, bool on, Action<bool> set)
     {
-        var isChecked = _configuration.CommandSettings.PrintSuccessMessages;
-
-        if (CtrlHelper.CheckboxWithTextAndHelp("##displaychatcommandconfirms", "Print Successful Command Execution Messages to Chat",
-                "Controls whether successful execution of chat commands will be acknowledged by separate chat message or not.", ref isChecked))
-        {
-            _configuration.CommandSettings.PrintSuccessMessages = isChecked;
-            _configuration.Save();
-        }
-    }
-    #endregion
-
-    #region Interface Settings
-
-    private void DrawInterface()
-    {
-        var isShouldDraw = Im.Tree.Header("Interface"u8);
-
-        if (!isShouldDraw)
+        if (!CtrlHelper.Checkbox(name, ref on))
             return;
 
-        DrawOpenWindowAtStart();
-        DrawHideWindowInCutscene();
-        DrawHideWindowWhenUiHidden();
-        DrawHideWindowInGPose();
-
-        UiHelpers.DefaultLineSpace();
-
-        DrawFoldersDefaultOpen();
-
-        UiHelpers.DefaultLineSpace();
-
-        DrawPreviewOnCurrentCharacter();
-
-        UiHelpers.DefaultLineSpace();
-
-        var notDummy = _configuration.UISettings.DeleteWithoutAsking;
-        if (CtrlHelper.CheckboxWithTextAndHelp("##deletewithoutasking", "I'm not a dummy: delete without asking",
-                "Delete buttons delete on the first click: no \"Sure?\" and no keys to hold.\nThis is everywhere in the plugin: templates, profiles, presets and sculpts.\nWhat is deleted cannot be brought back.", ref notDummy))
-        {
-            _configuration.UISettings.DeleteWithoutAsking = notDummy;
-            _configuration.Save();
-        }
-
-        if (KeySelector.DoubleModifier("Delete Modifier"u8,
-            "The keys you hold while deleting templates and profiles, so it never happens by accident."u8, 100 * ImGuiHelpers.GlobalScale,
-            _configuration.UISettings.DeleteModifier, v => _configuration.UISettings.DeleteModifier = v))
-            _configuration.Save();
+        set(on);
+        _configuration.Save();
     }
 
-    private void DrawOpenWindowAtStart()
+    private void DrawEditing()
     {
-        var isChecked = _configuration.UISettings.OpenWindowAtStart;
+        if (!NeuroStyle.Fold(_configuration, "settings.editing", "Lists and editing", string.Empty, NeuroStyle.Clipboard))
+            return;
 
-        if (CtrlHelper.CheckboxWithTextAndHelp("##openwindowatstart", "Open Neuro Bone Editor Window at Game Start",
-                "Controls whether the main Neuro Bone Editor window will be opened when you launch the game or not.", ref isChecked))
+        var ui = _configuration.UISettings;
+        var editor = _configuration.EditorConfiguration;
+        Setting("Always start editing on my own character", "Off: bone editing starts on the last character you picked.", editor.PreviewOnCurrentCharacter, on => editor.PreviewOnCurrentCharacter = on);
+        Setting("Folders start open", "In the lists of templates and profiles.", ui.FoldersDefaultOpen, on => ui.FoldersDefaultOpen = on);
+        Setting("Say it in chat when a command worked", "For the chat commands of this plugin.", _configuration.CommandSettings.PrintSuccessMessages, on => _configuration.CommandSettings.PrintSuccessMessages = on);
+        Setting("I'm not a dummy: delete without asking", "Delete buttons work on the first click, everywhere in this plugin. What is deleted cannot be brought back.", ui.DeleteWithoutAsking, on => ui.DeleteWithoutAsking = on);
+        if (ui.DeleteWithoutAsking)
+            return;
+
+        // Two keys next to each other, read as one line: Control + Shift.
+        var keys = ui.DeleteModifier;
+        var width = NeuroStyle.RoomFor(12, 100f);
+        NeuroStyle.Note("Hold these keys while you delete a template or profile, so it never happens by accident");
+        Im.Item.SetNextWidth(width);
+        var changed = KeySelector.Modifier("##deletekey1"u8, "The key to hold."u8, keys.Modifier1, k => keys.SetModifier1(k));
+        if (ui.DeleteModifier.Modifier1 != ModifierHotkey.NoKey)
         {
-            _configuration.UISettings.OpenWindowAtStart = isChecked;
-
-            _configuration.Save();
+            Im.Line.Same();
+            Im.Text("+"u8);
+            Im.Line.Same();
+            Im.Item.SetNextWidth(width);
+            changed |= KeySelector.Modifier("##deletekey2"u8, "A second key to hold together with the first one. It can be empty."u8, keys.Modifier2, k => keys.SetModifier2(k));
         }
+
+        if (!changed)
+            return;
+
+        ui.DeleteModifier = keys;
+        _configuration.Save();
     }
 
-    private void DrawHideWindowInCutscene()
+    private void DrawOtherPlugins()
     {
-        var isChecked = _configuration.UISettings.HideWindowInCutscene;
-
-        if (CtrlHelper.CheckboxWithTextAndHelp("##hidewindowincutscene", "Hide Plugin Windows in Cutscenes",
-                "Controls whether any Neuro Bone Editor windows are hidden during cutscenes or not.", ref isChecked))
-        {
-            _pluginInterface.UiBuilder.DisableCutsceneUiHide = !isChecked;
-            _configuration.UISettings.HideWindowInCutscene = isChecked;
-
-            _configuration.Save();
-        }
-    }
-
-    private void DrawHideWindowWhenUiHidden()
-    {
-        var isChecked = _configuration.UISettings.HideWindowWhenUiHidden;
-
-        if (CtrlHelper.CheckboxWithTextAndHelp("##hidewindowwhenuihidden", "Hide Plugin Windows when UI is Hidden",
-                "Controls whether any Neuro Bone Editor windows are hidden when you manually hide the in-game user interface.", ref isChecked))
-        {
-            _pluginInterface.UiBuilder.DisableUserUiHide = !isChecked;
-            _configuration.UISettings.HideWindowWhenUiHidden = isChecked;
-            _configuration.Save();
-        }
-    }
-
-    private void DrawHideWindowInGPose()
-    {
-        var isChecked = _configuration.UISettings.HideWindowInGPose;
-
-        if (CtrlHelper.CheckboxWithTextAndHelp("##hidewindowingpose", "Hide Plugin Windows in GPose",
-                "Controls whether any Neuro Bone Editor windows are hidden when you enter GPose.", ref isChecked))
-        {
-            _pluginInterface.UiBuilder.DisableGposeUiHide = !isChecked;
-            _configuration.UISettings.HideWindowInGPose = isChecked;
-            _configuration.Save();
-        }
-    }
-
-    private void DrawFoldersDefaultOpen()
-    {
-        var isChecked = _configuration.UISettings.FoldersDefaultOpen;
-
-        if (CtrlHelper.CheckboxWithTextAndHelp("##foldersdefaultopen", "Open All Folders by Default",
-                "Controls whether folders in template and profile lists are open by default or not.", ref isChecked))
-        {
-            _configuration.UISettings.FoldersDefaultOpen = isChecked;
-            _configuration.Save();
-        }
-    }
-
-    private void DrawPreviewOnCurrentCharacter()
-    {
-        var isChecked = _configuration.EditorConfiguration.PreviewOnCurrentCharacter;
-
-        if (CtrlHelper.CheckboxWithTextAndHelp("##previewoncurrentchara", "Always Start Editing on My Current Character",
-                "Every time you start bone editing, the preview is set to the character you are playing. Turn this off to keep the last character you picked.", ref isChecked))
-        {
-            _configuration.EditorConfiguration.PreviewOnCurrentCharacter = isChecked;
-            _configuration.Save();
-        }
-    }
-
-    #endregion
-
-    #region Integrations
-
-    private void DrawExternal()
-    {
-        var isShouldDraw = Im.Tree.Header("Integrations"u8);
-
-        if (!isShouldDraw)
+        if (!NeuroStyle.Fold(_configuration, "settings.plugins", "Other plugins", string.Empty, NeuroStyle.View))
             return;
 
         DrawLightlessHelper();
+        Im.Line.Spacing();
         DrawPenumbraIntegrationSettings();
     }
 
     private void DrawLightlessHelper()
     {
         var isChecked = _configuration.IntegrationSettings.LightlessHelperEnabled;
-        if (CtrlHelper.CheckboxWithTextAndHelp("##lightlesshelper", "Body shapes in Lightless",
-                "Lightless only sends and shows body shapes when it finds a plugin named CustomizePlus.\nOn: Neuro Sync Helper is kept on, so Lightless finds this plugin.\nPlayerSync does not need this.", ref isChecked))
+        if (CtrlHelper.Checkbox("Body shapes in Lightless", ref isChecked))
             _syncHelper.SetEnabled(isChecked);
+        Below(() => NeuroStyle.Note("Lets you and your friends see each other's body shapes in Lightless. PlayerSync does not need this."));
 
         if (!isChecked)
             return;
 
-        _syncHelperWindow.DrawSteps();
+        Below(_syncHelperWindow.DrawSteps);
     }
 
     public void DrawPenumbraIntegrationSettings()
     {
-        var isChecked = _configuration.IntegrationSettings.PenumbraPCPIntegrationEnabled;
-
-        if (CtrlHelper.CheckboxWithTextAndHelp("##pcpintegrationenabled", "Enable Penumbra PCP integration",
-            "Controls whether Neuro Bone Editor will add the currently active profile data from an actor to .pcp files upon creation, and construct new profile for said actor upon import.", ref isChecked))
-        {
-            _configuration.IntegrationSettings.PenumbraPCPIntegrationEnabled = isChecked;
-            _pcpService.SetEnabled(isChecked);
-            _configuration.Save();
-        }
+        Setting("Body shapes in Penumbra character files (.pcp)", "A .pcp file holds a whole character, to share it with someone. Your body shape is saved in it too, and opening one makes a profile for that character.",
+            _configuration.IntegrationSettings.PenumbraPCPIntegrationEnabled, on =>
+            {
+                _configuration.IntegrationSettings.PenumbraPCPIntegrationEnabled = on;
+                _pcpService.SetEnabled(on);
+            });
 
         var active = _configuration.UISettings.MayDelete();
-        Im.Line.Same();
-        if (ImEx.Button("Delete all imported PCP data"u8, default,
-            "Deletes all imported PCP data. This action cannot be undone. Any modified PCP templates or profiles will not be deleted."u8, !active))
+        using var indent = new Im.IndentDisposable().Indent(Im.Style.FrameHeight + Im.Style.ItemInnerSpacing.X);
+        if (ImEx.Button("Delete all from character files"u8, default,
+            "Deletes the templates and profiles that came from .pcp files. This cannot be undone.\nThe ones you changed yourself stay."u8, !active))
         {
             _pcpService.DeletePCPData();
         }
@@ -380,63 +243,35 @@ public class SettingsTab : ITab<MainTabType>
             Im.Tooltip.OnHover(HoveredFlags.AllowWhenDisabled, $"\nHold {_configuration.UISettings.DeleteModifier} while clicking.");
     }
 
-    #endregion
-
-    #region Advanced Settings
-    // Advanced Settings
     private void DrawAdvancedSettings()
     {
-        var isShouldDraw = Im.Tree.Header("Advanced"u8);
-
-        if (!isShouldDraw)
+        if (!NeuroStyle.Fold(_configuration, "settings.advanced", "Advanced", string.Empty, NeuroStyle.Choice))
             return;
 
-        Im.Line.New();
-        CtrlHelper.LabelWithIcon(FontAwesomeIcon.ExclamationTriangle,
-            "These are advanced settings. Enable them at your own risk.");
-        Im.Line.New();
-
+        NeuroStyle.Note("Leave these alone unless you know what they do.");
         DrawEnableRootPositionCheckbox();
         DrawDebugModeCheckbox();
     }
 
     private void DrawEnableRootPositionCheckbox()
     {
-        var isChecked = _configuration.EditorConfiguration.RootPositionEditingEnabled;
-        if (CtrlHelper.CheckboxWithTextAndHelp("##rootpos", "Root editing",
-                "The root bone moves your whole character.\nOff: templates can not move it, also not the ones that try to, so Simple Heels keeps working. Your overall size still counts.\nOn: you can edit it, and templates can move your character. Simple Heels can stop working then.", ref isChecked))
-        {
-            _configuration.EditorConfiguration.RootPositionEditingEnabled = isChecked;
-            _configuration.Save();
+        if (Setting("Root editing", "The root bone moves your whole character. Off: templates cannot move it, so Simple Heels keeps working. On: you can edit it, and Simple Heels may stop working.",
+                _configuration.EditorConfiguration.RootPositionEditingEnabled, on => _configuration.EditorConfiguration.RootPositionEditingEnabled = on))
             _armatureManager.RebindAllArmatures();
-        }
     }
 
     private void DrawDebugModeCheckbox()
     {
-        var isChecked = _configuration.DebuggingModeEnabled;
-        if (CtrlHelper.CheckboxWithTextAndHelp("##debugmode", "Debug mode",
-                "Enables debug mode. Requires plugin restart for all features to become properly initialized.", ref isChecked))
-        {
-            _configuration.DebuggingModeEnabled = isChecked;
-            _configuration.Save();
-        }
+        Setting("Debug mode", "Only for finding bugs. Turn the plugin off and on again after you change this.", _configuration.DebuggingModeEnabled, on => _configuration.DebuggingModeEnabled = on);
     }
 
-    #endregion
-
-    #region Update history
-    private void DrawUpdateHistoryButton()
+    private void DrawUpdateHistory()
     {
-        var width = Im.Font.CalculateSize("Show update history"u8).X + Im.Style.FramePadding.X * 2;
-        var xPos = Im.Window.Width - width;
-        // Respect the scroll bar width.
-        if (Im.Scroll.MaximumY > 0)
-            xPos -= Im.Style.ScrollbarSize + Im.Style.FramePadding.X;
+        if (!NeuroStyle.Fold(_configuration, "settings.news", "What is new", string.Empty, NeuroStyle.Selected))
+            return;
 
-        Im.Cursor.Position = new Vector2(xPos, 0);
-        if (Im.Button("Show update history"u8, new Vector2(width, 0)))
+        NeuroStyle.Note("Only big updates open by themselves, and only once. Everything is in this list.");
+        if (NeuroStyle.Button("Show all updates", "updates", NeuroStyle.Choice, new Vector2(NeuroStyle.RoomFor(20, 200f), 0)))
             _changeLog.Changelog.ForceOpen = true;
     }
-    #endregion
 }

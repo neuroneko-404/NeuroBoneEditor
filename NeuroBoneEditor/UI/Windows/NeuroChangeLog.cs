@@ -7,7 +7,13 @@ public class NeuroChangeLog
 {
     public const int LastChangelogVersion = 0;
 
-    // Oldest first. Put new versions at the end, and the window opens once to show them.
+    /// <summary>
+    /// How many versions there were at the last BIG one, itself included. Only for that one the window opens by itself, once.
+    /// Small versions leave this as it is: they are in the list, but nothing pops up for them.
+    /// </summary>
+    private const int LastBigVersion = 0;
+
+    // Oldest first. Put new versions at the end.
     private static readonly Action<Changelog>[] Versions =
     {
         Add0_1_1_1,
@@ -47,7 +53,7 @@ public class NeuroChangeLog
         Add0_2_1_4,
         Add0_2_1_5,
         Add0_2_1_6,
-        Add0_2_1_7
+        Add0_2_1_7, Add0_2_1_8
     };
 
     private readonly PluginConfiguration _configuration;
@@ -65,7 +71,9 @@ public class NeuroChangeLog
     {
         // A higher number than there are versions was saved while this still was the Customize+ history. Start over then.
         var seen = _configuration.ChangelogSettings.LastSeenVersion;
-        return (seen > Versions.Length ? 0 : seen, _configuration.ChangelogSettings.ChangeLogDisplayType);
+        if (seen > Versions.Length)
+            seen = 0;
+        return (seen < LastBigVersion ? seen : Versions.Length, _configuration.ChangelogSettings.ChangeLogDisplayType);
     }
 
     private void Save(int version, ChangeLogDisplayType type)
@@ -540,4 +548,13 @@ public class NeuroChangeLog
             .RegisterHighlight("NeuroSculpt: new buttons in Whole part, for a tail mod with ears in it: Left ear, Right ear, Both ears and Whole tail."u8)
             .RegisterEntry("They pick everything that belongs to it, with the fur, bows and piercings."u8)
             .RegisterEntry("Scale: drag the big square in the middle to scale all sides at once."u8);
+
+    private static void Add0_2_1_8(Changelog log)
+        => log.NextVersion("Version 0.2.1.8 - Tidier screens"u8)
+            .RegisterHighlight("Bone editing: the 3D view now gets almost the whole window."u8)
+            .RegisterEntry("The dots of the bones sit on what they move."u8)
+            .RegisterEntry("NeuroSculpt: new brushes Pinch, Flatten and Protect. Shift smooths, Ctrl does the opposite."u8)
+            .RegisterEntry("Templates show what they change and which profiles use them."u8)
+            .RegisterEntry("Profiles, NeuroLink and the settings are clearer."u8)
+            .RegisterEntry("This list only opens by itself for big updates."u8);
 }

@@ -609,6 +609,62 @@ public static partial class ModelMeshLoader
         dots[extra] = front.Point;
     }
 
+    /// <summary>
+    /// The middle of what each bone moves, in the pose the models were made in. The game puts a bone where it turns,
+    /// which can be far from what it moves, or even next to the body: a tail mod can be shorter than the bones of the tail.
+    /// </summary>
+    public static Dictionary<string, Vector3> FindMiddles(IEnumerable<ViewerModelPart> parts)
+    {
+        // The body itself and the clothes apart: a skirt moves with the legs, but the dot belongs on the leg.
+        var sums = new Dictionary<string, (Vector3 Own, float OwnTotal, Vector3 Other, float OtherTotal)>();
+        foreach (var part in parts)
+        {
+            // By surface and not by number of points, and only what is drawn.
+            var areas = new float[part.Positions.Length];
+            for (var i = 0; i + 2 < part.Indices.Length; i += 3)
+            {
+                var (a, b, c) = (part.Indices[i], part.Indices[i + 1], part.Indices[i + 2]);
+                var area = Vector3.Cross(part.Positions[b] - part.Positions[a], part.Positions[c] - part.Positions[a]).Length();
+                areas[a] += area;
+                areas[b] += area;
+                areas[c] += area;
+            }
+
+            var own = part.Group is "Body" or "Face";
+            for (var v = 0; v < areas.Length; v++)
+            {
+                if (areas[v] <= 0f)
+                    continue;
+
+                for (var i = part.InfluenceStart[v]; i < part.InfluenceStart[v + 1]; i++)
+                {
+                    // What a bone moves a lot counts far more than the soft edge around it.
+                    var weight = part.InfluenceWeights[i];
+                    if (weight < 0.02f)
+                        continue;
+
+                    var name = part.BoneNames[part.InfluenceBones[i]];
+                    var share = areas[v] * weight * weight;
+                    var sum = sums.GetValueOrDefault(name);
+                    sums[name] = own
+                        ? sum with { Own = sum.Own + part.Positions[v] * share, OwnTotal = sum.OwnTotal + share }
+                        : sum with { Other = sum.Other + part.Positions[v] * share, OtherTotal = sum.OtherTotal + share };
+                }
+            }
+        }
+
+        var middles = new Dictionary<string, Vector3>();
+        foreach (var (name, sum) in sums)
+        {
+            if (sum.OwnTotal > 0.1f * sum.OtherTotal)
+                middles[name] = sum.Own / sum.OwnTotal;
+            else if (sum.OtherTotal > 0f)
+                middles[name] = sum.Other / sum.OtherTotal;
+        }
+
+        return middles;
+    }
+
     /// <summary>The bones that really move some skin of these models. Body mods leave out many of the bones a character has.</summary>
     public static HashSet<string> FindUsedBones(IEnumerable<ViewerModelPart> parts)
     {

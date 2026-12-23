@@ -129,7 +129,16 @@ public sealed class ProfileFileSystemCache : NeuroListCache<ProfileFileSystemCac
         => (NameOf(data.Node.Value), data.Node.Value.Enabled ? BrightText : SoftText);
 
     protected override (string Text, Vector4 Color) Info(ProfileData data)
-        => data.IsMine ? ("yours", NeuroStyle.View) : (string.Empty, SoftText);
+    {
+        // Nearly every profile is for the user's own character, so only what is different gets a word, and the ones that are on.
+        var profile = data.Node.Value;
+        if (profile == Parent.ProfileManager.DefaultProfile)
+            return ("everyone", SoftText);
+        if (data.IsMine)
+            return profile.Enabled ? ("yours", NeuroStyle.View) : (string.Empty, SoftText);
+        return profile == Parent.ProfileManager.DefaultLocalPlayerProfile ? (string.Empty, SoftText)
+            : (profile.Characters.Count == 0 ? "nobody" : "others", SoftText);
+    }
 
     private bool Incognito
         => Parent.Configuration.UISettings.IncognitoMode;

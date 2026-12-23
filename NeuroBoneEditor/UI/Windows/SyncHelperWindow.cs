@@ -61,7 +61,7 @@ public sealed class SyncHelperWindow : LunaWindow, IDisposable
             IsOpen = false;
         }
 
-        Im.TextWrapped("You find this again in the settings, under Integrations."u8);
+        Im.TextWrapped("You find this again in the settings, under Other plugins."u8);
     }
 
     /// <summary>What is still to do, or that it is done.</summary>
@@ -71,8 +71,16 @@ public sealed class SyncHelperWindow : LunaWindow, IDisposable
         {
             case SyncHelperService.HelperState.On:
                 Im.TextWrapped("Done, it is on. You do not need to install or turn on anything else."u8);
-                Im.TextWrapped("Disconnect and connect Lightless once. Your friend needs \"Done\" here too."u8);
-                DrawKeepOn();
+                // Only needed once, so it is folded away.
+                using (var more = Im.Tree.Node("What has to stay on"u8))
+                {
+                    if (more)
+                    {
+                        Im.TextWrapped("Disconnect and connect Lightless once. Your friend needs \"Done\" here too."u8);
+                        DrawKeepOn();
+                    }
+                }
+
                 return;
             case SyncHelperService.HelperState.Off:
                 Im.TextWrapped("Almost done: Neuro Sync Helper is installed, but it is off."u8);

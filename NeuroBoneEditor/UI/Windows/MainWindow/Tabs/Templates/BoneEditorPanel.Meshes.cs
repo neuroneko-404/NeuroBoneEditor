@@ -22,7 +22,11 @@ public partial class BoneEditorPanel
     private readonly PosedPicture<Vector2[]> _meshPicture = new("BoneEditorViewer");
     private bool _meshImageFailed;
     private volatile Dictionary<string, SkinPoint> _skinDots = new();
+    private volatile Dictionary<string, Vector3> _middles = new();
     private volatile HashSet<string> _usedBones = new();
+
+    /// <summary>Bones that move something of the models, also through the bones below them.</summary>
+    private volatile HashSet<string> _movingBones = new();
     private string _modelStatus = "Models not loaded yet.";
     private readonly ModelWatch _modelWatch = new();
     private volatile bool _modelsFailed;
@@ -135,7 +139,17 @@ public partial class BoneEditorPanel
                     foreach (var (bone, dot) in ModelMeshLoader.FindChestDots(parts))
                         dots.TryAdd(bone, dot);
                     _skinDots = dots;
-                    _usedBones = ModelMeshLoader.FindUsedBones(parts);
+                    _middles = ModelMeshLoader.FindMiddles(parts);
+                    var used = ModelMeshLoader.FindUsedBones(parts);
+                    var moving = new HashSet<string>();
+                    foreach (var bone in used)
+                    {
+                        for (var up = bone; moving.Add(up) && boneParents.TryGetValue(up, out var parent);)
+                            up = parent;
+                    }
+
+                    _usedBones = used;
+                    _movingBones = moving;
                     _modelParts = parts;
                     _modelStatus = status;
                 }
