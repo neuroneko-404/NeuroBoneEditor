@@ -66,7 +66,7 @@ public static partial class ModelMeshLoader
 
     private static readonly string[] HeadBones = ["j_kao", "j_mimi", "j_zer", "n_ear", "j_kami", "j_ago", "j_f_", "n_f_", "j_ex_h"];
 
-    private static bool IsHeadBone(string bone)
+    internal static bool IsHeadBone(string bone)
         => HeadBones.Any(b => bone.StartsWith(b, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>For each triangle of a mesh in a model with tail and head bones: whether it follows the head. Null for other models.</summary>

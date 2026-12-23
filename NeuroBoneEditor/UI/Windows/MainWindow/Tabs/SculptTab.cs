@@ -125,14 +125,17 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     /// <param name="add">Together with what was picked already, or not any more if it was one of those.</param>
     private void PickObject(SculptMesh mesh, Vector3 place, SculptGroup groups, bool add)
     {
-        if (mesh.ObjectAt(place, groups) is not { Length: > 0 } found)
-            return;
+        if (mesh.ObjectAt(place, groups) is { Length: > 0 } found)
+            PickSpots(mesh, found, add);
+    }
 
+    private void PickSpots(SculptMesh mesh, int[] found, bool add)
+    {
         SetMode(true);
         if (!add)
             LetGo();
         var now = _picked is { } old && old.Length == mesh.Base.Length ? (bool[])old.Clone() : new bool[mesh.Base.Length];
-        var on = !now[found[0]];
+        var on = !Array.TrueForAll(found, v => now[v]);
         foreach (var v in found)
             now[v] = on;
         _spot = Array.IndexOf(now, true);
@@ -316,6 +319,23 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         Im.Line.Spacing();
         if (_wholeMode)
             NeuroStyle.Note(_picked == null ? "Point at an ear, horn or tail: it lights up. Click to pick it." : "Drag in the corner to change what is pink. Ctrl+click adds more to it, or takes it out again.");
+        if (_wholeMode && !_loading && _mesh is { } whole && (_shown & SculptGroup.Tail) != 0 && whole.EarsAndTail() is { Ears.Length: > 0 } both)
+        {
+            using (Im.Disabled(_painting))
+            {
+                foreach (var (name, spots) in new[] { ("Both ears", both.Ears), ("Whole tail", both.Tail) })
+                {
+                    if (name == "Whole tail")
+                        Im.Line.Same();
+                    var isPicked = _picked is { } now && now.Length == whole.Base.Length && Array.TrueForAll(spots, v => now[v]);
+                    if (NeuroStyle.Button(name, $"set{name}", isPicked ? NeuroStyle.Selected : NeuroStyle.Choice, half))
+                        PickSpots(whole, spots, Im.Io.KeyControl);
+                    CtrlHelper.AddHoverText(name == "Whole tail" ? "Picks everything of the tail, with its bows and beads. The ears stay where they are."
+                        : "Picks both ears. The tail stays where it is.\nFor one ear: click it in the view.");
+                }
+            }
+        }
+
         for (var i = 0; i < Tools.Length; i++)
         {
             if (_wholeMode && Tools[i].Tool is not (SculptTool.Move or SculptTool.Rotate or SculptTool.Scale))

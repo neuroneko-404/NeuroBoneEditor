@@ -679,6 +679,39 @@ public sealed class SculptMesh
         return root.Aggregate(Vector3.Zero, (sum, v) => sum + _current[v]) / root.Count;
     }
 
+    private (int[] Ears, int[] Tail)? _earsAndTail;
+
+    /// <summary>For a tail mod with ears in it: the spots of both ears, and those of everything else. Both empty for other tails.</summary>
+    public (int[] Ears, int[] Tail) EarsAndTail()
+    {
+        if (_earsAndTail is { } known)
+            return known;
+
+        var (ears, tail) = (new HashSet<int>(), new HashSet<int>());
+        foreach (var (model, joined) in Models.Zip(Joined))
+        {
+            if (model.InfluenceStart.Length <= joined.Length)
+                continue;
+
+            var head = model.BoneNames.Select(ModelMeshLoader.IsHeadBone).ToArray();
+            for (var v = 0; v < joined.Length; v++)
+            {
+                if (Groups[joined[v]] != SculptGroup.Tail)
+                    continue;
+
+                var share = 0f;
+                for (var i = model.InfluenceStart[v]; i < model.InfluenceStart[v + 1]; i++)
+                    share += head[model.InfluenceBones[i]] ? model.InfluenceWeights[i] : 0f;
+                (share > 0.5f ? ears : tail).Add(joined[v]);
+            }
+        }
+
+        tail.ExceptWith(ears);
+        var found = ears.Count == 0 || tail.Count == 0 ? (Array.Empty<int>(), Array.Empty<int>()) : (ears.Order().ToArray(), tail.Order().ToArray());
+        _earsAndTail = found;
+        return found;
+    }
+
     private readonly Dictionary<int, int[]> _objects = new();
     private readonly Dictionary<(int Piece, int Object), int[]> _spotsOf = new();
 
