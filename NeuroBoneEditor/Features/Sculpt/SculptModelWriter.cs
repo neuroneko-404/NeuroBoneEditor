@@ -36,6 +36,9 @@ public static partial class ModelMeshLoader
                 touched += ReshapeMesh(mdl, m, lod, bytes, start, field, deformers, boneParents, clothes);
         }
 
+        // Fitting to another race goes by the bones, so those stay as they are then.
+        if (touched > 0 && deformers is not { Count: > 0 })
+            FollowNewTail(mdl, bytes, start);
         return touched == 0 ? null : bytes;
     }
 
