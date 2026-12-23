@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using NeuroBoneEditor.Configuration.Data;
 using NeuroBoneEditor.Features;
@@ -24,6 +25,16 @@ public static class NeuroStyle
             .Push(ImGuiColor.ButtonActive, color with { X = color.X * 0.85f, Y = color.Y * 0.85f, Z = color.Z * 0.85f })
             .Push(ImGuiColor.Text, DarkText);
         return Im.Button($"{label}###{id}", size);
+    }
+
+    /// <summary>A light blue button with only a picture on it. Undo and redo look like this everywhere.</summary>
+    public static bool IconButton(string id, FontAwesomeIcon icon, Vector2 size, bool disabled)
+    {
+        using var off = Im.Disabled(disabled);
+        var clicked = Button(string.Empty, id, Choice, size);
+        var bounds = Im.Item.Bounds;
+        NeuroList.Icon(icon, (bounds.Minimum + bounds.Maximum) * 0.5f, DarkText);
+        return clicked;
     }
 
     /// <summary>Wide enough for a text of so many letters, also with a large font, and never less than this.</summary>

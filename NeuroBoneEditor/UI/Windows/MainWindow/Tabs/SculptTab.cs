@@ -29,6 +29,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             (SculptTool.PullOut, "Pull out", FontAwesomeIcon.ArrowUp, "Hold the mouse on the skin to pull it outwards."),
             (SculptTool.PushIn, "Push in", FontAwesomeIcon.ArrowDown, "Hold the mouse on the skin to push it inwards."),
             (SculptTool.Grab, "Grab", FontAwesomeIcon.HandRock, "Take hold of the skin and drag it where you want it. The skin around it follows softly.\nScroll while you drag to take more or less along.\nBlender calls this proportional editing."),
+            (SculptTool.Puff, "Puff", FontAwesomeIcon.Cloud, "Blows the skin up in every direction, so it gets round and full.\nHold Ctrl to make it thinner."),
+            (SculptTool.Crease, "Crease", FontAwesomeIcon.PenNib, "Draws a sharp, deep line, such as a fold in the skin. A small brush works best.\nHold Ctrl to draw a raised line."),
             (SculptTool.Pinch, "Pinch", FontAwesomeIcon.CompressArrowsAlt, "Pulls the skin together, for a sharper line. Draw along the line you want, such as a collarbone."),
             (SculptTool.Flatten, "Flatten", FontAwesomeIcon.GripLines, "Makes bumps and dips under the brush flat."),
             (SculptTool.Bridge, "Bridge", FontAwesomeIcon.Archway, "Fills dips, so the skin goes straight across them. What sticks out stays as it is.")
@@ -432,10 +434,13 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         CtrlHelper.AddHoverText("Protects nothing any more. Your sculpt stays as it is.");
     }
 
+    private static bool MovesByDistance(SculptTool tool)
+        => tool is SculptTool.PullOut or SculptTool.PushIn or SculptTool.Puff or SculptTool.Crease;
+
     private void DrawBrushSettings()
     {
         Settings.BrushSize = DrawSlider("Size", "##size", Settings.BrushSize, $"{Settings.BrushSize:F0} mm", 5f, 250f, "How big the brush is. The circle in the view shows it.\nHigher: changes a wide area softly.\nLower: only changes a small detail.");
-        if (_tool is SculptTool.PullOut or SculptTool.PushIn)
+        if (MovesByDistance(_tool))
             Settings.PullSpeed = DrawSlider("Strength", "##speed", Settings.PullSpeed, $"{Settings.PullSpeed:F0} mm per second", 1f, 60f, "How fast the skin moves while you hold the mouse.\nHigher: big changes quickly.\nLower: slower and easier to control. Start low if you are new to this.");
         else if (_tool != SculptTool.Grab && !UsesGizmo)
             Settings.SmoothStrength = DrawSlider("Strength", "##strength", Settings.SmoothStrength, $"{Settings.SmoothStrength:F0} of 100", 1f, 100f, "How strongly the brush works while you hold the mouse.\nHigher: you see the change right away.\nLower: small steps, easier to stop in time.");
@@ -910,22 +915,17 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     /// <summary>Above the body, close to where you work.</summary>
     private void DrawUndo()
     {
-        var size = new Vector2(26f * ImGuiHelpers.GlobalScale, 0);
+        var size = new Vector2(30f * ImGuiHelpers.GlobalScale, 0);
         foreach (var undo in (ReadOnlySpan<bool>)[true, false])
         {
-            using (Im.Disabled(_loading || _painting || !(undo ? _mesh is { CanUndo: true } : _mesh is { CanRedo: true })))
+            var off = _loading || _painting || !(undo ? _mesh is { CanUndo: true } : _mesh is { CanRedo: true });
+            if (NeuroStyle.IconButton(undo ? "undo" : "redo", undo ? FontAwesomeIcon.Undo : FontAwesomeIcon.Redo, size, off))
             {
-                var clicked = NeuroStyle.Button(string.Empty, undo ? "undo" : "redo", NeuroStyle.Choice, size);
-                var bounds = Im.Item.Bounds;
-                NeuroList.Icon(undo ? FontAwesomeIcon.Undo : FontAwesomeIcon.Redo, (bounds.Minimum + bounds.Maximum) * 0.5f, NeuroStyle.DarkText);
-                if (clicked)
-                {
-                    if (undo)
-                        _mesh!.Undo();
-                    else
-                        _mesh!.Redo();
-                    SaveShape();
-                }
+                if (undo)
+                    _mesh!.Undo();
+                else
+                    _mesh!.Redo();
+                SaveShape();
             }
             CtrlHelper.AddHoverText(undo ? "Undo: takes back the last thing you did.\nPress it again to go back further." : "Redo: brings back what you undid.");
             Im.Line.Same();
@@ -1366,10 +1366,13 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         // A slow frame should not make one big jump.
         var time = Math.Clamp(Im.Io.DeltaTime, 0f, 0.1f);
         var radius = Settings.BrushSize * 0.001f;
-        var amount = tool is SculptTool.PullOut or SculptTool.PushIn ? Settings.PullSpeed * 0.001f * time : Settings.SmoothStrength * 0.01f * time * 15f;
+        var amount = MovesByDistance(tool) ? Settings.PullSpeed * 0.001f * time : Settings.SmoothStrength * 0.01f * time * 15f;
         // These two change the shape itself, so they go slower.
         if (tool is SculptTool.Pinch or SculptTool.Flatten)
             amount *= tool == SculptTool.Pinch ? opposite ? -0.2f : 0.2f : 0.4f;
+
+        if (opposite && (tool is SculptTool.Puff or SculptTool.Crease))
+            amount = -amount;
 
         // Fill the way since the last frame, so a fast stroke is a line and not a row of dots.
         var steps = Math.Clamp((int)MathF.Ceiling(Vector3.Distance(_lastHit, goal) / (radius * 0.3f)), 1, 6);

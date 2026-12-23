@@ -20,7 +20,9 @@ public enum SculptTool
     Scale,
     Pinch,
     Flatten,
-    Protect
+    Protect,
+    Puff,
+    Crease
 }
 
 /// <summary>
@@ -1031,7 +1033,7 @@ public sealed class SculptMesh
         ChangedAt(held);
     }
 
-    /// <param name="amount">Distance for Pull out and Push in; for the others a share from 0 to 1.</param>
+    /// <param name="amount">Distance for Pull out, Push in, Puff and Crease; for the others a share from 0 to 1. Below 0 does the opposite.</param>
     public void Dab(SculptTool tool, Vector3 center, Vector3 facing, float radius, float amount, float limit, bool mirror, SculptGroup groups)
     {
         Weigh(_weights, center, radius, facing, groups);
@@ -1085,6 +1087,35 @@ public sealed class SculptMesh
                     _scratch[v] = Limit(_offsets[v], _offsets[v] + step * (weight * Math.Clamp(amount, 0f, 1f)), limit);
                     break;
                 }
+                case SculptTool.Puff:
+                {
+                    // Every spot goes its own way, so it gets round. The spots next to it count too, or small bumps would grow into spikes.
+                    var way = _normals[v];
+                    var (start, end) = (_neighborStart[v], _neighborStart[v + 1]);
+                    for (var i = start; i < end; i++)
+                        way += _normals[_neighbors[i]] / (end - start);
+                    if (way.LengthSquared() < 1e-8f)
+                        break;
+
+                    var step = Vector3.Normalize(way) * (amount * weight);
+                    _scratch[v] = Limit(_offsets[v], _offsets[v] + step, limit);
+                    AtLimit |= Stopped(_scratch[v], _offsets[v] + step);
+                    break;
+                }
+                case SculptTool.Crease:
+                {
+                    // Deep only in the middle of the brush, while the skin next to it is pulled towards the line.
+                    var (one, two) = (_weights[v], _mirrorWeights[v]);
+                    var deep = front * (one * one * one) + mirrorFront * (two * two * two);
+                    var together = Along(center - _current[v], front) * one + (mirror ? Along(Flip(center) - _current[v], mirrorFront) * two : Vector3.Zero);
+                    var share = Math.Min(MathF.Abs(amount) / MathF.Max(radius, 1e-4f) * 3f, 1f) * RoomToPinch(v);
+                    var step = together * share - deep * amount;
+                    if (one + two > 1f)
+                        step /= one + two;
+                    _scratch[v] = Limit(_offsets[v], _offsets[v] + step, limit);
+                    AtLimit |= Stopped(_scratch[v], _offsets[v] + step);
+                    break;
+                }
                 case SculptTool.Pinch:
                 {
                     // Along the skin and not into it, so it gets a sharper line and not a hole.
@@ -1117,7 +1148,7 @@ public sealed class SculptMesh
             }
         }
 
-        if (tool is SculptTool.Pinch or SculptTool.Flatten or SculptTool.PullOut or SculptTool.PushIn)
+        if (tool is SculptTool.Pinch or SculptTool.Flatten or SculptTool.PullOut or SculptTool.PushIn or SculptTool.Puff or SculptTool.Crease)
             KeepFromFolding();
         foreach (var v in _held)
             _offsets[v] = _scratch[v];

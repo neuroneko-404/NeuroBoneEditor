@@ -53,7 +53,7 @@ public class NeuroChangeLog
         Add0_2_1_4,
         Add0_2_1_5,
         Add0_2_1_6,
-        Add0_2_1_7, Add0_2_1_8
+        Add0_2_1_7, Add0_2_1_8, Add0_2_1_9
     };
 
     private readonly PluginConfiguration _configuration;
@@ -548,6 +548,11 @@ public class NeuroChangeLog
             .RegisterHighlight("NeuroSculpt: new buttons in Whole part, for a tail mod with ears in it: Left ear, Right ear, Both ears and Whole tail."u8)
             .RegisterEntry("They pick everything that belongs to it, with the fur, bows and piercings."u8)
             .RegisterEntry("Scale: drag the big square in the middle to scale all sides at once."u8);
+
+    private static void Add0_2_1_9(Changelog log)
+        => log.NextVersion("Version 0.2.1.9 - Puff and Crease"u8)
+            .RegisterHighlight("NeuroSculpt: new brushes Puff (rounder and fuller) and Crease (a sharp, deep line). Hold Ctrl for the opposite."u8)
+            .RegisterEntry("Undo and Redo are first on the left, in NeuroTemplates and NeuroSculpt."u8);
 
     private static void Add0_2_1_8(Changelog log)
         => log.NextVersion("Version 0.2.1.8 - Tidier screens"u8)

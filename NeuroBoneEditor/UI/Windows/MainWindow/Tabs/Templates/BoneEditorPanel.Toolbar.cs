@@ -61,14 +61,11 @@ public partial class BoneEditorPanel
     private static float MirrorWidth
         => Im.Style.FrameHeight + Im.Style.ItemInnerSpacing.X + Im.Font.CalculateSize("Mirror"u8).X + 12f * ImGuiHelpers.GlobalScale;
 
-    private static float UndoRedoWidth
-        => MirrorWidth + 2 * Im.Style.FrameHeight + Im.Style.ItemSpacing.X;
-
-    /// <summary>Mirror, undo and redo, at the far right of the current row.</summary>
-    private void DrawUndoRedo(float right, float rounding)
+    /// <summary>At the far right of the current row.</summary>
+    private void DrawMirror(float right, float rounding)
     {
         var position = Im.Cursor.ScreenPosition;
-        position.X = MathF.Max(position.X, right - UndoRedoWidth);
+        position.X = MathF.Max(position.X, right - MirrorWidth);
         position.Y += (BarHeight - Im.Style.FrameHeight) * 0.5f;
         Im.Cursor.ScreenPosition = position;
         using (Im.Disabled(!_isUnlocked))
@@ -82,16 +79,20 @@ public partial class BoneEditorPanel
         }
         CtrlHelper.AddHoverText("Edit both sides at once: what you change on the left also happens on the right, and the other way around.\nTurn this off to change only one arm, leg or eye.");
 
-        Im.Line.Same();
-        position.X += MirrorWidth;
-        Im.Cursor.ScreenPosition = position;
-        if (DrawIconButton("UndoBone", FontAwesomeIcon.Undo, "Undo\nTakes back your last change. Press it again to go further back.", !_editorManager.CanUndo))
-            _editorManager.Undo();
+    }
 
+    /// <summary>First on the left with the same look as in NeuroSculpt, so they are always in one place.</summary>
+    private void DrawUndoRedo()
+    {
+        var size = new Vector2(30f * ImGuiHelpers.GlobalScale, BarHeight);
+        if (NeuroStyle.IconButton("UndoBone", FontAwesomeIcon.Undo, size, !_editorManager.CanUndo))
+            _editorManager.Undo();
+        CtrlHelper.AddHoverText("Undo: takes back the last thing you did.\nPress it again to go back further.");
         Im.Line.Same();
-        Im.Cursor.ScreenPosition = position with { X = position.X + Im.Style.FrameHeight + Im.Style.ItemSpacing.X };
-        if (DrawIconButton("RedoBone", FontAwesomeIcon.Redo, "Redo\nBrings back the change you just undid.", !_editorManager.CanRedo))
+        if (NeuroStyle.IconButton("RedoBone", FontAwesomeIcon.Redo, size, !_editorManager.CanRedo))
             _editorManager.Redo();
+        CtrlHelper.AddHoverText("Redo: brings back what you undid.");
+        Im.Line.Same();
     }
 
     // Taller than normal buttons, so this bar stands out from the rest of the window.
@@ -106,6 +107,7 @@ public partial class BoneEditorPanel
             .Push(ImStyleSingle.FrameRounding, 6f * ImGuiHelpers.GlobalScale);
         var left = Im.Cursor.ScreenPosition.X;
         var edge = left + Im.ContentRegion.Available.X;
+        DrawUndoRedo();
         var width = Im.Font.CalculateSize("Neuro Bone Creator"u8).X + 32f * ImGuiHelpers.GlobalScale;
         if (PastelButton("Neuro Bone Creator", "viewcreator", _creatorView ? NeuroStyle.Selected : NeuroStyle.Choice, width))
             _creatorView = true;
@@ -118,7 +120,7 @@ public partial class BoneEditorPanel
         if (!_creatorView)
         {
             Im.Line.Same();
-            DrawUndoRedo(edge, normalRounding);
+            DrawMirror(edge, normalRounding);
         }
         else if (IsEditorActive)
         {
@@ -129,8 +131,8 @@ public partial class BoneEditorPanel
     private void DrawCreatorToolbar(float left, float edge, float normalRounding)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        // Leaves room for undo and redo at the end of the row.
-        var right = edge - UndoRedoWidth - Im.Style.ItemSpacing.X;
+        // Leaves room for Mirror at the end of the row.
+        var right = edge - MirrorWidth - Im.Style.ItemSpacing.X;
         var part = CreatorPartNames[_creatorPart];
         using (Im.Disabled(!_isUnlocked))
         {
@@ -192,7 +194,7 @@ public partial class BoneEditorPanel
         }
 
         var top = Im.Cursor.ScreenPosition.Y;
-        DrawUndoRedo(edge, normalRounding);
+        DrawMirror(edge, normalRounding);
 
         // The body parts share the whole width, so they are easy to hit.
         Im.Cursor.ScreenPosition = new Vector2(left, top + BarHeight + Im.Style.ItemSpacing.Y);
