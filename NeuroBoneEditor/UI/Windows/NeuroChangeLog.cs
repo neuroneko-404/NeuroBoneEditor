@@ -46,7 +46,8 @@ public class NeuroChangeLog
         Add0_2_1_3,
         Add0_2_1_4,
         Add0_2_1_5,
-        Add0_2_1_6
+        Add0_2_1_6,
+        Add0_2_1_7
     };
 
     private readonly PluginConfiguration _configuration;
@@ -533,4 +534,10 @@ public class NeuroChangeLog
         => log.NextVersion("Version 0.2.1.6 - Better small tails"u8)
             .RegisterEntry("Fixed: a tail made smaller or bigger in NeuroSculpt moved lumpy. It now follows the right bones for its size."u8)
             .RegisterEntry("A whole tail now turns and scales from where it is attached, so it stays on your body."u8);
+
+    private static void Add0_2_1_7(Changelog log)
+        => log.NextVersion("Version 0.2.1.7 - Ears and tail apart"u8)
+            .RegisterHighlight("NeuroSculpt: new buttons in Whole part, for a tail mod with ears in it: Left ear, Right ear, Both ears and Whole tail."u8)
+            .RegisterEntry("They pick everything that belongs to it, with the fur, bows and piercings."u8)
+            .RegisterEntry("Scale: drag the big square in the middle to scale all sides at once."u8);
 }
