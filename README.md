@@ -60,9 +60,15 @@ The text below comes from Customize+ and credits the work it is built on.
 * Thank you to everyone who contributed new features and bug fixes through pull requests.
 
 ## License
-All files in this repository are licensed under the license listed in LICENSE.md file unless stated otherwise. By contributing the code into this repository you agreeing with licensing submitted code under this license.
+Copyright (C) 2026 OnlyCats (neuroneko-404)
 
-*Customize+ includes code previously licensed to it by its contributors under MIT license. The text of the MIT license can be found [here](https://opensource.org/license/mit/). This code has been relicensed under license listed in LICENSE.md file.*
+Neuro Bone Editor is free software under the [GNU Affero General Public License, version 3](LICENSE.md) (AGPL-3.0-only), unless stated otherwise. You may use, change and share it. If you share something with this code in it, keep the credits and share its source code under the same license. It comes without any warranty.
+
+The parts that come from Customize+ are by its authors and were released under the [Apache License 2.0](LICENSE-Apache-2.0.md). Those parts were changed here. Versions up to 0.2.1.10 were released under the Apache License 2.0.
+
+By contributing code to this repository you agree to license it under the AGPL-3.0-only.
+
+*Customize+ includes code previously licensed to it by its contributors under MIT license. The text of the MIT license can be found [here](https://opensource.org/license/mit/). The Customize+ team relicensed this code under the Apache License 2.0.*
 
 ##### Final Fantasy XIV © SQUARE ENIX CO., LTD. All Rights Reserved. Customize+ and its developers are not affiliated with SQUARE ENIX CO., LTD. in any way.
 

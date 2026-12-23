@@ -53,7 +53,7 @@ public class NeuroChangeLog
         Add0_2_1_4,
         Add0_2_1_5,
         Add0_2_1_6,
-        Add0_2_1_7, Add0_2_1_8, Add0_2_1_9, Add0_2_1_10
+        Add0_2_1_7, Add0_2_1_8, Add0_2_1_9, Add0_2_1_10, Add0_2_1_11
     };
 
     private readonly PluginConfiguration _configuration;
@@ -548,6 +548,10 @@ public class NeuroChangeLog
             .RegisterHighlight("NeuroSculpt: new buttons in Whole part, for a tail mod with ears in it: Left ear, Right ear, Both ears and Whole tail."u8)
             .RegisterEntry("They pick everything that belongs to it, with the fur, bows and piercings."u8)
             .RegisterEntry("Scale: drag the big square in the middle to scale all sides at once."u8);
+
+    private static void Add0_2_1_11(Changelog log)
+        => log.NextVersion("Version 0.2.1.11 - License"u8)
+            .RegisterEntry("The license is now AGPL-3.0. Nothing else changed."u8);
 
     private static void Add0_2_1_10(Changelog log)
         => log.NextVersion("Version 0.2.1.10 - Small fixes"u8)
