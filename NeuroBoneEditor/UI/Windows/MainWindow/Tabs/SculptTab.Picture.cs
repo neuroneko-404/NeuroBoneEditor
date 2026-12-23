@@ -144,6 +144,7 @@ public sealed partial class SculptTab
     public bool Rest()
     {
         FinishStroke();
+        SaveBrushSize(true);
         // What was loaded but not looked at is just loaded again.
         if (_loaded != null)
             (_loaded, _loading) = (null, false);

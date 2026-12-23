@@ -14,6 +14,7 @@ public partial class NeuroLinkTab
     private Action? _change;
 
     private string _typed = string.Empty;
+    private string _newFolder = string.Empty;
     private (string Folder, long Until) _sureFolder = (string.Empty, 0);
 
     private bool IsDragging
@@ -105,7 +106,7 @@ public partial class NeuroLinkTab
         using var disabled = Im.Disabled(preset == null);
         if (Im.Button("Move##move"u8, half))
         {
-            _typed = string.Empty;
+            _newFolder = string.Empty;
             Im.Popup.Open("##moveTo"u8);
         }
         CtrlHelper.AddHoverText("Puts the pink preset in another folder, or in a new one.\nYou can also drag presets and folders in the list.");
@@ -145,7 +146,7 @@ public partial class NeuroLinkTab
         if (Im.Window.Appearing)
         {
             _store.Selected = preset;
-            _typed = string.Empty;
+            _newFolder = string.Empty;
         }
 
         if (Im.Menu.Item("Apply to my character"u8))
@@ -169,7 +170,7 @@ public partial class NeuroLinkTab
             return;
 
         if (Im.Window.Appearing)
-            _typed = NameOf(folder);
+            (_typed, _newFolder) = (NameOf(folder), string.Empty);
 
         var wide = new Vector2(220f * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale, 0);
         Im.Item.SetNextWidth(wide.X);
@@ -220,9 +221,9 @@ public partial class NeuroLinkTab
     {
         var scale = Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
         Im.Item.SetNextWidth(170f * scale);
-        Im.Input.Text("##newFolder"u8, ref _typed, "New folder..."u8, maxLength: 64);
+        Im.Input.Text("##newFolder"u8, ref _newFolder, "New folder..."u8, maxLength: 64);
         Im.Line.Same();
-        var name = Clean(_typed);
+        var name = Clean(_newFolder);
         using (Im.Disabled(name.Length == 0))
         {
             if (Im.Button("Make##make"u8))

@@ -260,6 +260,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
         // Also when another preset was picked or the open one was deleted.
         TakeOpened();
+        SaveBrushSize();
         if (_mesh != null && !_loading && _openPreset != (_store.Selected?.Id ?? Guid.Empty))
             OpenPreset();
         if (_store.TakeSaveFailed())
@@ -562,7 +563,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
                 if (NeuroStyle.Button("Save", "save", NeuroStyle.Selected, new Vector2(small, 0)))
                 {
                     _savedAt = _store.Save(selected!) ? Environment.TickCount64 : 0;
-                    _message = _savedAt == 0 ? "Saving the sculpt failed, see the log." : _message;
+                    _message = _savedAt == 0 ? "Saving the sculpt failed, see the log." : string.Empty;
                 }
             }
             CtrlHelper.AddHoverText("Saves this sculpt now.\nEvery stroke is saved by itself too, so you never lose anything.");
@@ -938,6 +939,34 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         Im.Line.Same();
     }
 
+    private float _textBelow;
+
+    // When a brush size that was changed with the mouse wheel is saved, or 0. Not on every step of the wheel.
+    private long _saveSizeAt;
+
+    private void SaveBrushSize(bool now = false)
+    {
+        if (_saveSizeAt == 0 || !now && Environment.TickCount64 < _saveSizeAt)
+            return;
+
+        _saveSizeAt = 0;
+        _store.SaveSettings();
+    }
+
+    private void ResizeBrush(float wheel)
+    {
+        Settings.BrushSize = Math.Clamp(Settings.BrushSize * MathF.Pow(1.12f, wheel), 5f, 250f);
+        _saveSizeAt = Environment.TickCount64 + 1000;
+    }
+
+    /// <summary>Puts the character back in the middle. Also tries again when drawing went wrong before.</summary>
+    private void Recenter()
+    {
+        _frame = true;
+        if (_drawFailed)
+            (_drawFailed, _message) = (false, string.Empty);
+    }
+
     private void DrawView()
     {
         var scale = ImGuiHelpers.GlobalScale;
@@ -952,7 +981,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             (_yaw, _pitch) = (MathF.PI, 0.1f);
         Im.Line.Same();
         if (NeuroStyle.Button("Center", "center", NeuroStyle.View, Vector2.Zero))
-            _frame = true;
+            Recenter();
         CtrlHelper.AddHoverText("Lost your character? This puts it back in the middle of the view.");
         Im.Line.Same();
         if (NeuroStyle.Button(_viewPose == null ? "Pose: as made" : $"Pose: {_viewPose.Name}", "stillpose", _viewPose != null ? NeuroStyle.Selected : NeuroStyle.View, Vector2.Zero))
@@ -975,7 +1004,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         DrawPartsMenu();
 
         var available = Im.ContentRegion.Available;
-        var lines = 2 * Im.Font.CalculateSize("X"u8).Y + 3 * Im.Style.ItemSpacing.Y;
+        // As high as the text below was the last time: in a narrow window it takes more lines.
+        var lines = MathF.Max(2 * Im.Font.CalculateSize("X"u8).Y + 3 * Im.Style.ItemSpacing.Y, _textBelow);
         var size = new Vector2(MathF.Max(160f * scale, available.X), MathF.Max(200f * scale, available.Y - lines));
         Im.InvisibleButton("##sculptView"u8, size);
         var hovered = Im.Item.Hovered();
@@ -1011,10 +1041,11 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         }
 
         if (_message.Length > 0)
-            Im.Text(_message);
+            Im.TextWrapped(_message);
         else
-            Im.Text(_wholeMode ? "Click what you want to move. Ctrl+click adds more to it." : ToolGroups.SelectMany(g => g.Tools).First(t => t.Tool == _tool).Help);
+            Im.Text(_wholeMode ? "Click what you want to move. Ctrl+click adds more to it." : ToolGroups.SelectMany(g => g.Tools).First(t => t.Tool == _tool).Help.Split('\n')[0]);
         NeuroStyle.Note("Look around: drag next to the body or hold Alt to turn, right-drag to move, scroll to zoom." + (_wholeMode ? string.Empty : " Shift smooths, Ctrl does the opposite, Ctrl+scroll sizes the brush."));
+        _textBelow = Im.Cursor.ScreenPosition.Y - max.Y;
     }
 
     private void DrawScene(SculptMesh mesh, Vector2 min, Vector2 max, Vector2 mouse, Vector2 delta, bool hovered, bool pressed)
@@ -1071,7 +1102,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         // The view stands still during a stroke, so the brush stays on its spot.
         if (_painting && _tool == SculptTool.Grab && Im.Io.MouseWheel is var turned && turned != 0)
         {
-            Settings.BrushSize = Math.Clamp(Settings.BrushSize * MathF.Pow(1.12f, turned), 5f, 250f);
+            ResizeBrush(turned);
             mesh.ResizeGrab(_lastHit, Settings.BrushSize * 0.001f, Settings.Mirror, groups, _grabMove, Settings.Limit * 0.001f);
         }
 
@@ -1082,7 +1113,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             var wheel = Im.Io.MouseWheel;
             if (wheel != 0 && Im.Io.KeyControl && !_wholeMode)
             {
-                Settings.BrushSize = Math.Clamp(Settings.BrushSize * MathF.Pow(1.12f, wheel), 5f, 250f);
+                ResizeBrush(wheel);
             }
             else if (wheel != 0)
                 _scale = Math.Clamp(_scale * MathF.Pow(1.12f, wheel), 30f, 30000f);
