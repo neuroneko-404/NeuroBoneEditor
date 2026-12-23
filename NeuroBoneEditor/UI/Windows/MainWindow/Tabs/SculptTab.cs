@@ -323,15 +323,19 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         {
             using (Im.Disabled(_painting))
             {
-                foreach (var (name, spots) in new[] { ("Both ears", both.Ears), ("Whole tail", both.Tail) })
+                foreach (var (name, spots) in new[] { ("Left ear", both.Left), ("Right ear", both.Right), ("Both ears", both.Ears), ("Whole tail", both.Tail) })
                 {
-                    if (name == "Whole tail")
+                    if (spots.Length == 0)
+                        continue;
+
+                    if (name is "Right ear" or "Whole tail")
                         Im.Line.Same();
                     var isPicked = _picked is { } now && now.Length == whole.Base.Length && Array.TrueForAll(spots, v => now[v]);
                     if (NeuroStyle.Button(name, $"set{name}", isPicked ? NeuroStyle.Selected : NeuroStyle.Choice, half))
                         PickSpots(whole, spots, Im.Io.KeyControl);
                     CtrlHelper.AddHoverText(name == "Whole tail" ? "Picks everything of the tail, with its bows and beads. The ears stay where they are."
-                        : "Picks both ears. The tail stays where it is.\nFor one ear: click it in the view.");
+                        : name == "Both ears" ? "Picks both ears. The tail stays where it is."
+                        : "Picks everything on this ear, with its fur, bows and piercings.\nLeft and right are those of your character.");
                 }
             }
         }

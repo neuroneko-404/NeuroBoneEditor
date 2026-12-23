@@ -647,6 +647,38 @@ public sealed class SculptMesh
         _pivot = _held.Count > 0 ? RootOfTail(spots) ?? (low + high) * 0.5f : Vector3.Zero;
     }
 
+    /// <summary>For every place on which side its strand is: 1 for the left of the character, -1 for the right, 0 for things in the middle, such as a band over the head.</summary>
+    internal static int[] SidesOf(int[] triangles, Vector3[] places)
+    {
+        var (parent, used) = (Enumerable.Range(0, places.Length).ToArray(), new bool[places.Length]);
+        int Root(int v)
+        {
+            while (parent[v] != v)
+                v = parent[v] = parent[parent[v]];
+            return v;
+        }
+
+        for (var i = 0; i + 2 < triangles.Length; i += 3)
+        {
+            var (a, b, c) = (triangles[i], triangles[i + 1], triangles[i + 2]);
+            (used[a], used[b], used[c]) = (true, true, true);
+            parent[Root(a)] = Root(b);
+            parent[Root(b)] = Root(c);
+        }
+
+        var sides = new int[places.Length];
+        foreach (var strand in Enumerable.Range(0, places.Length).Where(v => used[v]).GroupBy(Root))
+        {
+            // Hair of an ear may reach a bit over the middle, but something as far on both sides belongs to neither.
+            var (low, high) = (strand.Min(v => places[v].X), strand.Max(v => places[v].X));
+            var side = high <= 0f ? -1 : low >= 0f ? 1 : -low < high * 0.35f ? 1 : high < -low * 0.35f ? -1 : 0;
+            foreach (var v in strand)
+                sides[v] = side;
+        }
+
+        return sides;
+    }
+
     private float[]? _alongTail;
 
     /// <summary>Where a tail is attached, so it turns and grows from there and does not come off the body. Null if this is not a whole tail.</summary>
@@ -679,10 +711,10 @@ public sealed class SculptMesh
         return root.Aggregate(Vector3.Zero, (sum, v) => sum + _current[v]) / root.Count;
     }
 
-    private (int[] Ears, int[] Tail)? _earsAndTail;
+    private (int[] Ears, int[] Tail, int[] Left, int[] Right)? _earsAndTail;
 
-    /// <summary>For a tail mod with ears in it: the spots of both ears, and those of everything else. Both empty for other tails.</summary>
-    public (int[] Ears, int[] Tail) EarsAndTail()
+    /// <summary>For a tail mod with ears in it: the spots of both ears, those of everything else, and those of each ear. All empty for other tails, and left and right if they are one thing.</summary>
+    public (int[] Ears, int[] Tail, int[] Left, int[] Right) EarsAndTail()
     {
         if (_earsAndTail is { } known)
             return known;
@@ -707,9 +739,29 @@ public sealed class SculptMesh
         }
 
         tail.ExceptWith(ears);
-        var found = ears.Count == 0 || tail.Count == 0 ? (Array.Empty<int>(), Array.Empty<int>()) : (ears.Order().ToArray(), tail.Order().ToArray());
-        _earsAndTail = found;
-        return found;
+        if (ears.Count == 0 || tail.Count == 0)
+        {
+            _earsAndTail = ([], [], [], []);
+            return _earsAndTail.Value;
+        }
+
+        // An ear is all strands on one side, with its fur, bows and piercings.
+        var corners = Pieces.Where(p => p.Group == SculptGroup.Tail).SelectMany(p => p.Indices.Chunk(3)).Where(t => t.Length == 3 && Array.TrueForAll(t, ears.Contains)).SelectMany(t => t).ToArray();
+        var (left, right) = (new List<int>(), new List<int>());
+        if (corners.Length > 0)
+        {
+            var sides = SidesOf(corners, Base);
+            for (var v = 0; v < sides.Length; v++)
+            {
+                if (sides[v] != 0)
+                    (sides[v] > 0 ? left : right).Add(v);
+            }
+        }
+
+        if (left.Count == 0 || right.Count == 0)
+            (left, right) = ([], []);
+        _earsAndTail = (ears.Order().ToArray(), tail.Order().ToArray(), left.ToArray(), right.ToArray());
+        return _earsAndTail.Value;
     }
 
     private readonly Dictionary<int, int[]> _objects = new();
