@@ -44,7 +44,8 @@ public class NeuroChangeLog
         Add0_2_1_1,
         Add0_2_1_2,
         Add0_2_1_3,
-        Add0_2_1_4
+        Add0_2_1_4,
+        Add0_2_1_5
     };
 
     private readonly PluginConfiguration _configuration;
@@ -519,4 +520,11 @@ public class NeuroChangeLog
             .RegisterEntry("Fixed: Neuro Sync Helper gave warnings in Dalamud. Its buttons now open this plugin."u8)
             .RegisterEntry("New versions of Neuro Sync Helper now come along with this plugin."u8)
             .RegisterEntry("The Lightless steps now say what has to stay on."u8);
+
+    private static void Add0_2_1_5(Changelog log)
+        => log.NextVersion("Version 0.2.1.5 - Move one ear"u8)
+            .RegisterHighlight("New in NeuroSculpt: Whole part. Click one ear, a horn or the tail, and move, rotate or scale only that one."u8)
+            .RegisterEntry("Ctrl+click adds more to what you picked, such as both ears, or takes it out again."u8)
+            .RegisterEntry("Fixed: on some tails, the core of the tail counted as an ear."u8)
+            .RegisterEntry("The window can now get as big as your game."u8);
 }

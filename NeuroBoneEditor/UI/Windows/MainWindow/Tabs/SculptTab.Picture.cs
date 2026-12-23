@@ -76,6 +76,8 @@ public sealed partial class SculptTab
         public bool AnyLit { get; init; }
         public SculptGroup LitBody { get; init; }
         public int LitBit { get; init; }
+        public bool[]? Picked { get; init; }
+        public int[]? Pointed { get; init; }
         public int Look { get; init; }
         public StillPose? Still { get; init; }
     }
@@ -143,6 +145,7 @@ public sealed partial class SculptTab
         (_split, _splitFor) = ([], default);
 
         (_mesh, _preparedWith, _still, _shownFrom, _sources) = (null, null, null, null, null);
+        LetGo();
         (_spot, _litBit, _lit) = (-1, -1, SculptGroup.None);
         (_nextTry, _drawFailed) = (0, false);
         _watch.Reset();
@@ -188,6 +191,7 @@ public sealed partial class SculptTab
         hash.Add(_tool);
         hash.Add(_lit);
         hash.Add(_litBit);
+        hash.Add(_pickedVersion);
         hash.Add(_configuration.UISettings.PolygonLook);
         var still = StillNow();
         hash.Add(still);
@@ -222,6 +226,9 @@ public sealed partial class SculptTab
             AnyLit = _lit != SculptGroup.None,
             LitBody = _lit,
             LitBit = _litBit,
+            // Never changed after it was made: picking makes a new one.
+            Picked = _lit == SculptGroup.None && _litBit < 0 && _picked?.Length == mesh.Base.Length ? _picked : null,
+            Pointed = _lit == SculptGroup.None && _litBit < 0 ? _pointed : null,
             Look = _configuration.UISettings.PolygonLook,
             Still = still,
         };
@@ -249,6 +256,7 @@ public sealed partial class SculptTab
         }
 
         var lit = scene.LitBit >= 0 && scene.LitBit < mesh.Pieces.Count ? mesh.Pieces[scene.LitBit].Indices.ToHashSet() : null;
+        var pointed = scene.Pointed?.ToHashSet();
         var (current, normals, offsets) = (scene.Body.Places, scene.Body.Normals, scene.Body.Offsets);
         if (scene.Still is { } still)
         {
@@ -268,6 +276,8 @@ public sealed partial class SculptTab
                     color = Vector3.Lerp(color, new Vector3(0.45f, 0.75f, 1f), MathF.Min(0.75f, offsets[v].Length() * 60f));
                 if (scene.AnyLit || lit != null)
                     color = (lit?.Contains(v) ?? (mesh.Groups[v] & scene.LitBody) != 0) ? LitColor : color * Dimmed;
+                else if (scene.Picked != null || pointed != null)
+                    color = scene.Picked?[v] == true ? LitColor : pointed?.Contains(v) == true ? Vector3.Lerp(color, LitColor, 0.6f) : color * Dimmed;
                 color = BrushColor(color, MathF.Max(_glow[v], _glowMirror[v]));
                 _colors[v] = color * (60f + 165f * MathF.Abs(Vector3.Dot(normals[v], toViewer)));
             }

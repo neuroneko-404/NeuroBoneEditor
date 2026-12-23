@@ -86,6 +86,64 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     // Move, Rotate and Scale work on a spot that stays picked.
     private readonly PoseGizmo _gizmo = new();
     private int _spot = -1;
+
+    /// <summary>Whether clicks pick a whole object, such as one ear, instead of using a brush.</summary>
+    private bool _wholeMode;
+
+    /// <summary>The whole objects that were picked: which spots move together. Null when there are none.</summary>
+    private bool[]? _picked;
+
+    /// <summary>The object the mouse is on, in whole part mode.</summary>
+    private int[]? _pointed;
+    private Vector3? _pointedAt;
+    private int _pickedVersion;
+
+    private void SetMode(bool whole)
+    {
+        if (_wholeMode == whole)
+            return;
+
+        LetGo();
+        (_wholeMode, _spot, _pointed, _pointedAt) = (whole, -1, null, null);
+        // Every tool of the whole part mode is an arrow tool, and brushing starts with a real brush.
+        _tool = whole ? SculptTool.Move : SculptTool.PullOut;
+    }
+
+    /// <summary>Finds what the mouse is on, to light it up before it is clicked.</summary>
+    private void PointAt(SculptMesh mesh, Vector3? place, SculptGroup groups)
+    {
+        if (place == _pointedAt)
+            return;
+
+        var found = place is { } at ? mesh.ObjectAt(at, groups) : null;
+        if (found != _pointed)
+            _pickedVersion++;
+        (_pointed, _pointedAt) = (found, place);
+    }
+
+    /// <summary>Picks a whole object to move.</summary>
+    /// <param name="add">Together with what was picked already, or not any more if it was one of those.</param>
+    private void PickObject(SculptMesh mesh, Vector3 place, SculptGroup groups, bool add)
+    {
+        if (mesh.ObjectAt(place, groups) is not { Length: > 0 } found)
+            return;
+
+        SetMode(true);
+        if (!add)
+            LetGo();
+        var now = _picked is { } old && old.Length == mesh.Base.Length ? (bool[])old.Clone() : new bool[mesh.Base.Length];
+        var on = !now[found[0]];
+        foreach (var v in found)
+            now[v] = on;
+        _spot = Array.IndexOf(now, true);
+        (_picked, _pickedVersion) = (_spot < 0 ? null : now, _pickedVersion + 1);
+    }
+
+    private void LetGo()
+    {
+        if (_picked != null)
+            (_picked, _spot, _pickedVersion) = (null, -1, _pickedVersion + 1);
+    }
     private Vector3 _turned;
     private Vector3 _grown;
 
@@ -141,6 +199,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             {
                 _mesh = loaded.Item1;
                 _mesh.Hide(_hiddenBits);
+                LetGo();
                 _spot = -1;
                 _frame |= !_keepView;
                 _drawFailed = false;
@@ -243,39 +302,38 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             return;
 
         var half = WideButton(2);
+        using (Im.Disabled(_painting))
+        {
+            if (NeuroStyle.Button("Brush", "modebrush", _wholeMode ? NeuroStyle.Choice : NeuroStyle.Selected, half))
+                SetMode(false);
+            CtrlHelper.AddHoverText("Shape the skin with a round brush: pull out, push in, smooth and more.");
+            Im.Line.Same();
+            if (NeuroStyle.Button("Whole part", "modewhole", _wholeMode ? NeuroStyle.Selected : NeuroStyle.Choice, half))
+                SetMode(true);
+            CtrlHelper.AddHoverText("Move, rotate or scale one whole thing, such as one ear, a horn or the tail.\nThe rest stays where it is.");
+        }
+
+        Im.Line.Spacing();
+        if (_wholeMode)
+            NeuroStyle.Note(_picked == null ? "Point at an ear, horn or tail: it lights up. Click to pick it." : "Drag in the corner to change what is pink. Ctrl+click adds more to it, or takes it out again.");
         for (var i = 0; i < Tools.Length; i++)
         {
+            if (_wholeMode && Tools[i].Tool is not (SculptTool.Move or SculptTool.Rotate or SculptTool.Scale))
+                continue;
+
             if (i % 2 == 1)
                 Im.Line.Same();
             var (tool, name, help) = Tools[i];
             if (NeuroStyle.Button(name, $"tool{i}", tool == _tool ? NeuroStyle.Selected : NeuroStyle.Choice, half))
                 _tool = tool;
 
-            CtrlHelper.AddHoverText(help);
+            CtrlHelper.AddHoverText(_wholeMode ? $"{name} what you picked, with the arrows in the corner of the view." : help);
         }
+
 
         Im.Line.Spacing();
-        Settings.BrushSize = DrawSlider("Size", "##size", Settings.BrushSize, $"{Settings.BrushSize:F0} mm", 5f, 250f, "How big the brush is. The circle in the view shows it.\nHigher: changes a wide area softly.\nLower: only changes a small detail.");
-        if (_tool is SculptTool.PullOut or SculptTool.PushIn)
-            Settings.PullSpeed = DrawSlider("Strength", "##speed", Settings.PullSpeed, $"{Settings.PullSpeed:F0} mm per second", 1f, 60f, "How fast the skin moves while you hold the mouse.\nHigher: big changes quickly.\nLower: slower and easier to control. Start low if you are new to this.");
-        else if (_tool != SculptTool.Grab && !UsesGizmo)
-            Settings.SmoothStrength = DrawSlider("Strength", "##strength", Settings.SmoothStrength, $"{Settings.SmoothStrength:F0} of 100", 1f, 100f, "How strongly the brush works while you hold the mouse.\nHigher: you see the change right away.\nLower: small steps, easier to stop in time.");
-        if (_mesh is { AtLimit: true })
-        {
-            using (Im.Color.Push(ImGuiColor.Text, NeuroStyle.Wrong))
-                Im.TextWrapped($"The skin stops here: the Limit is {Settings.Limit:F0} mm. Make it higher to go further.");
-        }
-
-        if (Settings.Advanced || _mesh is { AtLimit: true })
-            Settings.Limit = DrawSlider("Limit", "##limit", Settings.Limit, $"{Settings.Limit:F0} mm", 5f, 150f, "A safety stop: skin can never move further than this from where it started.\nHigher: allows bigger shapes, but they can look stretched.\nLower: keeps you close to the original body.");
-
-        var mirror = Settings.Mirror;
-        if (CtrlHelper.Checkbox("Mirror left and right", ref mirror))
-        {
-            Settings.Mirror = mirror;
-            _store.SaveSettings();
-        }
-        CtrlHelper.AddHoverText("On: what you do on one side also happens on the other side, so both stay the same.\nOff: only the side you touch changes.");
+        if (!_wholeMode)
+            DrawBrushSettings();
 
         var target = _mesh;
         using (Im.Disabled(_loading || target is not { CanUndo: true }))
@@ -306,6 +364,31 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         }
         CtrlHelper.AddHoverText("Removes all sculpting from what you are working on now.\nPressed it by accident? Use Undo.");
 
+    }
+
+    private void DrawBrushSettings()
+    {
+        Settings.BrushSize = DrawSlider("Size", "##size", Settings.BrushSize, $"{Settings.BrushSize:F0} mm", 5f, 250f, "How big the brush is. The circle in the view shows it.\nHigher: changes a wide area softly.\nLower: only changes a small detail.");
+        if (_tool is SculptTool.PullOut or SculptTool.PushIn)
+            Settings.PullSpeed = DrawSlider("Strength", "##speed", Settings.PullSpeed, $"{Settings.PullSpeed:F0} mm per second", 1f, 60f, "How fast the skin moves while you hold the mouse.\nHigher: big changes quickly.\nLower: slower and easier to control. Start low if you are new to this.");
+        else if (_tool != SculptTool.Grab && !UsesGizmo)
+            Settings.SmoothStrength = DrawSlider("Strength", "##strength", Settings.SmoothStrength, $"{Settings.SmoothStrength:F0} of 100", 1f, 100f, "How strongly the brush works while you hold the mouse.\nHigher: you see the change right away.\nLower: small steps, easier to stop in time.");
+        if (_mesh is { AtLimit: true })
+        {
+            using (Im.Color.Push(ImGuiColor.Text, NeuroStyle.Wrong))
+                Im.TextWrapped($"The skin stops here: the Limit is {Settings.Limit:F0} mm. Make it higher to go further.");
+        }
+
+        if (Settings.Advanced || _mesh is { AtLimit: true })
+            Settings.Limit = DrawSlider("Limit", "##limit", Settings.Limit, $"{Settings.Limit:F0} mm", 5f, 150f, "A safety stop: skin can never move further than this from where it started.\nHigher: allows bigger shapes, but they can look stretched.\nLower: keeps you close to the original body.");
+
+        var mirror = Settings.Mirror;
+        if (CtrlHelper.Checkbox("Mirror left and right", ref mirror))
+        {
+            Settings.Mirror = mirror;
+            _store.SaveSettings();
+        }
+        CtrlHelper.AddHoverText("On: what you do on one side also happens on the other side, so both stay the same.\nOff: only the side you touch changes.");
     }
 
     private void DrawBodyToggle(int i)
@@ -806,7 +889,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         if (_message.Length > 0)
             Im.Text(_message);
         else
-            Im.Text(Tools.First(t => t.Tool == _tool).Help);
+            Im.Text(_wholeMode ? "Click what you want to move. Ctrl+click adds more to it." : Tools.First(t => t.Tool == _tool).Help);
         NeuroStyle.Note("Experimental, keep backups. Drag next to the body, or hold Alt, to turn it. Right-drag moves it, scroll zooms. Every stroke is saved. The game only changes when you press the button under On my character.");
     }
 
@@ -912,7 +995,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             {
                 if (hit is { } start && !overGizmo && !Im.Io.KeyAlt && !_loading)
                 {
-                    if (UsesGizmo)
+                    if (_wholeMode || Im.Io.KeyControl)
+                        PickObject(mesh, start, groups, Im.Io.KeyControl);
+                    else if (UsesGizmo)
                         _spot = mesh.SpotAt(start, facing);
                     else
                     {
@@ -930,7 +1015,10 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         }
 
         var brush = _painting && _tool == SculptTool.Grab ? _lastHit + _grabMove : hit;
-        if (gizmo && _spot >= 0)
+        PointAt(mesh, _wholeMode && !_painting && !_turning && !overGizmo ? hit : null, groups);
+        if (_wholeMode)
+            brush = null;
+        else if (gizmo && _spot >= 0)
             brush = mesh.Current[_spot];
         else if (_turning || overGizmo)
             brush = null;
@@ -940,7 +1028,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
         if (gizmo)
             _gizmo.Draw(mouse, hovered, _spot >= 0);
-        if (hit != null && !_turning && !overGizmo && !_gizmo.IsDragging)
+        if (hit != null && !_turning && !overGizmo && !_gizmo.IsDragging && !_wholeMode && !Im.Io.KeyControl)
             Im.Window.DrawList.Shape.Circle(mouse, MathF.Max(3f, Settings.BrushSize * 0.001f * _scale * zoom), new Rgba32(245, 184, 217, 220), 1.5f * ImGuiHelpers.GlobalScale);
         if (brush != null)
             DrawBrushLegend(min, height);
@@ -988,6 +1076,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         mesh.BeginStroke();
         if (_tool == SculptTool.Grab)
             mesh.BeginGrab(hit, Settings.BrushSize * 0.001f, Settings.Mirror, groups);
+        else if (UsesGizmo && _picked != null)
+            mesh.BeginPart(_picked);
         else if (UsesGizmo)
             mesh.BeginTransform(hit, Settings.BrushSize * 0.001f, Settings.Mirror, groups);
         _turned = Vector3.Zero;
@@ -1005,7 +1095,8 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         var axis = new Vector3(to.Rotation.X, to.Rotation.Y, to.Rotation.Z);
         if (axis.Length() is var sine and > 1e-7f)
             _turned += Vector3.Normalize(Vector3.TransformNormal(axis, _strokeBack)) * (2f * MathF.Atan2(sine, to.Rotation.W));
-        mesh.Transform(_grabMove, _turned, _grown, Settings.Limit * 0.001f);
+        // The limit is there against stretched skin. A whole object does not stretch.
+        mesh.Transform(_grabMove, _turned, _grown, _picked != null ? 2f : Settings.Limit * 0.001f);
     }
 
     // The still pose shown in the view, or null for the pose the models were made in. Only the view changes.

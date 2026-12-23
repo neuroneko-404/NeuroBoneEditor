@@ -630,6 +630,126 @@ public sealed class SculptMesh
         _pivot = total > 0f ? sum / total : center;
     }
 
+    /// <summary>Holds whole objects, such as one ear, with no soft edge. Call after <see cref="BeginStroke"/>.</summary>
+    /// <param name="spots">From <see cref="ObjectAt"/>.</param>
+    public void BeginPart(bool[] spots)
+    {
+        Array.Clear(_mirrorWeights);
+        var (low, high) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
+        for (var v = 0; v < _weights.Length; v++)
+        {
+            _weights[v] = spots[v] ? 1f : 0f;
+            if (spots[v])
+                (low, high) = (Vector3.Min(low, _current[v]), Vector3.Max(high, _current[v]));
+        }
+
+        FindHeld();
+        _pivot = _held.Count > 0 ? (low + high) * 0.5f : Vector3.Zero;
+    }
+
+    private readonly Dictionary<int, int[]> _objects = new();
+    private readonly Dictionary<(int Piece, int Object), int[]> _spotsOf = new();
+
+    /// <summary>The visible loose object at a place, such as one of two ears: its spots. Null on the body and the face, which are one with the rest.</summary>
+    public int[]? ObjectAt(Vector3 place, SculptGroup groups)
+    {
+        var (spot, best) = (-1, 0.01f * 0.01f);
+        for (var v = 0; v < _current.Length; v++)
+        {
+            if (_hidden[v] || (Groups[v] & groups) == 0)
+                continue;
+
+            var distance = Vector3.DistanceSquared(_current[v], place);
+            if (distance < best)
+                (spot, best) = (v, distance);
+        }
+
+        if (spot < 0)
+            return null;
+
+        for (var i = 0; i < Pieces.Count; i++)
+        {
+            if ((Pieces[i].Group & groups) == 0 || !Pieces[i].Indices.Contains(spot))
+                continue;
+
+            if (!_objects.TryGetValue(i, out var of))
+                _objects[i] = of = FindObjects(Pieces[i].Indices);
+            if (!_spotsOf.TryGetValue((i, of[spot]), out var found))
+                _spotsOf[(i, of[spot])] = found = Enumerable.Range(0, of.Length).Where(v => of[v] == of[spot]).ToArray();
+            // The face hangs on the neck. Moving all of it would tear it off.
+            // Objects are counted from the largest, so an ear that is in the same piece as the face can still be picked.
+            var face = Pieces[i].Group == SculptGroup.Face && of[spot] == 0 && Pieces[i].Name.Split(' ').Any(w => w is "fac" or "kao");
+            return face || found.Any(v => (Groups[v] & SculptGroup.Body) != 0) ? null : found;
+        }
+
+        return null;
+    }
+
+    // Things closer together than this belong together, such as the loose hairs of one ear.
+    private const float ObjectGap = 0.005f;
+
+    /// <summary>For every spot which loose object of a piece it is in, or -1. The same way as in Neuro Stitch.</summary>
+    private int[] FindObjects(int[] triangles)
+    {
+        var (parent, used) = (Enumerable.Range(0, Base.Length).ToArray(), new bool[Base.Length]);
+        int Root(int v)
+        {
+            while (parent[v] != v)
+                v = parent[v] = parent[parent[v]];
+            return v;
+        }
+
+        for (var i = 0; i + 2 < triangles.Length; i += 3)
+        {
+            var (a, b, c) = (triangles[i], triangles[i + 1], triangles[i + 2]);
+            (used[a], used[b], used[c]) = (true, true, true);
+            parent[Root(a)] = Root(b);
+            parent[Root(b)] = Root(c);
+        }
+
+        // As the maker placed them, so what was moved apart or together stays the same object.
+        var cells = new Dictionary<(int X, int Y, int Z), int>();
+        for (var v = 0; v < used.Length; v++)
+        {
+            if (!used[v])
+                continue;
+
+            var at = Base[v] / ObjectGap;
+            var cell = ((int)MathF.Floor(at.X), (int)MathF.Floor(at.Y), (int)MathF.Floor(at.Z));
+            if (!cells.TryAdd(cell, v))
+                parent[Root(v)] = Root(cells[cell]);
+        }
+
+        foreach (var (cell, v) in cells)
+        {
+            for (var x = -1; x <= 1; x++)
+            for (var y = -1; y <= 1; y++)
+            for (var z = -1; z <= 1; z++)
+            {
+                if (cells.TryGetValue((cell.X + x, cell.Y + y, cell.Z + z), out var other))
+                    parent[Root(v)] = Root(other);
+            }
+        }
+
+        var objects = Enumerable.Range(0, used.Length).Where(v => used[v]).GroupBy(Root)
+            .Select(g => (Spots: g.ToList(), Middle: g.Aggregate(Vector3.Zero, (sum, v) => sum + Base[v]) / g.Count())).OrderByDescending(g => g.Spots.Count).ToList();
+        var of = new int[used.Length];
+        Array.Fill(of, -1);
+
+        // Crumbs, such as one loose hair, go with the closest real object.
+        var real = objects.Where(o => o.Spots.Count * 12 >= objects[0].Spots.Count).ToList();
+        foreach (var thing in objects)
+        {
+            var into = real.FindIndex(r => r.Spots == thing.Spots);
+            if (into < 0)
+                into = Enumerable.Range(0, real.Count).MinBy(r => Vector3.DistanceSquared(real[r].Middle, thing.Middle));
+            foreach (var v in thing.Spots)
+                of[v] = into;
+        }
+
+        return of;
+    }
+
     /// <summary>Everything is counted from the start of the stroke.</summary>
     /// <param name="turn">The axis, as long as the angle in radians.</param>
     public void Transform(Vector3 move, Vector3 turn, Vector3 scale, float limit)
