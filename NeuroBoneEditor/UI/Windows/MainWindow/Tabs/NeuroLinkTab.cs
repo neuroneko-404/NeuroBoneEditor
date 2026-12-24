@@ -188,7 +188,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
         {
             // Clicked again: the next outfit of the same preset.
             if (preset == _store.Selected)
-                _look.ShowAnother();
+                ShowAnother();
             _store.Selected = preset;
         }
         DrawPresetMenu(preset);
@@ -273,7 +273,14 @@ public partial class NeuroLinkTab : ITab<MainTabType>
         var outfit = _look.Outfits.Count > 0 ? $"Outfit: {_designs.FirstOrDefault(d => d.Id == _look.Outfit).Name}. This is {_look.Outfits.ToList().IndexOf(_look.Outfit) + 1} of {_look.Outfits.Count}, click the picture for the next one." : string.Empty;
         if (_body.DrawPreview(profile?.Templates.Where(t => !profile.DisabledTemplates.Contains(t.UniqueId)) ?? [],
             (outfit + " " + _look.Note).Trim(), _look, preset.Id, (min, max) => DrawNameplate(preset, min, max)))
-            _look.ShowAnother();
+            ShowAnother();
+    }
+
+    /// <summary>The next outfit, seen from the front.</summary>
+    private void ShowAnother()
+    {
+        _look.ShowAnother();
+        _body.ShowLookFront();
     }
 
     private void DrawChoices(NeuroPreset preset)

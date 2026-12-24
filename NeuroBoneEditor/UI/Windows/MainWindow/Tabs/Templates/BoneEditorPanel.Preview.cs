@@ -79,6 +79,12 @@ public partial class BoneEditorPanel
 
     private float _pressMoved;
     private float _belowHeight;
+    private bool _frontAsked;
+    private (Guid Preset, Guid Outfit) _frontOf;
+
+    /// <summary>Turns the look in the picture to the front again, and fits it in the picture.</summary>
+    public void ShowLookFront()
+        => _frontAsked = true;
 
     private bool DrawPreviewView(IEnumerable<Template> templates, string below, Action<Vector2, Vector2>? over)
     {
@@ -98,6 +104,12 @@ public partial class BoneEditorPanel
         TurnToPage(_look != null ? 2 : _rulerAlways ? 1 : 0);
         if (PoseChanged())
             ResetView();
+        // Another preset or another outfit is looked at from the front again.
+        if (_look != null && (_frontAsked || (_lookId, _look.Outfit) != _frontOf))
+        {
+            (_frontAsked, _frontOf) = (false, (_lookId, _look.Outfit));
+            ResetView();
+        }
 
         var ready = false;
         try
