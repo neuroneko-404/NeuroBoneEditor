@@ -31,6 +31,16 @@ public sealed class ViewerPartsMenu
     private Spot? _lit;
     private int _version;
 
+    // For a whole look: the clothes are on, and the list is only about them.
+    private readonly bool _onlyClothes;
+
+    public ViewerPartsMenu(bool onlyClothes = false)
+    {
+        _onlyClothes = onlyClothes;
+        if (onlyClothes)
+            _groupsOff.Remove(Clothes);
+    }
+
     /// <summary>Changes whenever the picture has to be drawn again.</summary>
     public int Key
         => HashCode.Combine(_version, _lit);
@@ -149,16 +159,22 @@ public sealed class ViewerPartsMenu
         _lit = null;
         var off = CountOff(parts);
         Im.Item.SetNextWidth(width);
-        using var combo = Im.Combo.Begin("##viewerParts"u8, off == 0 ? "Show / hide" : $"Show / hide ({off} off)", ComboFlags.HeightLargest);
+        using var combo = Im.Combo.Begin("##viewerParts"u8, (_onlyClothes ? "Show / hide clothes" : "Show / hide") + (off == 0 ? string.Empty : $" ({off} off)"), ComboFlags.HeightLargest);
         if (!combo)
         {
-            CtrlHelper.AddHoverText("Hide ears, horns, hair and more, or show your clothes, here in the view.\nPoint at a name and that part lights up pink.\nNothing changes in the game.");
+            CtrlHelper.AddHoverText(_onlyClothes ? "Take clothes off or put them back on, here in the picture.\nPoint at a name and that piece lights up pink.\nNothing changes in the game." : "Hide ears, horns, hair and more, or show your clothes, here in the view.\nPoint at a name and that part lights up pink.\nNothing changes in the game.");
             return;
         }
 
         if (parts.Count == 0)
         {
             Im.Text("Your character is not loaded yet."u8);
+            return;
+        }
+
+        if (_onlyClothes)
+        {
+            DrawClothes(parts);
             return;
         }
 
@@ -190,12 +206,20 @@ public sealed class ViewerPartsMenu
                 DrawPieces(models);
         }
 
+        NeuroStyle.Note("Clothes");
+        DrawClothes(parts);
+    }
+
+    private void DrawClothes(IReadOnlyList<ViewerModelPart> parts)
+    {
         var clothes = parts.Where(p => p.Group == Clothes).DistinctBy(p => p.Label).ToList();
         if (clothes.Count == 0)
+        {
+            Im.Text("No clothes are worn here."u8);
             return;
+        }
 
-        NeuroStyle.Note("Clothes");
-        DrawGroup(Clothes, "Show my clothes", "Shows the clothes your character wears. Leave this off to see the bare body.\nNothing changes in the game.");
+        DrawGroup(Clothes, _onlyClothes ? "All clothes" : "Show my clothes", "Shows the clothes your character wears. Leave this off to see the bare body.\nNothing changes in the game.");
         if (_groupsOff.Contains(Clothes))
             return;
 

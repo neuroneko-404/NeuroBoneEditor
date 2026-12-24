@@ -1,5 +1,7 @@
 using NeuroBoneEditor.Core.Services;
+using NeuroBoneEditor.UI.Windows.Controls;
 using Dalamud.Interface;
+using Dalamud.Interface.Utility;
 using Dalamud.Plugin;
 using LunaWindow = Luna.Window;
 using WindowSizeConstraints = Dalamud.Interface.Windowing.WindowSizeConstraints;
@@ -15,6 +17,7 @@ public sealed class SyncHelperWindow : LunaWindow, IDisposable
     private readonly SyncHelperService _helper;
     private readonly IDalamudPluginInterface _pluginInterface;
     private bool _pathCopied;
+    private bool _linkCopied;
 
     public SyncHelperWindow(SyncHelperService helper, IDalamudPluginInterface pluginInterface)
         : base("Body shapes in Lightless###NeuroSyncHelper")
@@ -37,7 +40,7 @@ public sealed class SyncHelperWindow : LunaWindow, IDisposable
 
     public override void Draw()
     {
-        if (_helper.State != SyncHelperService.HelperState.On)
+        if (!_helper.Done)
         {
             Im.TextWrapped("You use Lightless. Your friends can not see your body and face shape yet, and you can not see theirs."u8);
             Im.Line.New();
@@ -45,7 +48,7 @@ public sealed class SyncHelperWindow : LunaWindow, IDisposable
 
         DrawSteps();
         Im.Line.New();
-        if (_helper.State == SyncHelperService.HelperState.On)
+        if (_helper.Done)
         {
             if (Im.Button("Close"u8))
                 IsOpen = false;
@@ -88,7 +91,22 @@ public sealed class SyncHelperWindow : LunaWindow, IDisposable
                     _helper.SetEnabled(true);
                 return;
             case SyncHelperService.HelperState.RealCustomizePlus:
-                Im.TextWrapped("Customize+ is on. Turn Customize+ off in the plugin list: Neuro Bone Editor replaces it."u8);
+                Im.TextWrapped("Customize+ is on too. That is fine, but choose this first:"u8);
+                DrawUseCustomizePlus(NeuroStyle.Action);
+                Im.TextWrapped("Or turn Customize+ off in the plugin list. Then you see the steps to do it without Customize+."u8);
+                return;
+            case SyncHelperService.HelperState.WithCustomizePlus:
+                DrawWithCustomizePlus();
+                return;
+            case SyncHelperService.HelperState.CustomizePlusOff:
+                Im.TextWrapped("Almost done: you chose to use Customize+ for this, but Customize+ is off."u8);
+                if (NeuroStyle.Button("Turn Customize+ on", "customizepluson", NeuroStyle.Action, Wide))
+                    _helper.TurnOnCustomizePlus();
+                DrawWithoutCustomizePlus();
+                return;
+            case SyncHelperService.HelperState.CustomizePlusMissing:
+                DrawInstallCustomizePlus();
+                DrawWithoutCustomizePlus();
                 return;
         }
 
@@ -98,6 +116,99 @@ public sealed class SyncHelperWindow : LunaWindow, IDisposable
             return;
         }
 
+        if (_helper.CustomizePlusThere)
+        {
+            Im.TextWrapped("Not on yet. You have Customize+, so this is the easy way:"u8);
+        }
+        else
+        {
+            Im.TextWrapped("Not on yet. The easy way is with Customize+. Press this, and you see how to get it:"u8);
+        }
+
+        DrawUseCustomizePlus(NeuroStyle.Action);
+        using var other = Im.Tree.Node("Or without Customize+ (more steps)"u8);
+        if (other)
+            DrawHelperSteps();
+    }
+
+    // Customize+ is not in the list of Dalamud itself, so not everyone finds it there.
+    private const string CustomizePlusLink = "https://raw.githubusercontent.com/Aether-Tools/DalamudPlugins/main/repo.json";
+
+    private void DrawInstallCustomizePlus()
+    {
+        Im.TextWrapped("Almost done: Customize+ is not installed yet."u8);
+        if (NeuroStyle.Button("Open the plugin list", "findcustomizeplus", NeuroStyle.Action, Wide))
+            _pluginInterface.OpenPluginInstallerTo(PluginInstallerOpenKind.AllPlugins, "Customize+");
+        NeuroStyle.TipNote("Install Customize+ there. This page sees it by itself and then says \"Done\".");
+
+        using var missing = Im.Tree.Node("I do not see Customize+ in the list"u8);
+        if (!missing)
+            return;
+
+        if (NeuroStyle.Button("1. Copy the link of Customize+", "copycustomizeplus", NeuroStyle.Clipboard, Wide))
+        {
+            Im.Clipboard.Set(CustomizePlusLink);
+            _linkCopied = true;
+        }
+
+        if (_linkCopied)
+        {
+            Im.Line.Same();
+            Im.Text("Copied."u8);
+        }
+
+        if (NeuroStyle.Button("2. Open the Dalamud settings", "repocustomizeplus", NeuroStyle.Choice, Wide))
+            _pluginInterface.OpenDalamudSettingsTo(SettingsOpenKind.Experimental);
+        Im.TextWrapped("3. Look for \"Custom Plugin Repositories\". Click the empty box there and press Ctrl+V."u8);
+        Im.TextWrapped("4. Press the + next to it, then the save button at the bottom right."u8);
+        Im.TextWrapped("5. Come back here and open the plugin list again."u8);
+    }
+
+    private static Vector2 Wide
+        => new(300f * ImGuiHelpers.GlobalScale, 0);
+
+    private void DrawUseCustomizePlus(Vector4 color)
+    {
+        if (NeuroStyle.Button("Use Customize+ for Lightless", "usecustomizeplus", color, Wide))
+            _helper.UseCustomizePlus(true);
+        NeuroStyle.TipNote("Lightless only works when Customize+ is on. So Customize+ just stays on, and Neuro Bone Editor makes the body shapes.");
+    }
+
+    private void DrawWithoutCustomizePlus()
+    {
+        if (NeuroStyle.Button("Do it without Customize+", "nocustomizeplus", NeuroStyle.Choice, Wide))
+            _helper.UseCustomizePlus(false);
+    }
+
+    private void DrawWithCustomizePlus()
+    {
+        Im.TextWrapped("Done, it is on. Customize+ stays on, and Neuro Bone Editor makes the body shapes."u8);
+        if (_helper.ProfilesOnThere is var on and > 0)
+        {
+            NeuroStyle.Problem(on == 1
+                ? "1 profile is on in Customize+ too. Body shapes can then count twice and look too big or too small."
+                : $"{on} profiles are on in Customize+ too. Body shapes can then count twice and look too big or too small.");
+            if (_helper.SomeStayedOn)
+                Im.TextWrapped("This did not work for all of them. Open Customize+ and turn them off there, then press Look again."u8);
+            if (NeuroStyle.Button("Turn them off in Customize+", "profilesoff", NeuroStyle.Action, Wide))
+                _helper.TurnOffProfilesThere();
+            NeuroStyle.TipNote("Nothing is deleted, and your profiles here stay on. It takes about 5 seconds.");
+            if (NeuroStyle.Button("Look again", "lookagain", NeuroStyle.Choice, Wide))
+                _helper.LookAtProfilesThere();
+        }
+
+        using var more = Im.Tree.Node("Good to know"u8);
+        if (!more)
+            return;
+
+        Im.TextWrapped("- Disconnect and connect Lightless once."u8);
+        Im.TextWrapped("- Leave Customize+ on, but do not turn on profiles there. Use the ones here."u8);
+        Im.TextWrapped("- If you turn Neuro Bone Editor off, also turn Customize+ off and on once. Otherwise Lightless gets no body shapes."u8);
+        DrawWithoutCustomizePlus();
+    }
+
+    private void DrawHelperSteps()
+    {
         if (_helper.HelperFile is not { } file)
         {
             Im.TextWrapped("The helper file could not be made. Restart the game and look again."u8);
@@ -134,7 +245,7 @@ public sealed class SyncHelperWindow : LunaWindow, IDisposable
         Im.TextWrapped("Good to know:"u8);
         Im.TextWrapped("- Leave \"Enable Developer Mode\" on. If you turn it off, this stops working the next time you start the game."u8);
         Im.TextWrapped("- Leave the path in \"Dev Plugin Locations\", and leave Neuro Sync Helper on in the plugin list."u8);
-        Im.TextWrapped("- Keep Customize+ off. Neuro Bone Editor replaces it."u8);
+        Im.TextWrapped("- Keep Customize+ off, or press \"Use Customize+ for Lightless\" when you see it here."u8);
         Im.TextWrapped("- You only do this once. Updates of Neuro Bone Editor do not change it."u8);
     }
 }

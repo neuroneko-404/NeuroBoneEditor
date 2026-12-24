@@ -13,10 +13,11 @@ using WindowSizeConstraints = Dalamud.Interface.Windowing.WindowSizeConstraints;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow;
 
-public class MainWindow : LunaWindow, IDisposable
+public partial class MainWindow : LunaWindow, IDisposable
 {
     private static readonly Vector2 MinimumSize = new(700, 675);
 
+    private readonly PluginConfiguration _configuration;
     private readonly PluginStateBlock _pluginStateBlock;
 
     private readonly TemplateEditorManager _templateEditorManager;
@@ -39,8 +40,7 @@ public class MainWindow : LunaWindow, IDisposable
 
     private Action? _actionAfterTabSwitch = null;
 
-    // Settings are shown instead of the tabs, opened with the cogwheel at the right end of the row of tabs.
-    private bool _showSettings;
+    private MainTabType _page = MainTabType.Templates;
 
     public MainWindow(
         MainTabBar mainTabBar,
@@ -58,6 +58,7 @@ public class MainWindow : LunaWindow, IDisposable
         _mainTabBar = mainTabBar;
         (_framework, _rests) = (framework, [sculpt.Rest, bones.Rest]);
 
+        _configuration = configuration;
         _pluginStateBlock = pluginStateBlock;
 
         _templateEditorManager = templateEditorManager;
@@ -98,60 +99,41 @@ public class MainWindow : LunaWindow, IDisposable
 
     public override void Draw()
     {
-        var yPos = Im.Cursor.Position.Y - 5; //remember starting position to draw plugin state block in a proper place
-
-        using (var disabled = Im.Disabled(_hookingService.RenderHookFailed || _hookingService.MovementHookFailed))
+        LockWindowClosureIfNeeded();
+        if (_switchToTab is { } next)
         {
-            LockWindowClosureIfNeeded();
-
-            if (_switchToTab != null)
-            {
-                // Settings are not a tab: they are shown instead of the tabs.
-                _showSettings = _switchToTab == MainTabType.Settings;
-                if (!_showSettings)
-                    _mainTabBar.NextTab = _switchToTab;
-                _switchToTab = null;
-            }
-
-            if (_showSettings)
-            {
-                DrawSettings();
-                return;
-            }
-
-            var row = Im.Cursor.Position;
-            _mainTabBar.Draw();
-            DrawCogwheel(row);
-
-            if (_actionAfterTabSwitch != null)
-            {
-                _actionAfterTabSwitch();
-                _actionAfterTabSwitch = null;
-            }
+            _page = next;
+            _switchToTab = null;
         }
 
-        _pluginStateBlock.Draw(yPos, CalculatePluginStateLeftEdge(_mainTabBar.Tabs));
-    }
+        if (_page != MainTabType.Settings && !Shows(_page))
+            _page = MainTabType.Templates;
 
-    /// <summary>At the right end of the row of tabs. Drawn after them, so the place of what comes next is put back.</summary>
-    private void DrawCogwheel(Vector2 row)
-    {
-        var next = Im.Cursor.Position;
-        Im.Cursor.Position = new Vector2(Im.Window.MaximumContentRegion.X - Im.Style.FrameHeight, row.Y);
-        if (UiHelpers.DrawIconButton(Dalamud.Interface.FontAwesomeIcon.Cog, new Vector2(Im.Style.FrameHeight), "Settings", false))
-            _showSettings = true;
-        Im.Cursor.Position = next;
-    }
+        // In a narrow window only the pictures, so the 3D view keeps its room.
+        var room = Im.ContentRegion.Available;
+        var tight = room.X < 1050f * Im.Style.GlobalScale;
+        var narrow = tight || _configuration.UISettings.SmallMenu;
+        using (var menu = Im.Child.Begin("menu"u8, new Vector2(MenuWidth(narrow), room.Y), false))
+        {
+            if (menu)
+                DrawMenu(narrow, !tight);
+        }
 
-    private void DrawSettings()
-    {
-        if (NeuroStyle.Button("< Back", "settingsback", NeuroStyle.Choice, Vector2.Zero))
-            _showSettings = false;
-        CtrlHelper.AddHoverText("Back to the tabs.");
         Im.Line.Same();
-        Im.Text("Settings"u8);
-        Im.Separator();
-        _mainTabBar.Settings.DrawContent();
+        using var content = Im.Child.Begin("page"u8, new Vector2(0, room.Y), false);
+        if (!content)
+            return;
+
+        if (_page == MainTabType.Settings)
+            DrawTitle();
+        using var disabled = Im.Disabled(_hookingService.RenderHookFailed || _hookingService.MovementHookFailed);
+        Find(_page)?.DrawContent();
+
+        if (_actionAfterTabSwitch is not { } action)
+            return;
+
+        _actionAfterTabSwitch = null;
+        action();
     }
 
     /// <summary>The window always opens on the templates, unless something asked for another tab.</summary>
@@ -185,20 +167,6 @@ public class MainWindow : LunaWindow, IDisposable
         IsOpen = true;
         _switchToTab = MainTabType.Settings;
     }
-
-    private static float CalculatePluginStateLeftEdge(IEnumerable<ITab> tabs)
-    {
-        var leftEdge = Im.Window.MinimumContentRegion.X;
-        foreach (var tab in tabs.Where(t => t.IsVisible))
-        {
-            leftEdge += CalculateTabWidth(tab.Label);
-        }
-
-        return leftEdge + Im.Style.ItemSpacing.X;
-    }
-
-    private static float CalculateTabWidth(Utf8StringHandler<ImSharp.TextStringHandlerBuffer> label)
-        => Im.Font.CalculateSize(label, false).X + (2 * Im.Style.FramePadding.X) + Im.Style.ItemInnerSpacing.X;
 
     private void LockWindowClosureIfNeeded()
     {

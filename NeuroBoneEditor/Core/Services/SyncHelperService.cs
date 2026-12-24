@@ -1,3 +1,4 @@
+using NeuroBoneEditor.Api;
 using NeuroBoneEditor.Configuration.Data;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
@@ -19,7 +20,12 @@ public sealed class SyncHelperService : IDisposable
         Missing,
         Off,
         On,
+        /// <summary>Customize+ itself is on, and the user did not choose to use it for this.</summary>
         RealCustomizePlus,
+        /// <summary>Customize+ takes the place of the helper, and it is on.</summary>
+        WithCustomizePlus,
+        CustomizePlusOff,
+        CustomizePlusMissing,
     }
 
     private readonly IDalamudPluginInterface _pluginInterface;
@@ -28,6 +34,7 @@ public sealed class SyncHelperService : IDisposable
     private readonly PluginConfiguration _configuration;
     private readonly Logger _logger;
     private readonly IClientState _clientState;
+    private readonly NeuroBoneEditorIpc _ipc;
     private readonly long _gameStart = GameStart();
 
     /// <summary>Lightless is on and the helper is not there. Once every start of the game, after logging in.</summary>
@@ -37,17 +44,34 @@ public sealed class SyncHelperService : IDisposable
     private bool _triedOn;
     private bool _triedOff;
     private bool _triedFiles;
+    private bool _wasShared;
+    private bool _onceMore;
+    private DateTime? _lookAt;
+    private string _customizePlusName = "Customize+";
 
     public HelperState State { get; private set; } = HelperState.Missing;
 
     /// <summary>Whether Lightless is on. Without it nobody needs the helper.</summary>
     public bool LightlessOn { get; private set; }
 
+    /// <summary>Nothing left to do for the user.</summary>
+    public bool Done
+        => State is HelperState.On or HelperState.WithCustomizePlus;
+
+    /// <summary>Whether the real Customize+ is installed.</summary>
+    public bool CustomizePlusThere { get; private set; }
+
+    /// <summary>How many profiles are on in Customize+ itself. Only looked up while it is used for Lightless.</summary>
+    public int ProfilesOnThere { get; private set; }
+
+    /// <summary>The button to turn those off was used and some are still on.</summary>
+    public bool SomeStayedOn { get; private set; }
+
     /// <summary>The file to add to the Dev Plugin Locations of Dalamud, or null when it could not be put there.</summary>
     public string? HelperFile { get; private set; }
 
     public SyncHelperService(IDalamudPluginInterface pluginInterface, ICommandManager commands, IFramework framework,
-        PluginConfiguration configuration, Logger logger, IClientState clientState)
+        PluginConfiguration configuration, Logger logger, IClientState clientState, NeuroBoneEditorIpc ipc)
     {
         _pluginInterface = pluginInterface;
         _commands = commands;
@@ -55,11 +79,24 @@ public sealed class SyncHelperService : IDisposable
         _configuration = configuration;
         _logger = logger;
         _clientState = clientState;
+        _ipc = ipc;
         _framework.Update += OnUpdate;
+        _pluginInterface.ActivePluginsChanged += OnPluginsChanged;
     }
 
     public void Dispose()
-        => _framework.Update -= OnUpdate;
+    {
+        _pluginInterface.ActivePluginsChanged -= OnPluginsChanged;
+        _framework.Update -= OnUpdate;
+    }
+
+    /// <summary>Customize+ from the plugin list. The helper has the same internal name.</summary>
+    public static bool IsRealCustomizePlus(IExposedPlugin plugin)
+        => string.Equals(plugin.InternalName, WantedName, StringComparison.OrdinalIgnoreCase) && plugin.Name != HelperName;
+
+    // Can come from another thread, so it only makes the next look come sooner.
+    private void OnPluginsChanged(IActivePluginsChangedEventArgs _)
+        => _next = DateTime.UtcNow;
 
     public void SetEnabled(bool enabled)
     {
@@ -68,6 +105,44 @@ public sealed class SyncHelperService : IDisposable
         _triedOn = false;
         _triedOff = false;
         _next = DateTime.UtcNow;
+    }
+
+    /// <summary>Whether Customize+ takes the place of the helper.</summary>
+    public void UseCustomizePlus(bool use)
+    {
+        _configuration.IntegrationSettings.LightlessWithCustomizePlus = use;
+        SetEnabled(true);
+    }
+
+    public void TurnOnCustomizePlus()
+        => Run("/xlenableplugin", _customizePlusName);
+
+    /// <summary>
+    /// Only after a click. Customize+ can not be asked directly while this plugin gives its answers, so this uses its chat command.
+    /// </summary>
+    public void TurnOffProfilesThere()
+    {
+        var (_, characters) = CustomizePlusImport.ProfilesOn(_pluginInterface.ConfigDirectory.FullName);
+        foreach (var character in characters)
+            _commands.ProcessCommand($"/customize profile disable {character}");
+        _logger.Information($"Asked Customize+ to turn off the profiles of {characters.Count} characters.");
+        // It saves a moment later.
+        _lookAt = DateTime.UtcNow + Pause;
+        SomeStayedOn = false;
+    }
+
+    public void LookAtProfilesThere()
+    {
+        try
+        {
+            ProfilesOnThere = CustomizePlusImport.ProfilesOn(_pluginInterface.ConfigDirectory.FullName).On;
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning($"Could not look at the profiles of Customize+: {ex.Message}");
+        }
+
+        SomeStayedOn &= ProfilesOnThere > 0;
     }
 
     /// <summary>In the settings folder, which stays the same after updates.</summary>
@@ -83,6 +158,7 @@ public sealed class SyncHelperService : IDisposable
         var helperThere = false;
         var helperOn = false;
         var realOn = false;
+        var realThere = false;
         var lightlessOn = false;
         foreach (var plugin in _pluginInterface.InstalledPlugins)
         {
@@ -90,18 +166,24 @@ public sealed class SyncHelperService : IDisposable
             if (!string.Equals(plugin.InternalName, WantedName, StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            if (plugin.Name == HelperName)
+            if (IsRealCustomizePlus(plugin))
+            {
+                realThere = true;
+                realOn |= plugin.IsLoaded;
+                _customizePlusName = plugin.Name;
+            }
+            else
             {
                 helperThere = true;
                 helperOn |= plugin.IsLoaded;
             }
-            else
-            {
-                realOn |= plugin.IsLoaded;
-            }
         }
 
-        State = realOn ? HelperState.RealCustomizePlus
+        var useReal = _configuration.IntegrationSettings is { LightlessHelperEnabled: true, LightlessWithCustomizePlus: true };
+        CustomizePlusThere = realThere;
+        KeepAnswering(useReal && realOn);
+        State = useReal ? realOn ? HelperState.WithCustomizePlus : realThere ? HelperState.CustomizePlusOff : HelperState.CustomizePlusMissing
+            : realOn ? HelperState.RealCustomizePlus
             : !helperThere ? HelperState.Missing
             : helperOn ? HelperState.On : HelperState.Off;
         LightlessOn = lightlessOn;
@@ -111,7 +193,7 @@ public sealed class SyncHelperService : IDisposable
         AskOnce();
 
         // Only once each, so it never works against someone who switches the helper in the plugin list.
-        var wanted = _configuration.IntegrationSettings.LightlessHelperEnabled && !realOn;
+        var wanted = _configuration.IntegrationSettings.LightlessHelperEnabled && !realOn && !useReal;
         if (wanted)
         {
             _triedOff = false;
@@ -130,6 +212,35 @@ public sealed class SyncHelperService : IDisposable
                 Run("/xldisableplugin");
             }
         }
+    }
+
+    /// <param name="shared">Customize+ is on, and it is only there so Lightless works.</param>
+    private void KeepAnswering(bool shared)
+    {
+        var who = _ipc.WhoAnswers();
+        // Nobody: Customize+ was turned off, and that took the answers of this plugin away too.
+        var needed = who == NeuroBoneEditorIpc.Answering.Nobody || shared && who == NeuroBoneEditorIpc.Answering.CustomizePlus;
+        // Once more a moment later: Customize+ can have been busy turning on or off.
+        if (needed || _onceMore && who == NeuroBoneEditorIpc.Answering.Us)
+        {
+            _ipc.AnswerAgain();
+            if (needed)
+                _logger.Information($"Neuro Bone Editor answers other plugins again (before: {who}).");
+        }
+
+        _onceMore = needed;
+
+        var now = DateTime.UtcNow;
+        if (shared && !_wasShared)
+            LookAtProfilesThere();
+        else if (_lookAt is { } at && now >= at)
+        {
+            _lookAt = null;
+            SomeStayedOn = true;
+            LookAtProfilesThere();
+        }
+
+        _wasShared = shared;
     }
 
     /// <summary>
@@ -165,7 +276,8 @@ public sealed class SyncHelperService : IDisposable
     private void AskOnce()
     {
         var settings = _configuration.IntegrationSettings;
-        if (State != HelperState.Missing || !LightlessOn || HelperFile == null || !settings.LightlessHelperEnabled
+        var toDo = State is HelperState.CustomizePlusOff or HelperState.CustomizePlusMissing || State == HelperState.Missing && HelperFile != null;
+        if (!toDo || !LightlessOn || !settings.LightlessHelperEnabled
             || !_clientState.IsLoggedIn || settings.LightlessStepsShownIn == _gameStart)
             return;
 
@@ -181,9 +293,9 @@ public sealed class SyncHelperService : IDisposable
         return game.StartTime.ToUniversalTime().Ticks;
     }
 
-    private void Run(string command)
+    private void Run(string command, string name = HelperName)
     {
-        var worked = _commands.ProcessCommand($"{command} \"{HelperName}\"");
-        _logger.Information($"Neuro Sync Helper: {command} {(worked ? "sent" : "was not accepted")}.");
+        var worked = _commands.ProcessCommand($"{command} \"{name}\"");
+        _logger.Information($"{name}: {command} {(worked ? "sent" : "was not accepted")}.");
     }
 }

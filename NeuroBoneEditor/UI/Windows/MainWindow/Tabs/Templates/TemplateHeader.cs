@@ -14,7 +14,6 @@ public sealed class TemplateHeader : SplitButtonHeader, IDisposable
     private readonly PluginConfiguration _config;
 
     private StringU8 _header = new("No Selection"u8);
-    private StringU8 _incognito = new("No Selection"u8);
 
     public TemplateHeader(
         TemplateFileSystem fileSystem,
@@ -55,17 +54,14 @@ public sealed class TemplateHeader : SplitButtonHeader, IDisposable
         if (_fileSystem.Selection.Selection?.GetValue<Template>() is { } selection)
         {
             _header = new StringU8(selection.Name);
-            _incognito = new StringU8(selection.Incognito);
         }
         else if (_fileSystem.Selection.OrderedNodes.Count > 0)
         {
             _header = new StringU8($"{_fileSystem.Selection.OrderedNodes.Count} Objects Selected");
-            _incognito = _header;
         }
         else
         {
             _header = new StringU8("No Selection"u8);
-            _incognito = _header;
         }
     }
 
@@ -77,7 +73,8 @@ public sealed class TemplateHeader : SplitButtonHeader, IDisposable
     }
 
     public override ReadOnlySpan<byte> Text
-        => _config.UISettings.IncognitoMode ? _incognito : _header;
+        // The name of a single one is in the box right below this row already.
+        => _fileSystem.Selection.OrderedNodes.Count > 1 ? _header : " "u8;
 
     private sealed class LockedButton(TemplateFileSystem fileSystem, TemplateManager manager, TemplateEditorManager editorManager) : BaseIconButton<AwesomeIcon>
     {

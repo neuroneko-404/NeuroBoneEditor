@@ -128,7 +128,7 @@ public sealed class TemplateFileSystemCache : NeuroListCache<TemplateFileSystemC
 
     protected override void DrawLead(TemplateData data, Vector2 position, float height, bool selected)
         => DrawIcon(FontAwesomeIcon.Male, position + new Vector2(14f * ImGuiHelpers.GlobalScale, height * 0.5f),
-            selected ? NeuroStyle.DarkText : data.IsActive ? NeuroStyle.Selected : data.Profiles.Count > 0 ? NeuroStyle.Choice : SoftText with { W = 0.5f });
+            data.IsActive ? NeuroStyle.Selected : data.Profiles.Count > 0 ? NeuroStyle.Choice : SoftText with { W = 0.5f });
 
     protected override (string Name, Vector4 Color) Title(TemplateData data)
         => (NameOf(data.Node.Value), data.Profiles.Count > 0 ? BrightText : SoftText);

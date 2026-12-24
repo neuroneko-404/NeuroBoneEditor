@@ -1,3 +1,4 @@
+using Dalamud.Interface;
 using NeuroBoneEditor.Core.Helpers;
 using NeuroBoneEditor.Profiles;
 using NeuroBoneEditor.UI.Windows.Controls;
@@ -102,14 +103,61 @@ public partial class NeuroLinkTab
 
         _drag = (null, string.Empty);
         var preset = _store.Selected;
-        var half = new Vector2((Im.ContentRegion.Available.X - Im.Style.ItemSpacing.X) * 0.5f, 0);
-        using var disabled = Im.Disabled(preset == null);
-        if (Im.Button("Move##move"u8, half))
+        var gap = 3f * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
+        using var spacing = Im.Style.Push(ImStyleDouble.ItemSpacing, new Vector2(gap, Im.Style.ItemSpacing.Y));
+        var (room, height) = (Im.ContentRegion.Available.X, Im.Style.FrameHeight);
+
+        // The second click is on the same spot, so it says there what it will do.
+        if (preset != null && _sure.Id == preset.Id && Environment.TickCount64 < _sure.Until)
+        {
+            DrawDelete(preset, new Vector2(room, height), "Sure? Click again to delete it");
+            return;
+        }
+
+        // The same row as below the templates and profiles.
+        var main = MathF.Max(NeuroStyle.RoomFor(5, 60f), room * 0.28f);
+        if (NeuroStyle.Button("+ New", "newPreset", NeuroStyle.Action, new Vector2(main, height)))
+            Im.Popup.Open("##newPresetName"u8);
+        CtrlHelper.AddHoverText("A preset is one complete look: body shape, outfit, mods, title and more.\nMake one for every look you want to switch to.");
+        if (InputPopup.OpenName("##newPresetName"u8, out var presetName) && presetName.Trim() is { Length: > 0 } wanted)
+        {
+            _store.Add(new NeuroPreset { Name = wanted });
+            (_quick, _listSearch) = (0, string.Empty);
+        }
+
+        var icons = _store.HasDynamicBridge ? 5 : 4;
+        var each = new Vector2(MathF.Max(1f, MathF.Floor((room - main - icons * gap) / icons)), height);
+        if (_store.HasDynamicBridge)
+        {
+            Im.Line.Same();
+            if (NeuroStyle.IconButton("copyBridge", FontAwesomeIcon.FileImport, each, false))
+                _copied = _store.CopyDynamicBridge();
+            CtrlHelper.AddHoverText("Copy from Dynamic Bridge: looks for presets you made there since the last time, and copies them here.\n"
+              + "This also happens by itself when the game starts.\n\nThey are your own copies: nothing changes in Dynamic Bridge,\nand a copy you delete here does not come back.");
+        }
+
+        Im.Line.Same();
+        if (NeuroStyle.IconButton("duplicate", FontAwesomeIcon.Clone, each, preset == null) && preset != null)
+            _change = () => _store.Add(preset.Copy());
+        CtrlHelper.AddHoverText("Duplicate the preset that is open.");
+
+        Im.Line.Same();
+        if (NeuroStyle.IconButton("newFolder", FontAwesomeIcon.FolderPlus, each, false))
+            Im.Popup.Open("##newFolderName"u8);
+        CtrlHelper.AddHoverText("Make a new, empty folder.\nDrag presets or other folders onto it to put them in.");
+        if (InputPopup.OpenName("##newFolderName"u8, out var folderName) && Clean(folderName) is { Length: > 0 } made)
+        {
+            _store.AddFolder(made);
+            (_quick, _listSearch) = (0, string.Empty);
+        }
+
+        Im.Line.Same();
+        if (NeuroStyle.IconButton("move", FontAwesomeIcon.FolderOpen, each, preset == null))
         {
             _newFolder = string.Empty;
             Im.Popup.Open("##moveTo"u8);
         }
-        CtrlHelper.AddHoverText("Puts the pink preset in another folder, or in a new one.\nYou can also drag presets and folders in the list.");
+        CtrlHelper.AddHoverText("Move the preset that is open to another folder, or to a new one.\nYou can also drag presets and folders in the list.");
         using (var popup = Im.Popup.Begin("##moveTo"u8))
         {
             if (popup.Success && preset != null)
@@ -117,17 +165,21 @@ public partial class NeuroLinkTab
         }
 
         Im.Line.Same();
-        if (preset != null)
-            DrawDelete(preset, half);
-        else
-            Im.Button("Delete##delete"u8, half);
+        if (NeuroStyle.IconButton("delete", FontAwesomeIcon.Trash, each, preset == null) && preset != null)
+        {
+            var sure = NeuroStyle.SureToDelete(false);
+            _sure = sure ? default : (preset.Id, Environment.TickCount64 + 4000);
+            if (sure)
+                _change = () => _store.Remove(preset);
+        }
+        CtrlHelper.AddHoverText("Delete the preset that is open: click twice, or Ctrl+click.\nWhat it links to, such as templates and Glamourer designs, stays.");
     }
 
-    private void DrawDelete(NeuroPreset preset, Vector2 size)
+    private void DrawDelete(NeuroPreset preset, Vector2 size, string question = "Sure?")
     {
         var now = Environment.TickCount64;
         var asking = _sure.Id == preset.Id && now < _sure.Until;
-        if (Im.Button($"{(asking ? "Sure?" : "Delete")}###delete", size))
+        if (Im.Button($"{(asking ? question : "Delete")}###delete", size))
         {
             var sure = NeuroStyle.SureToDelete(asking);
             _sure = sure ? default : (preset.Id, now + 4000);
@@ -178,7 +230,7 @@ public partial class NeuroLinkTab
         var name = Clean(_typed);
         using (Im.Disabled(name.Length == 0 || name == NameOf(folder)))
         {
-            if (Im.Button("Rename folder##rename"u8, wide))
+            if (NeuroStyle.Button("Rename folder", "rename", NeuroStyle.Choice, wide))
             {
                 var parent = ParentOf(folder);
                 _change = () => _store.MoveFolder(folder, parent.Length == 0 ? name : $"{parent}/{name}");
@@ -201,7 +253,7 @@ public partial class NeuroLinkTab
         var now = Environment.TickCount64;
         var asking = _sureFolder.Folder == folder && now < _sureFolder.Until;
         var presets = count == 1 ? "1 preset" : $"{count} presets";
-        if (Im.Button($"{(asking ? $"Sure? {presets} will be gone" : $"Delete folder and {presets}")}###deleteFolder", wide))
+        if (Im.Button($"{(asking ? count == 0 ? "Sure? Click again" : $"Sure? {presets} will be gone" : count == 0 ? "Delete this empty folder" : $"Delete folder and {presets}")}###deleteFolder", wide))
         {
             // This can be over a hundred presets, so it always asks, also with Ctrl or with asking turned off.
             _sureFolder = asking ? (string.Empty, 0) : (folder, now + 4000);
@@ -226,7 +278,7 @@ public partial class NeuroLinkTab
         var name = Clean(_newFolder);
         using (Im.Disabled(name.Length == 0))
         {
-            if (Im.Button("Make##make"u8))
+            if (NeuroStyle.Button("Make", "make", NeuroStyle.Choice, Vector2.Zero))
             {
                 _change = () => move(name);
                 Im.Popup.CloseCurrent();
@@ -237,15 +289,7 @@ public partial class NeuroLinkTab
         if (Im.Menu.Item("(outside all folders)"u8, current.Length == 0))
             _change = () => move(string.Empty);
 
-        // Also those that only have folders in them.
-        var folders = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var group in _store.Presets.Select(p => p.Group).Distinct())
-        {
-            for (var folder = group; folder.Length > 0; folder = ParentOf(folder))
-                folders.Add(folder);
-        }
-
-        foreach (var folder in folders.Where(f => not.Length == 0 || !NeuroPresetStore.IsIn(f, not)))
+        foreach (var folder in _store.AllFolders().Where(f => not.Length == 0 || !NeuroPresetStore.IsIn(f, not)))
         {
             if (Im.Menu.Item($"{folder.Replace("/", " / ")}###{folder}", folder == current))
                 _change = () => move(folder);

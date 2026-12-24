@@ -26,7 +26,7 @@ public sealed class NeuroBoneEditor : IDalamudPlugin
             InteropAlloc.Init();
 
             MoveOldData(pluginInterface);
-            ImportFromCustomizePlus(pluginInterface.ConfigDirectory.FullName); //before anything loads profiles or templates
+            ImportFromCustomizePlus(pluginInterface); //before anything loads profiles or templates
 
             _services = ServiceManagerBuilder.CreateProvider(pluginInterface, Logger);
             Messager = _services.GetService<MessageService>();
@@ -76,8 +76,22 @@ public sealed class NeuroBoneEditor : IDalamudPlugin
         }
     }
 
-    private static void ImportFromCustomizePlus(string directory)
+    private static void ImportFromCustomizePlus(IDalamudPluginInterface pluginInterface)
     {
+        var directory = pluginInterface.ConfigDirectory.FullName;
+        try
+        {
+            var (freshTemplates, freshProfiles, freshProblems) = CustomizePlusImport.RunAgain(directory);
+            if (freshTemplates > 0 || freshProfiles > 0)
+                Logger.Information($"Copied {freshProfiles} profiles and {freshTemplates} templates from Customize+ again.");
+            foreach (var problem in freshProblems)
+                Logger.Warning($"Could not copy from Customize+ again: {problem}");
+        }
+        catch (Exception ex)
+        {
+            Logger.Error($"Could not copy profiles and templates from Customize+ again: {ex}");
+        }
+
         try
         {
             var (templates, profiles, problems) = CustomizePlusImport.Run(directory);
@@ -89,6 +103,28 @@ public sealed class NeuroBoneEditor : IDalamudPlugin
         catch (Exception ex)
         {
             Logger.Error($"Could not copy profiles and templates from Customize+: {ex}");
+        }
+
+        // Last, so what was just copied counts as the same.
+        try
+        {
+            var customizePlusOn = pluginInterface.InstalledPlugins.Any(p => p.IsLoaded && SyncHelperService.IsRealCustomizePlus(p));
+            var before = CustomizePlusImport.LoadSync(directory);
+            var problems = CustomizePlusImport.RunSync(directory, customizePlusOn);
+            if (before.Undo)
+                Logger.Information("Undid the last time templates and profiles were made the same as in Customize+.");
+            else if (before.On)
+            {
+                var now = CustomizePlusImport.LoadSync(directory);
+                Logger.Information($"Same as Customize+: {now.FromCustomizePlus} came from Customize+, {now.ToCustomizePlus} went to it, {now.Waiting} wait.");
+            }
+
+            foreach (var problem in problems)
+                Logger.Warning($"Same as Customize+: {problem}");
+        }
+        catch (Exception ex)
+        {
+            Logger.Error($"Could not make the templates and profiles the same as in Customize+: {ex}");
         }
     }
 

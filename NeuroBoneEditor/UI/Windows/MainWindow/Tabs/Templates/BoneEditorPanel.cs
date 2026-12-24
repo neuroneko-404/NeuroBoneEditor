@@ -17,13 +17,13 @@ namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
 
 public partial class BoneEditorPanel
 {
-    private static readonly Vector4 AxisXHeaderColor = new(0.55f, 0.18f, 0.18f, 1f);
-    private static readonly Vector4 AxisYHeaderColor = new(0.18f, 0.44f, 0.20f, 1f);
-    private static readonly Vector4 AxisZHeaderColor = new(0.17f, 0.32f, 0.66f, 1f);
+    private static readonly Vector4 AxisXHeaderColor = new(0.80f, 0.28f, 0.28f, 0.32f);
+    private static readonly Vector4 AxisYHeaderColor = new(0.35f, 0.72f, 0.35f, 0.28f);
+    private static readonly Vector4 AxisZHeaderColor = new(0.32f, 0.52f, 0.95f, 0.34f);
 
-    private static readonly Vector4 AxisXCellColor = new(0.80f, 0.28f, 0.28f, 0.08f);
-    private static readonly Vector4 AxisYCellColor = new(0.35f, 0.72f, 0.35f, 0.07f);
-    private static readonly Vector4 AxisZCellColor = new(0.32f, 0.52f, 0.95f, 0.08f);
+    private static readonly Vector4 AxisXCellColor = new(0.80f, 0.28f, 0.28f, 0.03f);
+    private static readonly Vector4 AxisYCellColor = new(0.35f, 0.72f, 0.35f, 0.03f);
+    private static readonly Vector4 AxisZCellColor = new(0.32f, 0.52f, 0.95f, 0.03f);
     private static readonly Vector4 AxisXEditedCellColor = new(0.80f, 0.28f, 0.28f, 0.18f);
     private static readonly Vector4 AxisYEditedCellColor = new(0.35f, 0.72f, 0.35f, 0.16f);
     private static readonly Vector4 AxisZEditedCellColor = new(0.32f, 0.52f, 0.95f, 0.18f);

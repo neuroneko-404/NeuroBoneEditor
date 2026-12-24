@@ -114,14 +114,14 @@ public sealed class ProfileFileSystemCache : NeuroListCache<ProfileFileSystemCac
             var size = new Vector2(height * 1.1f, height * 0.58f);
             var min = position + new Vector2(6f * scale, (height - size.Y) * 0.5f);
             var radius = size.Y * 0.5f;
-            var track = profile.Enabled ? selected ? NeuroStyle.DarkText : NeuroStyle.Selected : new Vector4(0.36f, 0.34f, 0.43f, 1f);
+            var track = profile.Enabled ? NeuroStyle.Selected : new Vector4(0.36f, 0.34f, 0.43f, 1f);
             if (hovered)
                 track = Vector4.Lerp(track, Vector4.One, 0.2f);
 
             var shape = Im.Window.DrawList.Shape;
             shape.RectangleFilled(min, min + size, Paint(track), radius);
             shape.CircleFilled(new Vector2(profile.Enabled ? min.X + size.X - radius : min.X + radius, min.Y + radius), radius - 2f * scale,
-                Paint(profile.Enabled && selected ? NeuroStyle.Selected : Vector4.One));
+                Paint(Vector4.One));
         }
     }
 

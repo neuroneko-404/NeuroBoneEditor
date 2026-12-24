@@ -21,11 +21,15 @@ public partial class BoneEditorPanel
         tableSize.X = MathF.Max(1, tableSize.X);
         tableSize.Y = MathF.Max(Im.Style.FrameHeightWithSpacing * 6, tableSize.Y);
 
-        using var tableSpacing = Im.Style.PushY(ImStyleDouble.ItemSpacing, 0);
+        // Only how it looks. The columns, names and buttons are those of Customize+, so its guides stay right.
+        using var tableSpacing = Im.Style.PushY(ImStyleDouble.ItemSpacing, 0)
+            .Push(ImStyleDouble.CellPadding, new Vector2(6f, 3f) * ImGuiHelpers.GlobalScale)
+            .Push(ImStyleSingle.FrameRounding, 5f * ImGuiHelpers.GlobalScale);
+        using var tableColors = Im.Color.Push(ImGuiColor.TableHeaderBackground, new Vector4(0f, 0f, 0f, 0.38f));
         using (var table = Im.Table.Begin(
             "BoneEditorContents"u8,
             showAllColumn ? 6 : 5,
-            TableFlags.BordersOuterHorizontal | TableFlags.BordersVertical | TableFlags.ScrollY | TableFlags.SizingStretchSame,
+            TableFlags.ScrollY | TableFlags.SizingStretchSame,
             tableSize))
         {
             if (!table)
@@ -82,14 +86,12 @@ public partial class BoneEditorPanel
                 if (!_groupExpandedState.TryGetValue((BoneData.BoneFamily)(-1), out var expanded))
                     _groupExpandedState[(BoneData.BoneFamily)(-1)] = expanded = true;
 
-                if (expanded)
-                    Im.Table.NextRow(TableRowFlags.Headers);
-                else
-                    Im.Table.NextRow();
+                Im.Table.NextRow(TableRowFlags.Headers);
 
                 using var id = Im.Id.Push("FavoritesHeader"u8);
                 Im.Table.NextColumn();
-                CtrlHelper.ArrowToggle($"##{favoritesHeaderId}", ref expanded);
+                GroupBar(Constants.Colors.Favorite, expanded);
+                GroupArrow($"##{favoritesHeaderId}", ref expanded);
                 Im.Line.Same();
                 CtrlHelper.StaticLabel("Favorites");
 
@@ -123,20 +125,14 @@ public partial class BoneEditorPanel
                     expanded = false;
                 }
 
-                if (expanded)
-                {
-                    //paint the row in header colors if it's expanded
-                    Im.Table.NextRow(TableRowFlags.Headers);
-                }
-                else
-                {
-                    Im.Table.NextRow();
-                }
+                // Every group is a dark bar, open or not.
+                Im.Table.NextRow(TableRowFlags.Headers);
 
                 using var id = Im.Id.Push($"{boneGroup.Key}");
                 Im.Table.NextColumn();
 
-                CtrlHelper.ArrowToggle($"##{boneGroup.Key}", ref expanded);
+                GroupBar(NeuroStyle.Selected, expanded);
+                GroupArrow($"##{boneGroup.Key}", ref expanded);
                 Im.Line.Same();
                 CtrlHelper.StaticLabel(boneGroup.Key.ToString());
                 if (BoneData.DisplayableFamilies.TryGetValue(boneGroup.Key, out var tip) && tip != null)
@@ -151,7 +147,7 @@ public partial class BoneEditorPanel
                 var hasEdits = boneGroup.Any(b => b.Transform != null && b.Transform.IsEdited());
                 using (var noEdits = Im.Disabled(!hasEdits))
                 {
-                    if (Im.Button($"Copy##copy_{boneGroup.Key}"))
+                    if (NeuroStyle.Button("Copy", $"copy_{boneGroup.Key}", NeuroStyle.Clipboard, Vector2.Zero))
                     {
                         var editedBones = boneGroup.Where(b => b.Transform != null && b.Transform.IsEdited()).Select(b => (b.BoneCodeName, b.Transform)).ToList();
                         if (editedBones.Count > 0) _pendingClipboardText = Base64Helper.ExportEditedBonesToBase64(editedBones);
@@ -161,7 +157,7 @@ public partial class BoneEditorPanel
                 Im.Line.Same();
                 using (Im.Disabled(!_isUnlocked))
                 {
-                    if (Im.Button($"Paste##paste_{boneGroup.Key}"))
+                    if (NeuroStyle.Button("Paste", $"paste_{boneGroup.Key}", NeuroStyle.Clipboard, Vector2.Zero))
                     {
                         var clipboardText = Im.Clipboard.GetUtf16();
                         if (!string.IsNullOrEmpty(clipboardText)) _pendingImportText = clipboardText;
@@ -225,6 +221,21 @@ public partial class BoneEditorPanel
         }
 
         return true;
+    }
+
+    /// <summary>The thin bar in front of the name of a group, brighter while it is open.</summary>
+    private static void GroupBar(Vector4 color, bool open)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var start = Im.Cursor.ScreenPosition;
+        Im.Window.DrawList.Shape.RectangleFilled(start, start + new Vector2(3f * scale, Im.Style.FrameHeight), NeuroList.Paint(color, open ? 1f : 0.45f), 2f * scale);
+        Im.Cursor.X += 8f * scale;
+    }
+
+    private static void GroupArrow(string id, ref bool open)
+    {
+        using var quiet = Im.Color.Push(ImGuiColor.Button, Vector4.Zero).Push(ImGuiColor.Border, Vector4.Zero);
+        CtrlHelper.ArrowToggle(id, ref open);
     }
 
     private void ApplyPendingImport()

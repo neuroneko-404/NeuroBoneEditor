@@ -1,4 +1,5 @@
 using NeuroBoneEditor.Core.Helpers;
+using NeuroBoneEditor.Features;
 using NeuroBoneEditor.Features.Sculpt;
 using NeuroBoneEditor.Profiles;
 using NeuroBoneEditor.UI.Windows.Controls;
@@ -23,6 +24,8 @@ public partial class NeuroLinkTab : ITab<MainTabType>
     private readonly IPlayerState _playerState;
     private readonly IObjectTable _objectTable;
     private readonly IDalamudPluginInterface _pi;
+    private readonly Templates.BoneEditorPanel _body;
+    private readonly LookModels _look;
 
     private List<(Guid Id, string Name)> _designs = new();
     private List<(Guid Id, string Name)> _collections = new();
@@ -35,8 +38,10 @@ public partial class NeuroLinkTab : ITab<MainTabType>
     private bool _refresh;
     private long _lastDrawn = long.MinValue / 2;
 
-    public NeuroLinkTab(ProfileManager profileManager, NeuroPresetStore store, NeuroLinkPlugins plugins, SculptPresetStore sculpts, NeuroLinkApplier applier, IPlayerState playerState, IObjectTable objectTable, IDalamudPluginInterface pi)
+    public NeuroLinkTab(ProfileManager profileManager, NeuroPresetStore store, NeuroLinkPlugins plugins, SculptPresetStore sculpts, NeuroLinkApplier applier, IPlayerState playerState, IObjectTable objectTable, IDalamudPluginInterface pi, Templates.BoneEditorPanel body, LookModels look)
     {
+        _body = body;
+        _look = look;
         _profileManager = profileManager;
         _store = store;
         _plugins = plugins;
@@ -87,7 +92,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
         if (_store.Selected is { } preset)
             DrawPreset(preset);
         else
-            Im.TextWrapped("No presets yet. Press New preset on the left. You can also right-click a profile in the NeuroProfiles tab and add it to a preset."u8);
+            Im.TextWrapped("No presets yet. Press + New on the left. You can also right-click a profile in the NeuroProfiles tab and add it to a preset."u8);
     }
 
     private ulong Character
@@ -104,7 +109,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
         else
             _quick = 0;
 
-        var below = (_store.HasDynamicBridge ? 3 : 2) * (Im.Style.FrameHeight + Im.Style.ItemSpacing.Y) + (_copied.Length > 0 ? 3 * Im.Style.TextHeight : 0f);
+        var below = Im.Style.FrameHeight + Im.Style.ItemSpacing.Y + (_copied.Length > 0 ? 3 * Im.Style.TextHeight + Im.Style.ItemSpacing.Y : 0f);
         using (var rows = Im.Child.Begin("neuroPresetRows"u8, new Vector2(0, MathF.Max(60f * ImGuiHelpers.GlobalScale, Im.ContentRegion.Available.Y - below))))
         {
             if (rows)
@@ -117,21 +122,6 @@ public partial class NeuroLinkTab : ITab<MainTabType>
         change?.Invoke();
 
         DrawListButtons();
-        var wide = new Vector2(Im.ContentRegion.Available.X, 0);
-        if (Im.Button("+ New preset##newPreset"u8, wide))
-        {
-            _store.Add(new NeuroPreset());
-            (_quick, _listSearch) = (0, string.Empty);
-        }
-        CtrlHelper.AddHoverText("A preset is one complete look: body shape, outfit, mods, title and more.\nMake one for every look you want to switch to.");
-
-        if (!_store.HasDynamicBridge)
-            return;
-
-        if (Im.Button("Copy from Dynamic Bridge##copyBridge"u8, wide))
-            _copied = _store.CopyDynamicBridge();
-        CtrlHelper.AddHoverText("Looks for presets you made in Dynamic Bridge since the last time, and copies them here.\n"
-          + "This also happens by itself when the game starts.\n\nThey are your own copies: nothing changes in Dynamic Bridge,\nand a copy you delete here does not come back.");
         if (_copied.Length > 0)
             Im.TextWrapped($"{_copied}");
     }
@@ -141,30 +131,35 @@ public partial class NeuroLinkTab : ITab<MainTabType>
         var shown = _store.Presets.Select((p, i) => (Preset: p, Index: i))
             .Where(p => (_quick == 0 || _quick == 1 == !p.Preset.IsCopied) && (_listSearch.Length == 0
                 || p.Preset.Name.Contains(_listSearch, StringComparison.OrdinalIgnoreCase) || p.Preset.Group.Contains(_listSearch, StringComparison.OrdinalIgnoreCase))).ToList();
-        if (shown.Count == 0)
+        // Empty folders have nothing to find in them.
+        var folders = _listSearch.Length == 0 && _quick != 2 ? _store.AllFolders() : [];
+        if (shown.Count == 0 && folders.Count == 0)
         {
             using var color = Im.Color.Push(ImGuiColor.Text, NeuroList.SoftText);
-            Im.TextWrapped(_store.Presets.Count == 0 ? "No presets yet. Press + New preset below to make one." : "No presets here. Press All or clear the search.");
+            Im.TextWrapped(_store.Presets.Count == 0 ? "No presets yet. Press + New below to make one." : "No presets here. Press All or clear the search.");
             return;
         }
 
         using var style = Im.Style.Push(ImStyleDouble.ItemSpacing, new Vector2(Im.Style.ItemSpacing.X, NeuroList.Gap));
-        DrawFolder(string.Empty, shown, _store.AtLogin(Character), 0);
+        DrawFolder(string.Empty, shown, folders, _store.AtLogin(Character), 0);
     }
 
     /// <summary>The presets of a folder, and the folders in it.</summary>
-    private void DrawFolder(string folder, List<(NeuroPreset Preset, int Index)> shown, NeuroPreset? atLogin, int depth)
+    private void DrawFolder(string folder, List<(NeuroPreset Preset, int Index)> shown, IReadOnlyCollection<string> folders, NeuroPreset? atLogin, int depth)
     {
         foreach (var (preset, index) in shown.Where(p => p.Preset.Group == folder))
             DrawRow(preset, index, preset == atLogin, depth);
 
         var start = folder.Length == 0 ? 0 : folder.Length + 1;
         var inside = shown.Where(p => p.Preset.Group.Length > start && (start == 0 || p.Preset.Group.StartsWith(folder + "/", StringComparison.Ordinal)))
-            .GroupBy(p => p.Preset.Group.IndexOf('/', start) is var slash and > 0 ? p.Preset.Group[..slash] : p.Preset.Group);
+            .GroupBy(p => p.Preset.Group.IndexOf('/', start) is var slash and > 0 ? p.Preset.Group[..slash] : p.Preset.Group)
+            .Select(g => (g.Key, Presets: g.ToList())).ToList();
+        var filled = inside.Select(g => g.Key).ToHashSet();
+        inside.AddRange(folders.Where(f => ParentOf(f) == folder && !filled.Contains(f)).Select(f => (f, new List<(NeuroPreset Preset, int Index)>())));
         foreach (var group in inside)
         {
             // A search unfolds everything.
-            var presets = group.ToList();
+            var presets = group.Presets;
             var searching = _listSearch.Length > 0;
             var open = searching || _store.Settings.OpenGroups.Contains(group.Key);
             if (NeuroList.Folder($"folder{group.Key}", depth, group.Key[start..], presets.Count, open) && !searching)
@@ -179,7 +174,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
             CtrlHelper.AddHoverText("Drag presets or folders onto this folder to put them in it.\nRight-click to rename, move or delete it.");
 
             if (open)
-                DrawFolder(group.Key, presets, atLogin, depth + 1);
+                DrawFolder(group.Key, presets, folders, atLogin, depth + 1);
         }
     }
 
@@ -190,7 +185,12 @@ public partial class NeuroLinkTab : ITab<MainTabType>
         if (NeuroList.Row($"preset{index}", depth, FontAwesomeIcon.Link, atLogin ? NeuroStyle.Selected : preset.LinkCount > 0 ? NeuroStyle.Choice : NeuroList.SoftText with { W = 0.5f },
                 name, preset.LinkCount > 0 ? NeuroList.BrightText : NeuroList.SoftText, atLogin ? "at login" : last ? "last used" : string.Empty,
                 atLogin ? NeuroStyle.Selected : NeuroStyle.Choice, preset == _store.Selected))
+        {
+            // Clicked again: the next outfit of the same preset.
+            if (preset == _store.Selected)
+                _look.ShowAnother();
             _store.Selected = preset;
+        }
         DrawPresetMenu(preset);
         DragPreset(preset, name);
         CtrlHelper.AddHoverText($"{name}\n{preset.LinkCount} {(preset.LinkCount == 1 ? "thing" : "things")} linked."
@@ -240,9 +240,9 @@ public partial class NeuroLinkTab : ITab<MainTabType>
         }
 
         Im.Line.Same();
-        if (NeuroStyle.Button("Apply to my character", "apply", NeuroStyle.Selected, new Vector2(applyWidth, ButtonHeight)))
-            _applier.Apply(preset);
-        CtrlHelper.AddHoverText("Puts this whole look on your character right now.\nWithout a sculpt in the preset, the sculpt you wear is taken off.\nEverything else you did not pick is left as it is.");
+        if (NeuroStyle.Button("Apply to my character", "apply", NeuroStyle.Action, new Vector2(applyWidth, ButtonHeight)))
+            _applier.Apply(preset, _look.LeftOut(preset));
+        CtrlHelper.AddHoverText("Puts this whole look on your character right now, with the outfit you see in the picture.\nWithout a sculpt in the preset, the sculpt you wear is taken off.\nEverything else you did not pick is left as it is.");
 
         if (!string.IsNullOrEmpty(_applier.Status))
             Im.TextWrapped($"{_applier.Status}");
@@ -251,30 +251,39 @@ public partial class NeuroLinkTab : ITab<MainTabType>
         if (preset.Note.Length > 0)
             Im.TextWrapped($"{preset.Note}");
 
-        // Side by side if both fit, and else below each other.
-        if (Im.ContentRegion.Available.X >= 2f * NeuroStyle.RoomFor(44, 360f))
+        // What you choose on the left, and that body next to it. In a narrow window only the choices.
+        var room = Im.ContentRegion.Available;
+        var choices = NeuroStyle.RoomFor(44, 360f);
+        if (room.X < 1.7f * choices)
         {
-            var air = Im.Style.Push(ImStyleDouble.CellPadding, new Vector2(14f * ImGuiHelpers.GlobalScale, Im.Style.CellPadding.Y));
-            using var columns = Im.Table.Begin("linkcolumns"u8, 2, TableFlags.SizingStretchSame | TableFlags.BordersInnerVertical);
-            air.Dispose();
-            if (columns)
-            {
-                columns.NextColumn();
-                DrawLook(preset);
-                columns.NextColumn();
-                DrawExtras(preset);
-            }
-        }
-        else
-        {
-            DrawLook(preset);
-            DrawExtras(preset);
+            DrawChoices(preset);
+            return;
         }
 
+        using (var left = Im.Child.Begin("linkchoices"u8, new Vector2(MathF.Max(choices, room.X * 0.48f), room.Y), false))
+        {
+            if (left)
+                DrawChoices(preset);
+        }
+
+        Im.Line.Same();
+        using var group = Im.Group();
+        _look.Update(preset, _objectTable.LocalPlayer?.Address ?? 0);
+        var profile = _profileManager.Profiles.FirstOrDefault(p => p.UniqueId == preset.ProfileId);
+        var outfit = _look.Outfits.Count > 0 ? $"Outfit: {_designs.FirstOrDefault(d => d.Id == _look.Outfit).Name}. This is {_look.Outfits.ToList().IndexOf(_look.Outfit) + 1} of {_look.Outfits.Count}, click the picture for the next one." : string.Empty;
+        if (_body.DrawPreview(profile?.Templates.Where(t => !profile.DisabledTemplates.Contains(t.UniqueId)) ?? [],
+            (outfit + " " + _look.Note).Trim(), _look, preset.Id, (min, max) => DrawNameplate(preset, min, max)))
+            _look.ShowAnother();
+    }
+
+    private void DrawChoices(NeuroPreset preset)
+    {
+        DrawLook(preset);
+        DrawExtras(preset);
         Im.Line.Spacing();
         DrawAtLogin(preset);
         Im.Line.Spacing();
-        if (Im.Button("Duplicate##duplicate"u8))
+        if (NeuroStyle.Button("Duplicate", "duplicate", NeuroStyle.Choice, Vector2.Zero))
             _store.Add(preset.Copy());
         CtrlHelper.AddHoverText("Makes a second preset with the same things in it, to change a little.");
     }
@@ -357,7 +366,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
             for (var i = 0; i < ids.Count; i++)
             {
                 using var row = Im.Id.Push(i);
-                if (Im.Button("X##remove"u8))
+                if (NeuroStyle.Button("X", "remove", NeuroStyle.Choice, Vector2.Zero))
                     changed = ids.Where((_, n) => n != i).ToList();
                 CtrlHelper.AddHoverText("Take this design out of the preset. The design itself stays in Glamourer.");
 
@@ -366,7 +375,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
                     Im.Line.Same();
                     using (Im.Disabled(i == 0))
                     {
-                        if (Im.Button("Up##up"u8))
+                        if (NeuroStyle.Button("Up", "up", NeuroStyle.Choice, Vector2.Zero))
                         {
                             changed = ids.ToList();
                             (changed[i - 1], changed[i]) = (changed[i], changed[i - 1]);
@@ -385,6 +394,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
             if (PickFrom("##add"u8, more, Guid.Empty, out var picked, ids.Count == 0 ? NotPicked : "+ Add another design") && picked != Guid.Empty)
                 changed = [.. ids, picked];
             CtrlHelper.AddHoverText("They are put on from top to bottom.\nIf two designs change the same thing, the lowest one wins.\n\n"
+              + "More than one full outfit? Then a click on the picture or on the preset shows the next one,\nand Apply puts on the one you see.\n\n"
               + "Tip: start with your full outfit, then add small designs\nthat only change the hair, a hat or the dyes.");
         });
 

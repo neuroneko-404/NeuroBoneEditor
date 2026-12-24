@@ -1,0 +1,62 @@
+using NeuroBoneEditor.Features;
+using NeuroBoneEditor.UI.Windows.Controls;
+using Dalamud.Interface.Utility;
+
+namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
+
+/// <summary>Centimeters along the left and the bottom of the 3D view, and at the mouse.</summary>
+public partial class BoneEditorPanel
+{
+    /// <summary>For a page that always has the ruler, whatever is chosen in the editor.</summary>
+    private bool _rulerAlways;
+
+    private bool RulerShown
+        => _look == null && (_rulerAlways || _configuration.EditorConfiguration.ShowRuler);
+
+    private void DrawRulerButton(float right)
+    {
+        if (Im.Item.Bounds.Maximum.X + Im.Style.ItemSpacing.X + 30f * ImGuiHelpers.GlobalScale <= right)
+            Im.Line.Same();
+        if (!BodyGuide.RulerButton(RulerShown, BarHeight))
+            return;
+
+        _configuration.EditorConfiguration.ShowRuler = !_configuration.EditorConfiguration.ShowRuler;
+        _configuration.Save();
+    }
+
+    /// <summary>The top of the head on your own body while nothing is changed.</summary>
+    private float? OwnCrown()
+    {
+        if (_ownCrownOf != _modelParts)
+            (_ownCrownOf, _ownCrown) = (_modelParts, CrownOf(_modelParts));
+        return _ownCrown;
+    }
+
+    private List<ViewerModelPart>? _solesOf;
+    private SolePoints _soles = new([]);
+
+    /// <summary>What the body that is shown now stands on.</summary>
+    private SolePoints Soles()
+    {
+        var parts = _look?.Parts ?? _modelParts;
+        if (_solesOf != parts)
+            (_solesOf, _soles) = (parts, new SolePoints(parts));
+        return _soles;
+    }
+
+    private void DrawRuler(Vector2 min, Vector2 max, Vector2 origin, Vector2 mouse, bool atMouse)
+    {
+        if (!RulerShown || VitruvianFrame.Ground(_viewNodes, Soles().Lowest(_viewBones)) is not { } ground)
+            return;
+
+        var own = CharacterSize.Of(GetOwnAddress());
+        (float, float)? tall = null;
+        if (OwnCrown() is { } crown && _viewNodes.FirstOrDefault(n => n.Name == "j_kao") is { HasSkin: true } head)
+        {
+            var top = Vector3.Transform(new Vector3(0f, crown, head.Rest.M43), head.Skin);
+            tall = (ViewProject(top with { X = ground.X, Z = ground.Z }, origin).Y, (top.Y - ground.Y) * 100f * own);
+        }
+
+        BodyGuide.DrawRuler(min, max, ViewProject(ground, origin), _viewScale * 0.01f / own, _viewPitch, tall, mouse, atMouse);
+    }
+}

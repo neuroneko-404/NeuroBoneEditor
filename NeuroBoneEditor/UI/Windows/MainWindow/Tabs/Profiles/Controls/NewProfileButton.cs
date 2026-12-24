@@ -2,8 +2,14 @@
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Profiles.Controls;
 
-public sealed class NewProfileButton(ProfileManager profileManager) : BaseIconButton<AwesomeIcon>
+public sealed class NewProfileButton(ProfileManager profileManager) : BaseIconButton<AwesomeIcon>, Windows.Controls.INamedButton
 {
+    public string Name
+        => "+ New";
+
+    public void DrawPopup()
+        => PostDraw();
+
     public override AwesomeIcon Icon
         => LunaStyle.AddObjectIcon;
 

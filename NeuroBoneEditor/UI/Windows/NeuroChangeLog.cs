@@ -11,7 +11,7 @@ public class NeuroChangeLog
     /// How many versions there were at the last BIG one, itself included. Only for that one the window opens by itself, once.
     /// Small versions leave this as it is: they are in the list, but nothing pops up for them.
     /// </summary>
-    private const int LastBigVersion = 0;
+    private const int LastBigVersion = 43;
 
     // Oldest first. Put new versions at the end.
     private static readonly Action<Changelog>[] Versions =
@@ -53,7 +53,7 @@ public class NeuroChangeLog
         Add0_2_1_4,
         Add0_2_1_5,
         Add0_2_1_6,
-        Add0_2_1_7, Add0_2_1_8, Add0_2_1_9, Add0_2_1_10, Add0_2_1_11
+        Add0_2_1_7, Add0_2_1_8, Add0_2_1_9, Add0_2_1_10, Add0_2_1_11, Add0_3_0_0
     };
 
     private readonly PluginConfiguration _configuration;
@@ -548,6 +548,30 @@ public class NeuroChangeLog
             .RegisterHighlight("NeuroSculpt: new buttons in Whole part, for a tail mod with ears in it: Left ear, Right ear, Both ears and Whole tail."u8)
             .RegisterEntry("They pick everything that belongs to it, with the fur, bows and piercings."u8)
             .RegisterEntry("Scale: drag the big square in the middle to scale all sides at once."u8);
+
+    private static void Add0_3_0_0(Changelog log)
+        => log.NextVersion("Version 0.3.0.0 - See your whole look"u8)
+            .RegisterHighlight("Menu: the pages are in a menu on the left, and you can make it small for more room. Your own body with its shape is shown on every page."u8)
+            .RegisterEntry("Templates: before you edit, you see your body in the pose of the Vitruvian Man, with the circle and square to compare sizes with."u8)
+            .RegisterEntry("Templates: a ruler in centimeters next to your body. It counts the height of your character too."u8)
+            .RegisterEntry("Templates: every dot sits on what it moves, the 3D view gets almost the whole window, and Undo and Redo are first on the left."u8)
+            .RegisterEntry("Templates: the dot on your character shows for 2 seconds when you change a value, and goes away while you drag."u8)
+            .RegisterHighlight("NeuroSculpt: new brushes Puff, Crease, Pinch, Flatten and Protect. Shift smooths, Ctrl does the opposite, Ctrl+scroll changes the size."u8)
+            .RegisterEntry("NeuroSculpt: pick one ear, a horn or the tail with Whole part, and move, turn or resize only that."u8)
+            .RegisterEntry("NeuroSculpt: hold Before to see your body without the sculpt."u8)
+            .RegisterHighlight("NeuroLink: see the whole look before you put it on: body, clothes, hair, title and moodles, with the mods of its own collection."u8)
+            .RegisterEntry("NeuroLink: with more than one outfit in a look, every click shows another one. Apply puts on the one you see."u8)
+            .RegisterEntry("NeuroProfiles: templates and who wears them side by side, with your body and the ruler next to them."u8)
+            .RegisterHighlight("Customize+: templates and profiles can stay the same in both plugins. It asks which ones to keep and makes a backup first."u8)
+            .RegisterEntry("Lightless: now also works with the normal Customize+ turned on."u8)
+            .RegisterEntry("Fixed: Lightless got no body shapes any more after Customize+ was turned off."u8)
+            .RegisterEntry("Fixed: the 3D view is steadier, sculpted tails move the right way, and text on buttons is never cut off."u8)
+            .RegisterEntry("The license is AGPL-3.0."u8)
+            .RegisterEntry("[Sculpt] 2 neuros whipped 124 min (199 total)"u8)
+            .RegisterEntry("[Templates] 2 neuros whipped 33 min (36 total)"u8)
+            .RegisterEntry("[NeuroLink] 1 neuro whipped 20 min (29 total)"u8)
+            .RegisterEntry("[Eyes and 3D look] 1 neuro whipped 12 min (30 total)"u8)
+            .RegisterEntry("[Pose Editor] 1 neuro whipped 10 min (15 total)"u8);
 
     private static void Add0_2_1_11(Changelog log)
         => log.NextVersion("Version 0.2.1.11 - License"u8)

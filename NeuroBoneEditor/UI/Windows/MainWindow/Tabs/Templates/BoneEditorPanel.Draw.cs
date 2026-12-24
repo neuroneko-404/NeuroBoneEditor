@@ -14,14 +14,18 @@ namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
 
 public partial class BoneEditorPanel
 {
-    public void Draw()
+    /// <param name="template">The one that is open.</param>
+    /// <param name="below">What is said under the body before editing.</param>
+    /// <param name="mayEdit">Whether editing can start now.</param>
+    /// <returns>Whether editing should start.</returns>
+    public bool Draw(Template template, string below, bool mayEdit)
     {
         _isUnlocked = IsCharacterFound && IsEditorActive && !IsEditorPaused;
 
         DrawEditorConfirmationPopup();
 
-        Im.Separator();
-
+        Im.Line.Spacing();
+        var start = false;
         using (var style = Im.Style.Push(ImStyleDouble.ButtonTextAlign, new Vector2(0, 0.5f)))
         {
             ApplyPendingImport();
@@ -29,17 +33,18 @@ public partial class BoneEditorPanel
 
             if (_creatorView)
             {
-                DrawCreator();
+                start = DrawCreatorPage(template, below, mayEdit);
             }
             else
             {
                 Im.Separator();
                 if (!DrawEditorHeader() || !DrawBoneTable())
-                    return;
+                    return false;
             }
         }
 
         FlushPendingClipboard();
+        return start;
     }
 
     private void DrawEditorConfirmationPopup()
@@ -80,7 +85,7 @@ public partial class BoneEditorPanel
         var exitedEditor = false;
         Im.Cursor.X = (Im.Window.Width - totalButtonsWidth) / 2;
 
-        if (Im.Button("Save"u8, buttonSize))
+        if (NeuroStyle.Button("Save", "leaveSave", NeuroStyle.Action, buttonSize))
         {
             _editorManager.SaveChangesAndDisableEditor();
             exitedEditor = true;
@@ -89,7 +94,7 @@ public partial class BoneEditorPanel
         CtrlHelper.AddHoverText("Saves your changes into this template and stops editing.");
 
         Im.Line.Same();
-        if (Im.Button("Save as a copy"u8, buttonSize))
+        if (NeuroStyle.Button("Save as a copy", "leaveSave as a copy", NeuroStyle.Choice, buttonSize))
         {
             _editorManager.SaveChangesAndDisableEditor(true);
             exitedEditor = true;
@@ -98,7 +103,7 @@ public partial class BoneEditorPanel
         CtrlHelper.AddHoverText("Saves your changes into a new template and stops editing.\nThe old template stays as it was.");
 
         Im.Line.Same();
-        if (Im.Button("Do not save"u8, buttonSize))
+        if (NeuroStyle.Button("Do not save", "leaveDo not save", NeuroStyle.Choice, buttonSize))
         {
             _editorManager.DisableEditor();
             exitedEditor = true;
@@ -107,7 +112,7 @@ public partial class BoneEditorPanel
         CtrlHelper.AddHoverText("Throws away everything you changed since you started editing and stops editing.\nYou can not undo this.");
 
         Im.Line.Same();
-        if (Im.Button("Keep editing"u8, buttonSize))
+        if (NeuroStyle.Button("Keep editing", "leaveKeep editing", NeuroStyle.Choice, buttonSize))
         {
             Im.Popup.CloseCurrent();
         }

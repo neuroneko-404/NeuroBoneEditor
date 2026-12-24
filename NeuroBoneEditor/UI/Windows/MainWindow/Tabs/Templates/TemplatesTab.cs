@@ -1,9 +1,10 @@
 using NeuroBoneEditor.Configuration.Data;
+using NeuroBoneEditor.UI.Windows.Controls;
 using NeuroBoneEditor.Templates;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
 
-public class TemplatesTab : TwoPanelLayout, ITab<MainTabType>
+public class TemplatesTab : NeuroListLayout, ITab<MainTabType>
 {
     private readonly PluginConfiguration _configuration;
     private readonly TemplateEditorManager _templateEditorManager;
@@ -11,7 +12,6 @@ public class TemplatesTab : TwoPanelLayout, ITab<MainTabType>
     public TemplatesTab(
         TemplateFileSystemDrawer drawer,
         TemplatePanel panel,
-        TemplateHeader header,
         PluginConfiguration configuration,
         TemplateEditorManager templateEditorManager)
     {
@@ -19,10 +19,10 @@ public class TemplatesTab : TwoPanelLayout, ITab<MainTabType>
         _templateEditorManager = templateEditorManager;
 
         LeftHeader = new FilterHeader<TemplateFileSystemCache.TemplateData>(drawer.Header.Filter, new StringU8("Search templates..."u8));
-        LeftFooter = drawer.Footer;
+        LeftFooter = new NeuroFooter(drawer.Footer);
         LeftPanel = drawer;
 
-        RightHeader = header;
+        RightHeader = EmptyHeaderFooter.Instance;
         RightFooter = EmptyHeaderFooter.Instance;
         RightPanel = panel;
     }

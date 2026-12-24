@@ -63,6 +63,9 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
 
         public bool OpenWindowAtStart { get; set; } = false;
 
+        /// <summary>The menu on the left shows only pictures.</summary>
+        public bool SmallMenu { get; set; }
+
         public bool HideWindowInCutscene { get; set; } = true;
 
         public bool HideWindowWhenUiHidden { get; set; } = true;
@@ -114,6 +117,15 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
         /// The defaults are not set here: loading adds to an existing list, which would hide them again every time.
         /// </summary>
         public HashSet<string>? HiddenBoneDots { get; set; }
+
+        /// <summary>The group with the roots and eye sockets came later. It is hidden once for everyone who already had a filter.</summary>
+        public bool RootDotsHiddenOnce { get; set; }
+
+        /// <summary>The circle and square behind the Vitruvian Man pose.</summary>
+        public bool ShowPerfectFrame { get; set; } = true;
+
+        /// <summary>Centimeters next to the body in the 3D view.</summary>
+        public bool ShowRuler { get; set; }
     }
 
     public EditorConfigurationEntries EditorConfiguration { get; set; } = new();
@@ -145,6 +157,9 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
 
         /// <summary>Keep Neuro Sync Helper on, so Lightless sends and shows body shapes.</summary>
         public bool LightlessHelperEnabled { get; set; } = true;
+
+        /// <summary>Customize+ stays on next to this plugin, in place of Neuro Sync Helper. This plugin still gives the answers.</summary>
+        public bool LightlessWithCustomizePlus { get; set; }
 
         /// <summary>The start of the game in which the steps for Lightless were shown last, so they show once every start.</summary>
         public long LightlessStepsShownIn { get; set; }

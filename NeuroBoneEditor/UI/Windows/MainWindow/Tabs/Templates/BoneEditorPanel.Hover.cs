@@ -6,6 +6,6 @@ public partial class BoneEditorPanel
 {
     private void NotifyBoneHover(string boneCodeName)
     {
-        if (Im.Item.Hovered()) _highlightManager.NotifyHover(boneCodeName);
+        if (Im.Item.Hovered()) PointAt(boneCodeName);
     }
 }

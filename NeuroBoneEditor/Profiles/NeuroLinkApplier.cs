@@ -81,7 +81,8 @@ public sealed class NeuroLinkApplier(
     }
 
     /// <summary>Puts everything that is linked in a preset on the character of the player.</summary>
-    public void Apply(NeuroPreset preset)
+    /// <param name="leaveOut">Designs to skip, when the preset has more than one whole outfit and another one was picked.</param>
+    public void Apply(NeuroPreset preset, IReadOnlyCollection<Guid>? leaveOut = null)
     {
         var player = _objectTable.LocalPlayer;
         if (player == null)
@@ -119,6 +120,9 @@ public sealed class NeuroLinkApplier(
         // In order, so a later design covers what an earlier one changed. One that fails does not stop the others.
         for (var i = 0; i < preset.DesignIds.Count; i++)
         {
+            if (leaveOut?.Contains(preset.DesignIds[i]) == true)
+                continue;
+
             var label = preset.DesignIds.Count == 1 ? "Glamourer" : $"Glamourer design {i + 1}";
             try
             {

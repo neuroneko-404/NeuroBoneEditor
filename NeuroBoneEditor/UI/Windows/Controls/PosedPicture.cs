@@ -17,12 +17,17 @@ public sealed class PosedPicture<TMarks>(string name) : IDisposable where TMarks
     /// <summary>Everything a picture is made of. Nothing in here may change afterwards.</summary>
     /// <param name="Skins">How far each bone moved the skin on it.</param>
     /// <param name="View">Turns places on the character into pixels.</param>
-    public sealed record Scene(List<ViewerModelPart> Parts, Dictionary<string, Matrix4x4> Skins, Matrix4x4 View, int Width, int Height, ViewerPartsMenu.Choice Choice, int Look, TMarks Marks);
+    /// <param name="Behind">The same in another pose, to see faintly behind the character. Null for nothing.</param>
+    public sealed record Scene(List<ViewerModelPart> Parts, Dictionary<string, Matrix4x4> Skins, Matrix4x4 View, int Width, int Height, ViewerPartsMenu.Choice Choice, int Look, TMarks Marks, Dictionary<string, Matrix4x4>? Behind = null);
 
     private sealed class Canvas
     {
         public readonly MeshRasterizer Rasterizer = new();
         public IDalamudTextureWrap? Image;
+
+        // Only made when it is asked for.
+        public MeshRasterizer? BehindRasterizer;
+        public IDalamudTextureWrap? Behind;
         public TMarks? Marks;
     }
 
@@ -35,8 +40,11 @@ public sealed class PosedPicture<TMarks>(string name) : IDisposable where TMarks
     private Task? _drawing;
     private bool _forget;
     private int _askedKey;
+    private bool _askedFine;
+    private Matrix4x4 _askedView;
     private long _askedAt;
     private long _usedAt;
+    private int _usedFrame = -10;
 
     // Used in the background only.
     private readonly List<(Vector3[], int[])> _drawn = new();
@@ -53,10 +61,11 @@ public sealed class PosedPicture<TMarks>(string name) : IDisposable where TMarks
     public void Update(ITextureProvider textures, int key, Func<Scene> scene)
     {
         // Not looked at for a while: the old picture would flash up for a moment.
-        var now = Environment.TickCount64;
-        if (now - _usedAt > 500)
+        // One slow frame of the game takes long too, but then no frame was skipped.
+        var (now, frame) = (Environment.TickCount64, Im.State.FrameCount);
+        if (now - _usedAt > 500 && frame - _usedFrame > 1)
             Forget();
-        _usedAt = now;
+        (_usedAt, _usedFrame) = (now, frame);
 
         if (_drawing is { IsCompleted: true } done)
         {
@@ -69,16 +78,21 @@ public sealed class PosedPicture<TMarks>(string name) : IDisposable where TMarks
             _forget = false;
         }
 
-        if (_drawing != null || _shown.Image != null && key == _askedKey || _askedAt != 0 && Stopwatch.GetElapsedTime(_askedAt).TotalSeconds < 1d / MaxPictures)
+        if (_drawing != null || _shown.Image != null && key == _askedKey && _askedFine || _askedAt != 0 && Stopwatch.GetElapsedTime(_askedAt).TotalSeconds < 1d / MaxPictures)
             return;
 
         var (wanted, canvas) = (scene(), _next);
+        // Turning the view has to feel quick. When only the character moves, or nothing at all, there is more time.
+        var fine = _askedFine = key == _askedKey || MeshRasterizer.FineFits(wanted.View == _askedView ? 60 : 18);
+        _askedView = wanted.View;
         (_askedKey, _askedAt) = (key, Stopwatch.GetTimestamp());
-        _drawing = Task.Run(() => Draw(textures, wanted, canvas));
+        _drawing = Task.Run(() => Draw(textures, wanted, canvas, fine));
     }
 
     public void Show(Vector2 min)
     {
+        if (_shown.Behind is { } behind)
+            Im.Window.DrawList.Image(behind.Id, min, min + new Vector2(_shown.Rasterizer.Width, _shown.Rasterizer.Height), Vector2.Zero, Vector2.One, new Rgba32(255, 255, 255, 80));
         if (_shown.Image is { } image)
             Im.Window.DrawList.Image(image.Id, min, min + new Vector2(_shown.Rasterizer.Width, _shown.Rasterizer.Height));
     }
@@ -110,9 +124,32 @@ public sealed class PosedPicture<TMarks>(string name) : IDisposable where TMarks
     {
         canvas.Image?.Dispose();
         canvas.Image = null;
+        canvas.Behind?.Dispose();
+        canvas.Behind = null;
     }
 
-    private void Draw(ITextureProvider textures, Scene scene, Canvas canvas)
+    private void Draw(ITextureProvider textures, Scene scene, Canvas canvas, bool fine)
+    {
+        // First, as both use the same models.
+        if (scene.Behind is { } behind)
+        {
+            Pose(scene, behind);
+            canvas.BehindRasterizer ??= new MeshRasterizer();
+            canvas.Behind = Paint(canvas.BehindRasterizer);
+        }
+
+        Pose(scene, scene.Skins);
+        canvas.Image = Paint(canvas.Rasterizer);
+        canvas.Marks = scene.Marks;
+
+        IDalamudTextureWrap Paint(MeshRasterizer rasterizer)
+        {
+            rasterizer.Render(scene.Width, scene.Height, _drawn, null, _looks, _tints, scene.Look > 0, fine);
+            return textures.CreateFromRaw(RawImageSpecification.Rgba32(scene.Width, scene.Height), rasterizer.Pixels, name);
+        }
+    }
+
+    private void Pose(Scene scene, Dictionary<string, Matrix4x4> skins)
     {
         _drawn.Clear();
         _looks.Clear();
@@ -123,11 +160,11 @@ public sealed class PosedPicture<TMarks>(string name) : IDisposable where TMarks
             var available = new bool[palette.Length];
             for (var i = 0; i < palette.Length; i++)
             {
-                available[i] = scene.Skins.TryGetValue(part.BoneNames[i], out var skin);
+                available[i] = skins.TryGetValue(part.BoneNames[i], out var skin);
                 palette[i] = skin * scene.View;
             }
 
-            var fallback = (scene.Skins.TryGetValue(part.Group is "Face" or "Hair" or "Ear" ? "j_kao" : "j_kosi", out var main) ? main : Matrix4x4.Identity) * scene.View;
+            var fallback = (skins.TryGetValue(part.Group is "Face" or "Hair" or "Ear" ? "j_kao" : "j_kosi", out var main) ? main : Matrix4x4.Identity) * scene.View;
             if (part.Screen.Length != part.Positions.Length)
                 part.Screen = new Vector3[part.Positions.Length];
             Parallel.For(0, (part.Positions.Length + 2047) / 2048, block =>
@@ -139,9 +176,6 @@ public sealed class PosedPicture<TMarks>(string name) : IDisposable where TMarks
         }
 
         Parallel.ForEach(_looks.Distinct(), part => part.UpdateShades());
-        canvas.Rasterizer.Render(scene.Width, scene.Height, _drawn, null, _looks, _tints, scene.Look > 0);
-        canvas.Image = textures.CreateFromRaw(RawImageSpecification.Rgba32(scene.Width, scene.Height), canvas.Rasterizer.Pixels, name);
-        canvas.Marks = scene.Marks;
     }
 
     public void Dispose()

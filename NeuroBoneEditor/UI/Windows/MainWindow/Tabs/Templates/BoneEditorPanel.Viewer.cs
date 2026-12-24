@@ -18,6 +18,7 @@ public partial class BoneEditorPanel
     private float _viewYaw;
     private bool _viewFaceForward = true;
     private long _viewLastDrawn;
+    private int _viewLastFrame = -10;
     private float _viewPitch = 0.1f;
     private float _viewScale = 400f;
     private Vector3 _viewCenter;
@@ -30,17 +31,44 @@ public partial class BoneEditorPanel
     private bool _creatorShowViewer = true;
     // The still pose shown instead of the live one, or null for the live pose.
     private ViewerPose? _viewPose;
+    private ViewerPose? _poseBefore;
+
+    /// <summary>The pose that is shown, or null for live. Until one is picked, a template stands as the Vitruvian Man, to compare its sizes before you edit.</summary>
+    private ViewerPose? ShownPose
+        => _viewPose ?? (IsEditorActive ? null : _rulerAlways ? ViewerPose.A : ViewerPose.Vitruvian);
+
+    /// <summary>Whether another pose is shown than the last time, which needs other room.</summary>
+    private bool PoseChanged()
+    {
+        var pose = _look != null ? _poseBefore : ShownPose;
+        if (pose == _poseBefore)
+            return false;
+
+        _poseBefore = pose;
+        return true;
+    }
+    // Once after picking the Vitruvian Man, or after Center. Another body part tab zooms in on that part as always.
+    private bool _showWholeFrame;
     private readonly Dictionary<string, ViewerBoneEdit> _viewEdits = new();
+
+    /// <summary>
+    /// Not drawn for a moment means it was just opened: start from the front again. When the game itself stood still for a moment, no frame
+    /// was skipped, and the view has to stay where it is.
+    /// </summary>
+    private bool JustOpened()
+    {
+        var (now, frame) = (Environment.TickCount64, Im.State.FrameCount);
+        var opened = now - _viewLastDrawn > 500 && frame - _viewLastFrame > 1;
+        (_viewLastDrawn, _viewLastFrame) = (now, frame);
+        return opened;
+    }
 
     private void DrawSkeletonViewer()
     {
-        LoadModelsIfNeeded();
+        LoadModelsIfNeeded(GetEditedCharacterAddress());
 
-        // Not drawn for a moment means it was just opened: start from the front again.
-        var now = Environment.TickCount64;
-        if (now - _viewLastDrawn > 500)
+        if (JustOpened() | PoseChanged())
             ResetView();
-        _viewLastDrawn = now;
 
         var haveSkeleton = false;
         try
@@ -50,6 +78,7 @@ public partial class BoneEditorPanel
             if (haveSkeleton && _viewPose != null)
             {
                 CollectViewEdits();
+                FindLookFrame();
                 ViewerTPose.Apply(_viewNodes, _viewEdits, _viewPose);
             }
 
@@ -94,14 +123,12 @@ public partial class BoneEditorPanel
             hint = haveSkeleton
                 ? DrawViewerScene(min, max, mouse, delta, hovered, activated, deactivated)
                 : "Waiting for the character to load...";
-            NeuroStyle.QuietPlaceTip(min);
         }
 
         if (haveSkeleton && !string.IsNullOrEmpty(_viewSelected))
         {
             DrawValuesPanel(min, max);
-            if (!MarksHidden)
-                _highlightManager.NotifyHover(_viewSelected);
+            ShowDotOnCharacter(_viewSelected);
         }
 
         Im.Text(Environment.TickCount64 < _noticeUntil ? _notice : hint);
@@ -119,9 +146,19 @@ public partial class BoneEditorPanel
 
         if (_viewFramedPart != _creatorPart)
             FrameViewer(size);
+        if (FrameShown)
+            DrawLookFrame(min, max - min);
 
         PlaceGizmo(min, max, FindViewNode(_viewSelected));
         var gizmoBusy = UpdateGizmo(mouse, delta, hovered, activated);
+        if (activated && gizmoBusy)
+        {
+            _heldSince = Environment.TickCount64;
+            ShowMarks();
+        }
+        else if (gizmoBusy && Im.Mouse.IsDown(MouseButton.Left) && Environment.TickCount64 - _heldSince > HoldAfter)
+            HideMarks();
+
         if (activated && !gizmoBusy)
         {
             _viewDragging = true;
@@ -167,7 +204,8 @@ public partial class BoneEditorPanel
         for (var i = 0; i < _viewNodes.Count; i++)
         {
             var parent = _viewNodes[i].Parent;
-            if (parent < 0 || parent >= _viewNodes.Count || !BoneDotShown(_viewNodes[i].Name) || !MovesSomething(_viewNodes[i].Name))
+            if (parent < 0 || parent >= _viewNodes.Count || !BoneDotShown(_viewNodes[i].Name) || !MovesSomething(_viewNodes[i].Name)
+                || BoneCategory(_viewNodes[parent].Name) == Roots && !BoneDotShown(_viewNodes[parent].Name))
                 continue;
 
             var on = _viewInPart[i];
@@ -182,7 +220,10 @@ public partial class BoneEditorPanel
             {
                 var picked = NextViewBone(mouse, pickRadius);
                 if (picked >= 0)
+                {
                     _viewSelected = _viewNodes[picked].Name;
+                    ShowMarks();
+                }
             }
 
             _viewDragging = false;
@@ -228,12 +269,16 @@ public partial class BoneEditorPanel
         PlaceGizmo(min, max, selectedIndex);
         DrawGizmo(mouse, hovered);
 
+        DrawRuler(min, max, origin, mouse, hovered && !gizmoBusy && !_viewDragging);
         if (gizmoBusy)
             return GizmoHint(mouse);
         if (nearest >= 0)
             return DotHint(nearest);
         if (_showMeshes && (_modelParts.Count == 0 || _meshImageFailed))
             return _modelStatus;
+
+        if (FrameShown)
+            return FrameHint();
 
         return "Left-drag turns the view, right-drag moves it, scroll zooms, click a dot to pick a bone.";
     }
@@ -250,6 +295,7 @@ public partial class BoneEditorPanel
 
     private void ResetView()
     {
+        _showWholeFrame = ShownPose == ViewerPose.Vitruvian;
         _viewFaceForward = true;
         _viewFramedPart = -1;
     }
@@ -260,6 +306,13 @@ public partial class BoneEditorPanel
         _viewFaceForward = false;
         _viewPitch = 0.1f;
         _viewYaw = 0f;
+        // Straight from the front, or the circle would not be round.
+        if (_look == null && ShownPose == ViewerPose.Vitruvian)
+        {
+            _viewPitch = 0f;
+            return;
+        }
+
         if (!_viewBones.TryGetValue("j_kao", out var head))
             return;
 
@@ -271,6 +324,14 @@ public partial class BoneEditorPanel
 
     private void FrameViewer(Vector2 panelSize)
     {
+        if (_showWholeFrame && FrameShown)
+        {
+            FrameWholeBody(panelSize);
+            (_viewFramedPart, _showWholeFrame) = (_creatorPart, false);
+            return;
+        }
+
+        _showWholeFrame = false;
         var low = new Vector3(float.MaxValue);
         var high = new Vector3(float.MinValue);
         var any = false;

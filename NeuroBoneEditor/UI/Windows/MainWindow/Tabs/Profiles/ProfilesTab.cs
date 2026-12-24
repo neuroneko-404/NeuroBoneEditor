@@ -1,24 +1,24 @@
 using NeuroBoneEditor.Configuration.Data;
+using NeuroBoneEditor.UI.Windows.Controls;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Profiles;
 
-public class ProfilesTab : TwoPanelLayout, ITab<MainTabType>
+public class ProfilesTab : NeuroListLayout, ITab<MainTabType>
 {
     private readonly PluginConfiguration _configuration;
 
     public ProfilesTab(
         ProfileFileSystemDrawer drawer,
         ProfilePanel panel,
-        ProfileHeader header,
         PluginConfiguration configuration)
     {
         _configuration = configuration;
 
         LeftHeader = new FilterHeader<ProfileFileSystemCache.ProfileData>(drawer.Header.Filter, new StringU8("Search profiles..."u8));
-        LeftFooter = drawer.Footer;
+        LeftFooter = new NeuroFooter(drawer.Footer);
         LeftPanel = drawer;
 
-        RightHeader = header;
+        RightHeader = EmptyHeaderFooter.Instance;
         RightFooter = EmptyHeaderFooter.Instance;
         RightPanel = panel;
     }

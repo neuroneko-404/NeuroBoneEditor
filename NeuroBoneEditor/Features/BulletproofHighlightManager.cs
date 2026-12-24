@@ -55,6 +55,13 @@ public unsafe class BulletproofHighlightManager : IDisposable
         _endTime = DateTime.UtcNow.AddSeconds(ShowSeconds);
     }
 
+    /// <summary>Lets the highlight fade out within this many seconds, if it would stay longer.</summary>
+    public void FadeWithin(float seconds)
+    {
+        var end = DateTime.UtcNow.AddSeconds(seconds);
+        if (_endTime > end) _endTime = end;
+    }
+
     /// <summary>Takes the highlight away at once.</summary>
     public void Clear()
         => _activeBoneName = null;

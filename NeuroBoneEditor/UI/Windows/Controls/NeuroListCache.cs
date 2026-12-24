@@ -146,7 +146,7 @@ public abstract class NeuroListCache<TData>(FileSystemDrawer<TData> parent) : Fi
 
         var bounds = Rectangle.FromSize(start + new Vector2(left, 0), new Vector2(MathF.Max(1f, width - left), height));
         if (node.Selected)
-            dl.Shape.RectangleFilled(bounds, Paint(NeuroStyle.Selected), 6f * scale);
+            dl.Shape.RectangleFilled(bounds, Paint(NeuroStyle.Selected, NeuroStyle.PickedFill), 6f * scale);
 
         var item = data as TData;
         var lead = item != null ? LeadWidth(height) : 0f;
@@ -203,7 +203,7 @@ public abstract class NeuroListCache<TData>(FileSystemDrawer<TData> parent) : Fi
         var scale = ImGuiHelpers.GlobalScale;
         var height = bounds.Maximum.Y - bounds.Minimum.Y;
         var open = Filter.IsEmpty ? folder.Expanded : folder.FilterExpanded;
-        var color = folder.Selected ? NeuroStyle.DarkText : open ? data.ExpandedColor : data.CollapsedColor;
+        var color = open ? data.ExpandedColor : data.CollapsedColor;
         NeuroList.FolderIcons(bounds, open, color);
         if (folder.Locked)
             DrawIcon(FontAwesomeIcon.Lock, new Vector2(bounds.Maximum.X - 12f * scale, bounds.Minimum.Y + height * 0.5f), color);

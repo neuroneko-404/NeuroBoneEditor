@@ -28,6 +28,9 @@ public class ProfilePanel : IPanel
     private readonly Logger _logger;
     private readonly MultiProfilePanel _multiProfilePanel;
 
+    private readonly ProfileHeader _header;
+    private readonly Templates.BoneEditorPanel _body;
+
     private string? _newName;
     private int? _newPriority;
     private Profile? _changedProfile;
@@ -53,8 +56,11 @@ public class ProfilePanel : IPanel
         TemplateEditorEvent templateEditorEvent,
         PopupSystem popupSystem,
         Logger logger,
-        MultiProfilePanel multiProfilePanel)
+        MultiProfilePanel multiProfilePanel,
+        ProfileHeader header,
+        Templates.BoneEditorPanel body)
     {
+        (_header, _body) = (header, body);
         _fileSystem = fileSystem;
         _manager = manager;
         _configuration = configuration;
@@ -86,6 +92,8 @@ public class ProfilePanel : IPanel
     {
         if (_fileSystem.Selection.Selection is null)
         {
+            NeuroStyle.HeaderButtons(_header, NeuroStyle.TallButton);
+            Im.Line.New();
             Im.TextWrapped("Pick a profile on the left, or press + below the list to make one."u8);
             return;
         }
@@ -96,33 +104,36 @@ public class ProfilePanel : IPanel
         DrawBasicSettings();
         DrawStatus();
 
-        // Side by side if both fit, and else below each other. The templates go first: they are what a profile is about.
-        using (Im.Disabled(Selection.IsWriteProtected))
+        // What you choose on the left, and what that looks like next to it. In a narrow window only the choices.
+        var room = Im.ContentRegion.Available;
+        var choices = NeuroStyle.RoomFor(44, 360f);
+        if (room.X >= 1.7f * choices)
         {
-            if (Im.ContentRegion.Available.X >= 2f * NeuroStyle.RoomFor(44, 360f))
+            using (var left = Im.Child.Begin("profilechoices"u8, new Vector2(MathF.Max(choices, room.X * 0.46f), room.Y), false))
             {
-                // Some air on both sides of the line. Only for this table, not for the ones inside it.
-                var air = Im.Style.Push(ImStyleDouble.CellPadding, new Vector2(14f * ImGuiHelpers.GlobalScale, Im.Style.CellPadding.Y));
-                using var columns = Im.Table.Begin("profilecolumns"u8, 2, TableFlags.SizingStretchSame | TableFlags.BordersInnerVertical);
-                air.Dispose();
-                if (columns)
-                {
-                    columns.NextColumn();
-                    DrawTemplates();
-                    columns.NextColumn();
-                    DrawWearers();
-                }
+                if (left)
+                    DrawChoices();
             }
-            else
-            {
-                DrawTemplates();
-                DrawWearers();
-            }
+
+            Im.Line.Same();
+            using var group = Im.Group();
+            _body.DrawPreview(Selection.Templates.Where(t => !Selection.DisabledTemplates.Contains(t.UniqueId)), "How this profile looks on you. Drag to turn, scroll to zoom.", ruler: true);
+        }
+        else
+        {
+            DrawChoices();
         }
 
         // Changes to the lists wait until nothing goes through them anymore.
         _endAction?.Invoke();
         _endAction = null;
+    }
+
+    private void DrawChoices()
+    {
+        using var disabled = Im.Disabled(Selection.IsWriteProtected);
+        DrawTemplates();
+        DrawWearers();
     }
 
     private void DrawTemplates()
@@ -204,6 +215,7 @@ public class ProfilePanel : IPanel
     {
         var scale = ImGuiHelpers.GlobalScale;
         var enabled = Selection.Enabled;
+        NeuroStyle.HeaderButtons(_header, NeuroStyle.TallButton);
         using (Im.Disabled(IsEditing))
         {
             if (NeuroStyle.Button(enabled ? "Profile is ON" : "Profile is OFF", "enabled", enabled ? NeuroStyle.Selected : NeuroStyle.Choice,

@@ -170,6 +170,10 @@ public sealed class SculptLive : IDisposable
         ModelMeshLoader.Shown = BoneSkeletonReader.ShownParts(player.Address);
     }
 
+    /// <summary>How large the game shows your own character.</summary>
+    public float OwnSize
+        => CharacterSize.Of(_objects.LocalPlayer?.Address ?? 0);
+
     public byte[]? ReadFile(string resolved, string gamePath)
         => Path.IsPathRooted(resolved)
             ? AnyCase(resolved) is { } file ? File.ReadAllBytes(file) : null

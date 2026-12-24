@@ -36,9 +36,8 @@ public partial class BoneEditorPanel
 
     private readonly ViewerPartsMenu _partsMenu = new();
 
-    private void LoadModelsIfNeeded()
+    private void LoadModelsIfNeeded(nint address)
     {
-        var address = GetEditedCharacterAddress();
         if (_modelsFailed)
         {
             _modelsFailed = false;
@@ -181,7 +180,8 @@ public partial class BoneEditorPanel
         if (!_showMeshes || _meshImageFailed)
             return null;
 
-        var parts = _modelParts;
+        var parts = _look?.Parts ?? _modelParts;
+        var menu = _look == null ? _partsMenu : _lookMenu;
         var width = Math.Clamp((int)MathF.Ceiling(max.X - min.X), 1, 4096);
         var height = Math.Clamp((int)MathF.Ceiling(max.Y - min.Y), 1, 4096);
         var hash = new HashCode();
@@ -192,7 +192,9 @@ public partial class BoneEditorPanel
         hash.Add(_viewCenter);
         hash.Add(width);
         hash.Add(height);
-        hash.Add(_partsMenu.Key);
+        hash.Add(menu.Key);
+        var behind = _look != null || ShownPose == ViewerPose.Vitruvian;
+        hash.Add(behind ? _lookFrameKey : 0);
         hash.Add(_configuration.UISettings.PolygonLook);
         foreach (var node in _viewNodes)
             hash.Add(node.Skin);
@@ -200,7 +202,7 @@ public partial class BoneEditorPanel
         var any = false;
         foreach (var part in parts)
         {
-            var shown = _partsMenu.IsShown(part, parts);
+            var shown = menu.IsShown(part, parts);
             hash.Add(part.GetHashCode());
             hash.Add(shown);
             any |= shown;
@@ -220,8 +222,8 @@ public partial class BoneEditorPanel
                     * Matrix4x4.CreateScale(_viewScale, -_viewScale, _viewScale)
                     * Matrix4x4.CreateTranslation(center.X, center.Y, 0f);
                 // Same live bones the skeleton dots are drawn from, so both always agree.
-                return new PosedPicture<Vector2[]>.Scene(parts.Where(p => _partsMenu.IsShown(p, parts)).ToList(), new Dictionary<string, Matrix4x4>(_viewBones), view, width, height,
-                    _partsMenu.Now(), _configuration.UISettings.PolygonLook, marks);
+                return new PosedPicture<Vector2[]>.Scene(parts.Where(p => menu.IsShown(p, parts)).ToList(), new Dictionary<string, Matrix4x4>(_viewBones), view, width, height,
+                    menu.Now(), _configuration.UISettings.PolygonLook, marks, behind ? _otherLimbs : null);
             });
         }
         catch (Exception ex)

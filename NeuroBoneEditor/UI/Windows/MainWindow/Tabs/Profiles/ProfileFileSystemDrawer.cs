@@ -4,6 +4,7 @@ using NeuroBoneEditor.Core.Services;
 using NeuroBoneEditor.Profiles;
 using NeuroBoneEditor.Profiles.Events;
 using NeuroBoneEditor.Templates;
+using NeuroBoneEditor.UI.Windows.Controls;
 using NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Profiles.Controls;
 using Dalamud.Plugin.Services;
 
@@ -26,7 +27,8 @@ public sealed class ProfileFileSystemDrawer : FileSystemDrawer<ProfileFileSystem
         IClientState clientState,
         ColorsService colorsService,
         NeuroPresetStore neuroPresets,
-        TemplateEditorManager templateEditorManager)
+        TemplateEditorManager templateEditorManager,
+        FilenameService files)
         : base(messager, fileSystem, new ProfileFilter(configuration))
     {
         ProfileChanged = profileChanged;
@@ -37,6 +39,7 @@ public sealed class ProfileFileSystemDrawer : FileSystemDrawer<ProfileFileSystem
         TemplateEditorManager = templateEditorManager;
 
         Footer.Buttons.AddButton(new NewProfileButton(profileManager), 1000);
+        Footer.Buttons.AddButton(new CopyFromCustomizePlusButton(files), 750);
         Footer.Buttons.AddButton(new DuplicateProfileButton(fileSystem, profileManager), 700);
         Footer.Buttons.AddButton(new DeleteProfileButton(fileSystem, profileManager, configuration), -100);
 

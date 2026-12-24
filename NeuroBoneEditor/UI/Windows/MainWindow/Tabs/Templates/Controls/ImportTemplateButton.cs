@@ -23,7 +23,7 @@ public sealed class ImportTemplateButton(
         => true;
 
     public override void DrawTooltip()
-        => Im.Text("Try to import a design from your clipboard."u8);
+        => Im.Text("Paste a template you copied, also from Customize+.\nCopy the whole template there first, then click here and give it a name."u8);
 
     public override void OnClick()
     {

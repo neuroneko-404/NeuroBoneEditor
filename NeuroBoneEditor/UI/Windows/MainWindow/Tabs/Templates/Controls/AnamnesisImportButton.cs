@@ -95,7 +95,7 @@ public sealed class AnamnesisImportButton(
 
         using (Im.Disabled(_groups == PoseGroup.None && !_sizes || _waiting != null))
         {
-            if (!NeuroStyle.Button("Choose a pose file", "choosepose", NeuroStyle.Selected, new Vector2(200f * ImGuiHelpers.GlobalScale, 0)))
+            if (!NeuroStyle.Button("Choose a pose file", "choosepose", NeuroStyle.Action, new Vector2(200f * ImGuiHelpers.GlobalScale, 0)))
                 return;
         }
 

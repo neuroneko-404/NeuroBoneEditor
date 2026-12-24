@@ -15,26 +15,93 @@ public partial class BoneEditorPanel
     /// The part of the 3D view left of the gizmo and the values panel. The model is centered in it.
     /// It stays the same with no bone picked, so the model does not jump on a click.
     /// </summary>
-    private static Vector2 FreeViewSize(Vector2 viewSize)
+    private Vector2 FreeViewSize(Vector2 viewSize)
     {
+        // Above the text at the bottom.
+        if (_previewing)
+            return viewSize with { Y = MathF.Max(1f, viewSize.Y - _belowHeight) };
+
         var column = ValuesPanelWidth(viewSize.X) + 16f * ImGuiHelpers.GlobalScale;
         return viewSize with { X = viewSize.X - MathF.Min(column, viewSize.X * 0.4f) };
     }
 
-    /// <summary>How long the pink marks stay away after the values were touched, in milliseconds.</summary>
+    /// <summary>How long the dot of a bone in the list stays after a move, in milliseconds.</summary>
     private const long MarksRest = 1500;
 
-    private long _marksBackAt;
+    /// <summary>How long the pink marks on the picked bone show after a click, and after how long a click counts as holding, in milliseconds.</summary>
+    private const long MarksStay = 2000, HoldAfter = 300;
+
+    private long _marksUntil;
+    private long _heldSince;
     private bool _valuesHeld;
 
-    /// <summary>The pink marks on the picked bone are in the way while looking at what a value does.</summary>
+    /// <summary>The pink marks show where the picked bone is, but are in the way while looking at what a value does.</summary>
     private bool MarksHidden
-        => Environment.TickCount64 < _marksBackAt;
+        => Environment.TickCount64 >= _marksUntil;
+
+    private void ShowMarks()
+        => _marksUntil = Environment.TickCount64 + MarksStay;
 
     private void HideMarks()
     {
-        _marksBackAt = Environment.TickCount64 + MarksRest;
+        if (MarksHidden)
+            return;
+
+        _marksUntil = 0;
         _highlightManager.Clear();
+    }
+
+    private long _dotUntil = long.MaxValue;
+    private string? _dotBone;
+    private bool _moving;
+    private bool _dotFaded;
+
+    /// <summary>
+    /// The dot on the character in the game. It shows as long as the one in the 3D view: a moment after every click.
+    /// </summary>
+    private void ShowDotOnCharacter(string bone)
+    {
+        if (bone != _dotBone)
+        {
+            (_dotBone, _dotUntil) = (bone, long.MaxValue);
+            ShowMarks();
+        }
+
+        if (!Im.Mouse.IsDown(MouseButton.Left))
+            _moving = false;
+
+        if (!MarksHidden)
+        {
+            _dotFaded = false;
+            _highlightManager.NotifyHover(bone);
+        }
+        else if (!_dotFaded)
+        {
+            // Only once, or it would also dim the dot of a bone the mouse is on in the list.
+            _dotFaded = true;
+            _highlightManager.FadeWithin(0.3f);
+        }
+    }
+
+    /// <summary>The mouse is on a bone in the list. The slider that is being dragged there counts too, so its dot has to go as well.</summary>
+    private void PointAt(string bone)
+    {
+        if (!Im.Mouse.IsDown(MouseButton.Left))
+            _moving = false;
+        if (_moving && Environment.TickCount64 >= _dotUntil)
+            _highlightManager.FadeWithin(0.3f);
+        else
+            _highlightManager.NotifyHover(bone);
+    }
+
+    /// <summary>A bone was changed. Only the first change of every move counts.</summary>
+    private void NoteMove()
+    {
+        if (_moving)
+            return;
+
+        _moving = Im.Mouse.IsDown(MouseButton.Left);
+        _dotUntil = Environment.TickCount64 + MarksRest;
     }
 
     private void DrawValuesPanel(Vector2 min, Vector2 max)
@@ -60,8 +127,14 @@ public partial class BoneEditorPanel
         var corner = new Vector2(max.X - width - 8f * scale, top);
         var mouse = Im.Mouse.Position;
         var inside = mouse.X >= corner.X && mouse.Y >= corner.Y && mouse.X < corner.X + width && mouse.Y < corner.Y + height;
-        _valuesHeld = Im.Mouse.IsDown(MouseButton.Left) && (_valuesHeld || inside && Im.Mouse.IsClicked(MouseButton.Left));
-        if (inside && !_viewDragging && !Im.Mouse.IsDown(MouseButton.Right) || _valuesHeld)
+        if (inside && !_viewDragging && Im.Mouse.IsClicked(MouseButton.Left))
+        {
+            (_valuesHeld, _heldSince) = (true, Environment.TickCount64);
+            ShowMarks();
+        }
+
+        _valuesHeld &= Im.Mouse.IsDown(MouseButton.Left);
+        if (_valuesHeld && Environment.TickCount64 - _heldSince > HoldAfter)
             HideMarks();
 
         // A child window gets the mouse before the 3D view behind it.

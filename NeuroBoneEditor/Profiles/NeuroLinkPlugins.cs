@@ -33,8 +33,14 @@ public sealed class NeuroLinkPlugins(IDalamudPluginInterface pi, Logger logger)
 
     private readonly Dictionary<Guid, string> _titleData = new();
 
+    // What moodles and statuses look like, and which ones are in a preset once that was asked for.
+    private readonly Dictionary<Guid, (uint Icon, string Title)> _icons = new();
+    private readonly Dictionary<Guid, List<(uint Icon, string Title)>> _presetIcons = new();
+
     public void Refresh(IPlayerCharacter? player)
     {
+        _icons.Clear();
+        _presetIcons.Clear();
         TitleNote = Load(Titles, () =>
         {
             _titleData.Clear();
@@ -62,7 +68,10 @@ public sealed class NeuroLinkPlugins(IDalamudPluginInterface pi, Logger logger)
             var presets = pi.GetIpcSubscriber<List<(Guid, string)>>("Moodles.GetRegisteredProfilesV2").InvokeFunc();
             _moodlePresets.UnionWith(presets.Select(p => p.Item1));
             Moodles.AddRange(presets.Select(p => (p.Item1, "Preset: " + p.Item2)).OrderBy(p => p.Item2));
-            Moodles.AddRange(pi.GetIpcSubscriber<List<(Guid, uint, string, string)>>("Moodles.GetRegisteredMoodlesV2").InvokeFunc()
+            var moodles = pi.GetIpcSubscriber<List<(Guid, uint, string, string)>>("Moodles.GetRegisteredMoodlesV2").InvokeFunc();
+            foreach (var moodle in moodles)
+                _icons[moodle.Item1] = (moodle.Item2, WithoutTags(moodle.Item4));
+            Moodles.AddRange(moodles
                 .Select(m => (m.Item1, m.Item3)).OrderBy(m => m.Item2));
             var note = Moodles.Count == 0 ? "nothing made yet" : string.Empty;
             Moodles.Insert(0, (NeuroPreset.NoMoodle, "(take off the moodles of my other presets)"));
@@ -74,12 +83,48 @@ public sealed class NeuroLinkPlugins(IDalamudPluginInterface pi, Logger logger)
             _lociPresets.Clear();
             var presets = pi.GetIpcSubscriber<List<(Guid, string, List<uint>, string, string)>>("Loci.GetPresetSummaryList").InvokeFunc();
             _lociPresets.UnionWith(presets.Select(p => p.Item1));
+            var statuses = pi.GetIpcSubscriber<List<(Guid, string, uint, string, string)>>("Loci.GetStatusSummaryList").InvokeFunc();
+            foreach (var status in statuses)
+                _icons[status.Item1] = (status.Item3, WithoutTags(status.Item4));
+            foreach (var preset in presets)
+                _presetIcons[preset.Item1] = preset.Item3.Select(i => (i, string.Empty)).ToList();
             Loci.AddRange(presets.Select(p => (p.Item1, "Preset: " + PathOr(p.Item2, p.Item4))).OrderBy(p => p.Item2));
-            Loci.AddRange(pi.GetIpcSubscriber<List<(Guid, string, uint, string, string)>>("Loci.GetStatusSummaryList").InvokeFunc()
+            Loci.AddRange(statuses
                 .Select(s => (s.Item1, PathOr(s.Item2, s.Item4))).OrderBy(s => s.Item2));
             return Loci.Count == 0 ? "nothing made yet" : string.Empty;
         });
     }
+
+    /// <summary>The pictures and names of a moodle, a status, or everything in a preset of those.</summary>
+    public IReadOnlyList<(uint Icon, string Title)> IconsOf(Guid id)
+    {
+        if (_icons.TryGetValue(id, out var one))
+            return [one];
+        if (_presetIcons.TryGetValue(id, out var known))
+            return known;
+        if (!_moodlePresets.Contains(id))
+            return [];
+
+        var found = new List<(uint, string)>();
+        try
+        {
+            foreach (var moodle in pi.GetIpcSubscriber<Guid, (Guid, List<Guid>, int, string)>("Moodles.GetPresetInfoV2").InvokeFunc(id).Item2 ?? [])
+            {
+                if (_icons.TryGetValue(moodle, out var icon))
+                    found.Add(icon);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.Debug($"NeuroLink could not read a moodle preset: {ex.Message}");
+        }
+
+        return _presetIcons[id] = found;
+    }
+
+    /// <summary>Titles can have colors in them, written as [color=red]...[/color].</summary>
+    private static string WithoutTags(string? title)
+        => System.Text.RegularExpressions.Regex.Replace(title ?? string.Empty, @"\[/?(color|glow|i)\b[^\]]*\]", string.Empty, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     private static string PathOr(string path, string title)
         => string.IsNullOrWhiteSpace(path) ? title : path;

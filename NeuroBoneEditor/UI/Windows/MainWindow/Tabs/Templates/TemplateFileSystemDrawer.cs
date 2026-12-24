@@ -6,6 +6,7 @@ using NeuroBoneEditor.Profiles;
 using NeuroBoneEditor.Profiles.Events;
 using NeuroBoneEditor.Templates;
 using NeuroBoneEditor.Templates.Events;
+using NeuroBoneEditor.UI.Windows.Controls;
 using NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates.Controls;
 using Dalamud.Interface.ImGuiFileDialog;
 
@@ -34,7 +35,8 @@ public sealed class TemplateFileSystemDrawer : FileSystemDrawer<TemplateFileSyst
         ColorsService colorsService,
         ProfileManager profileManager,
         Armatures.Services.ArmatureManager armatureManager,
-        Dalamud.Plugin.Services.IObjectTable objects)
+        Dalamud.Plugin.Services.IObjectTable objects,
+        FilenameService files)
         : base(messager, fileSystem, new TemplateFilter(configuration, profileManager))
     {
         TemplateChanged = templateChanged;
@@ -47,6 +49,7 @@ public sealed class TemplateFileSystemDrawer : FileSystemDrawer<TemplateFileSyst
         Footer.Buttons.AddButton(new NewTemplateButton(templateManager, editorManager, popupSystem), 1000);
         Footer.Buttons.AddButton(new AnamnesisImportButton(templateManager, editorManager, popupSystem, messager, poseFileBoneLoader, fileDialogManager, armatureManager, objects), 800);
         Footer.Buttons.AddButton(new ImportTemplateButton(templateManager, editorManager, popupSystem), 800);
+        Footer.Buttons.AddButton(new CopyFromCustomizePlusButton(files), 750);
         Footer.Buttons.AddButton(new DuplicateTemplateButton(fileSystem, templateManager, editorManager, popupSystem), 700);
         Footer.Buttons.AddButton(new DeleteTemplateButton(fileSystem, templateManager, editorManager, popupSystem, configuration), -100);
 

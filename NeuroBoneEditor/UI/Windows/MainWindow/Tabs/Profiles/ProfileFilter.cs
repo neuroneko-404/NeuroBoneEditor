@@ -31,6 +31,17 @@ public sealed class ProfileFilter : TokenizedFilter<ProfileFilterTokenType, Prof
     public override bool WouldBeVisible(in ProfileFileSystemCache.ProfileData cacheItem, int globalIndex)
         => (Quick == 0 || cacheItem.Node.Value.Enabled == (Quick == 1)) && base.WouldBeVisible(cacheItem, globalIndex);
 
+    /// <summary>With the same round corners as the search box of NeuroLink.</summary>
+    public override bool DrawFilter(ReadOnlySpan<byte> label, Vector2 availableRegion)
+    {
+        using var style = ImStyleSingle.FrameRounding.Push(6f * Im.Style.GlobalScale);
+        Im.Item.SetNextWidth(availableRegion.X);
+        var text = Text;
+        var changed = Im.Input.Text("##Filter"u8, ref text, label) && Set(text);
+        DrawTooltip();
+        return OnMiddleClick() | changed;
+    }
+
     protected override void DrawTooltip()
     {
         if (!Im.Item.Hovered())

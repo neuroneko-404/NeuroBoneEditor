@@ -246,10 +246,12 @@ public static partial class ModelMeshLoader
     /// <param name="race">Race code of the skeleton, such as 801. 0 if the character is not a human.</param>
     /// <param name="boneParents">Parent of each bone, by name.</param>
     /// <param name="files">Every file the character uses, by game path. With it, lashes and hair are see-through where their texture is.</param>
+    /// <param name="attributes">Which switchable parts are on for a model, by game path, for clothes the character does not wear.</param>
+    /// <param name="isOff">Whether a part with a name of its own is switched off, by game path and name.</param>
     public static (List<ViewerModelPart> Parts, string Status) Load(IEnumerable<(string Resolved, string GamePath)> entries,
         IReadOnlyList<(string Resolved, string GamePath)> baseBody,
         Func<string, string, byte[]?> readFile, string deformerPath, ushort race, IReadOnlyDictionary<string, string> boneParents,
-        IReadOnlyDictionary<string, string>? files = null)
+        IReadOnlyDictionary<string, string>? files = null, Func<string, ushort?>? attributes = null, Func<string, string, bool>? isOff = null)
     {
         var parts = new List<ViewerModelPart>();
         var failures = new List<string>();
@@ -284,7 +286,7 @@ public static partial class ModelMeshLoader
 
                 // The undressed set still wears sandals; leave those out. Its underwear stays, because there is no skin beneath it.
                 var barefoot = bodyPaths.Contains(gamePath) && gamePath.EndsWith("_sho.mdl", StringComparison.OrdinalIgnoreCase);
-                var part = ReadModel(bytes, gamePath, barefoot, shown: ShownNow(resolved));
+                var part = ReadModel(bytes, gamePath, barefoot, attributes: attributes?.Invoke(gamePath), shown: ShownNow(resolved), isOff: isOff == null ? null : name => isOff(gamePath, name));
                 if (part == null)
                 {
                     failures.Add($"{name}: no readable meshes");
@@ -894,7 +896,7 @@ public static partial class ModelMeshLoader
     }
 
     /// <param name="shown">Which attributes the game has on for this model, one bit for each attribute in the file. Parts that need one that is off are left out.</param>
-    public static ViewerModelPart? ReadModel(byte[] bytes, string gamePath, bool skinOnly = false, bool withoutSkin = false, ushort? attributes = null, bool strict = false, uint? shown = null)
+    public static ViewerModelPart? ReadModel(byte[] bytes, string gamePath, bool skinOnly = false, bool withoutSkin = false, ushort? attributes = null, bool strict = false, uint? shown = null, Func<string, bool>? isOff = null)
     {
         var mdl = new MdlFile(bytes);
         if (!mdl.Valid || mdl.LodCount == 0 || mdl.Lods.Length == 0)
@@ -936,6 +938,12 @@ public static partial class ModelMeshLoader
             // The parts picked here count, also when the game has not drawn the character again yet.
             off &= ~(1u << i);
             if ((on >> (char.ToLowerInvariant(match.Groups[1].Value[0]) - 'a') & 1) == 0)
+                off |= 1u << i;
+        }
+
+        for (var i = 0; isOff != null && i < Math.Min(mdl.Attributes.Length, 32); i++)
+        {
+            if (isOff(mdl.Attributes[i]))
                 off |= 1u << i;
         }
 

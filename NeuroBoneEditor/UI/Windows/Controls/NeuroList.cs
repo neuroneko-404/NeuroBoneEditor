@@ -47,7 +47,7 @@ public static class NeuroList
     {
         var (clicked, bounds) = Space(id, depth, selected);
         var scale = ImGuiHelpers.GlobalScale;
-        Icon(icon, bounds.Minimum + new Vector2(14f * scale, RowHeight * 0.5f), selected ? NeuroStyle.DarkText : iconColor);
+        Icon(icon, bounds.Minimum + new Vector2(14f * scale, RowHeight * 0.5f), iconColor);
         Texts(bounds, 24f * scale, name, nameColor, info, infoColor, selected);
         return clicked;
     }
@@ -92,7 +92,7 @@ public static class NeuroList
         Im.Cursor.X += left;
         var clicked = Im.InvisibleButton(id, new Vector2(width, RowHeight));
         if (selected)
-            Im.Window.DrawList.Shape.RectangleFilled(bounds, Paint(NeuroStyle.Selected), 6f * scale);
+            Im.Window.DrawList.Shape.RectangleFilled(bounds, Paint(NeuroStyle.Selected, NeuroStyle.PickedFill), 6f * scale);
         else if (Im.Item.Hovered())
             Im.Window.DrawList.Shape.RectangleFilled(bounds, Paint(Vector4.One, 0.09f), 6f * scale);
         return (clicked, bounds);
@@ -111,10 +111,10 @@ public static class NeuroList
         {
             var infoWidth = Im.Font.CalculateSize(info).X;
             if (start + Im.Font.CalculateSize(name).X + 12f * scale + infoWidth <= end)
-                dl.Text(new Vector2(end - infoWidth, y), Paint(selected ? NeuroStyle.DarkText : infoColor, selected ? 0.75f : 1f), info);
+                dl.Text(new Vector2(end - infoWidth, y), Paint(infoColor), info);
         }
 
-        dl.Text(new Vector2(start, y), Paint(selected ? NeuroStyle.DarkText : nameColor), name);
+        dl.Text(new Vector2(start, y), Paint(selected ? NeuroStyle.TextOn(NeuroStyle.Selected) : nameColor), name);
     }
 
     public static void Icon(FontAwesomeIcon icon, Vector2 center, Vector4 color)

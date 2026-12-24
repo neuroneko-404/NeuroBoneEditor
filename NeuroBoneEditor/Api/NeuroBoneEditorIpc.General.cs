@@ -14,6 +14,7 @@ public partial class NeuroBoneEditorIpc
     [EzIPC("General.GetApiVersion")]
     private (int, int) GetApiVersion()
     {
+        _wasAsked = true;
         return _apiVersion;
     }
 

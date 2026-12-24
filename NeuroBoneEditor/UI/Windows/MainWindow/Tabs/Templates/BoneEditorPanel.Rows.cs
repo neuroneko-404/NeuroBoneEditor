@@ -148,6 +148,7 @@ public partial class BoneEditorPanel
 
     private void ApplyBoneTransform(BoneEditRow bone, BoneTransform transform)
     {
+        NoteMove();
         _editorManager.ModifyBoneTransform(bone.BoneCodeName, transform);
 
         if (_isMirrorModeEnabled && bone.Basis?.TwinBone != null)

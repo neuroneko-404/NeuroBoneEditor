@@ -20,8 +20,9 @@ Questions are answered in the [FAQ](docs/FAQ.md).
 - Click a dot on your character in 3D and move, rotate or scale it
 - Shape your body, face, ears, tail and hair with brushes
 - See your template on your body while you sculpt
-- One preset for your whole look, also per character when you log in
-- Import whole poses, and copy your Customize+ profiles
+- One preset for your whole look, shown before you put it on, also per character when you log in
+- Measure your body with a ruler, or with the circle and square of the Vitruvian Man
+- Import whole poses, and keep your templates and profiles the same as in Customize+
 
 ### [Neuro Stitch](https://github.com/neuroneko-404/NeuroStitch): for clothes
 - Brush clothes: pull out, push in, smooth and more

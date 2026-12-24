@@ -12,6 +12,16 @@ using Dalamud.Utility;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs;
 
+/// <summary>The settings in parts, each with its own place in the menu on the left.</summary>
+public enum SettingsPage
+{
+    General,
+    Where,
+    Editing,
+    Plugins,
+    Advanced,
+}
+
 public class SettingsTab : ITab<MainTabType>
 {
     private readonly IDalamudPluginInterface _pluginInterface;
@@ -49,9 +59,8 @@ public class SettingsTab : ITab<MainTabType>
     public ReadOnlySpan<byte> Label
         => "Settings"u8;
 
-    /// <summary>Not in the row of tabs: it opens with the cogwheel at the right end of that row.</summary>
-    public bool IsVisible
-        => false;
+    /// <summary>Which part of the settings is open.</summary>
+    public SettingsPage Page { get; set; }
 
     public MainTabType Identifier
         => MainTabType.Settings;
@@ -63,26 +72,30 @@ public class SettingsTab : ITab<MainTabType>
         if (!child)
             return;
 
-        DrawPower();
-        DrawWhereProfilesShow();
-        DrawWindow();
-        DrawEditing();
-        DrawOtherPlugins();
-        DrawAdvancedSettings();
-        DrawUpdateHistory();
+        switch (Page)
+        {
+            case SettingsPage.Where: DrawWhereProfilesShow(); break;
+            case SettingsPage.Editing: DrawEditing(); break;
+            case SettingsPage.Plugins: DrawOtherPlugins(); break;
+            case SettingsPage.Advanced: DrawAdvancedSettings(); break;
+            default:
+                DrawPower();
+                DrawWindow();
+                DrawUpdateHistory();
+                break;
+        }
     }
 
-    /// <summary>A tick with its explanation below it, so nobody has to look for it.</summary>
+    /// <summary>A switch with its explanation, so nobody has to look for it.</summary>
     private bool Setting(string name, string explanation, bool on, Action<bool> set)
     {
-        var changed = CtrlHelper.Checkbox(name, ref on);
+        var changed = NeuroStyle.Switch(name, explanation, ref on);
         if (changed)
         {
             set(on);
             _configuration.Save();
         }
 
-        Below(() => NeuroStyle.Note(explanation));
         return changed;
     }
 
@@ -115,9 +128,6 @@ public class SettingsTab : ITab<MainTabType>
 
     private void DrawWhereProfilesShow()
     {
-        if (!NeuroStyle.Fold(_configuration, "settings.where", "Where your body shape shows", string.Empty, NeuroStyle.Selected))
-            return;
-
         NeuroStyle.Note("In the game world it always shows. These are the other places.");
         var places = _configuration.ProfileApplicationSettings;
         Place("Character window", "Your own character in the character window.", places.ApplyInCharacterWindow, on => places.ApplyInCharacterWindow = on);
@@ -129,25 +139,21 @@ public class SettingsTab : ITab<MainTabType>
 
     private void Place(string name, string help, bool on, Action<bool> set)
     {
-        if (CtrlHelper.Checkbox(name, ref on))
+        if (NeuroStyle.Switch(name, help, ref on))
         {
             set(on);
             _configuration.Save();
             _armatureManager.RebindAllArmatures();
         }
-
-        CtrlHelper.AddHoverText(help);
     }
 
     private void DrawWindow()
     {
-        if (!NeuroStyle.Fold(_configuration, "settings.window", "This window", string.Empty, NeuroStyle.Choice))
-            return;
-
+        NeuroStyle.Section("This window", string.Empty, NeuroStyle.Choice);
         var ui = _configuration.UISettings;
         var builder = _pluginInterface.UiBuilder;
         Setting("Open when the game starts", "You can always open it with /neurobone.", ui.OpenWindowAtStart, on => ui.OpenWindowAtStart = on);
-        NeuroStyle.Note("Hide this window");
+        NeuroStyle.Section("Hide this window", string.Empty, NeuroStyle.Choice);
         Hide("In cutscenes", ui.HideWindowInCutscene, on => (ui.HideWindowInCutscene, builder.DisableCutsceneUiHide) = (on, !on));
         Hide("In GPose", ui.HideWindowInGPose, on => (ui.HideWindowInGPose, builder.DisableGposeUiHide) = (on, !on));
         Hide("When I hide the game's own windows", ui.HideWindowWhenUiHidden, on => (ui.HideWindowWhenUiHidden, builder.DisableUserUiHide) = (on, !on));
@@ -156,7 +162,7 @@ public class SettingsTab : ITab<MainTabType>
 
     private void Hide(string name, bool on, Action<bool> set)
     {
-        if (!CtrlHelper.Checkbox(name, ref on))
+        if (!NeuroStyle.Switch(name, string.Empty, ref on))
             return;
 
         set(on);
@@ -165,9 +171,6 @@ public class SettingsTab : ITab<MainTabType>
 
     private void DrawEditing()
     {
-        if (!NeuroStyle.Fold(_configuration, "settings.editing", "Lists and editing", string.Empty, NeuroStyle.Clipboard))
-            return;
-
         var ui = _configuration.UISettings;
         var editor = _configuration.EditorConfiguration;
         Setting("Always start editing on my own character", "Off: bone editing starts on the last character you picked.", editor.PreviewOnCurrentCharacter, on => editor.PreviewOnCurrentCharacter = on);
@@ -201,20 +204,18 @@ public class SettingsTab : ITab<MainTabType>
 
     private void DrawOtherPlugins()
     {
-        if (!NeuroStyle.Fold(_configuration, "settings.plugins", "Other plugins", string.Empty, NeuroStyle.View))
-            return;
-
+        NeuroStyle.Section("Customize+ and Lightless", string.Empty, NeuroStyle.View);
+        CustomizePlusSame.Draw(_pluginInterface.ConfigDirectory.FullName, Below);
         DrawLightlessHelper();
-        Im.Line.Spacing();
+        NeuroStyle.Section("Penumbra", string.Empty, NeuroStyle.View);
         DrawPenumbraIntegrationSettings();
     }
 
     private void DrawLightlessHelper()
     {
         var isChecked = _configuration.IntegrationSettings.LightlessHelperEnabled;
-        if (CtrlHelper.Checkbox("Body shapes in Lightless", ref isChecked))
+        if (NeuroStyle.Switch("Body shapes in Lightless", "Lets you and your friends see each other's body shapes in Lightless. PlayerSync does not need this.", ref isChecked))
             _syncHelper.SetEnabled(isChecked);
-        Below(() => NeuroStyle.Note("Lets you and your friends see each other's body shapes in Lightless. PlayerSync does not need this."));
 
         if (!isChecked)
             return;
@@ -245,9 +246,6 @@ public class SettingsTab : ITab<MainTabType>
 
     private void DrawAdvancedSettings()
     {
-        if (!NeuroStyle.Fold(_configuration, "settings.advanced", "Advanced", string.Empty, NeuroStyle.Choice))
-            return;
-
         NeuroStyle.Note("Leave these alone unless you know what they do.");
         DrawEnableRootPositionCheckbox();
         DrawDebugModeCheckbox();
@@ -267,10 +265,7 @@ public class SettingsTab : ITab<MainTabType>
 
     private void DrawUpdateHistory()
     {
-        if (!NeuroStyle.Fold(_configuration, "settings.news", "What is new", string.Empty, NeuroStyle.Selected))
-            return;
-
-        NeuroStyle.Note("Only big updates open by themselves, and only once. Everything is in this list.");
+        NeuroStyle.Section("What is new", "Only big updates open by themselves, and only once.", NeuroStyle.Choice);
         if (NeuroStyle.Button("Show all updates", "updates", NeuroStyle.Choice, new Vector2(NeuroStyle.RoomFor(20, 200f), 0)))
             _changeLog.Changelog.ForceOpen = true;
     }

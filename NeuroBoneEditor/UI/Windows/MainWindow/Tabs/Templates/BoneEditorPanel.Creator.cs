@@ -32,35 +32,20 @@ public partial class BoneEditorPanel
     public bool IsCreatorView
         => _creatorView;
 
-    /// <summary>One button for every body part, with how many of its bones this template changes.</summary>
-    /// <returns>Whether one was clicked. That part is then the open one.</returns>
-    public bool DrawPartChoice(Template template)
+    /// <summary>The same place for everything, before and while editing: body parts on the left, the body next to them.</summary>
+    /// <returns>Whether editing should start, because a part was clicked.</returns>
+    private bool DrawCreatorPage(Template template, string below, bool mayEdit)
     {
-        var clicked = false;
-        // All on one row over the whole width, or on more rows if the names would not fit.
-        var room = Im.ContentRegion.Available.X;
-        var count = CreatorPartNames.Length;
-        var width = MathF.Max(NeuroStyle.RoomFor(10, 80f), MathF.Floor((room - (count - 1) * Im.Style.ItemSpacing.X) / count));
-        var edge = Im.Cursor.ScreenPosition.X + room + 1f;
-        using var style = Im.Style.Push(ImStyleDouble.ButtonTextAlign, new Vector2(0.5f, 0.5f))
-            .Push(ImStyleSingle.FrameRounding, 6f * ImGuiHelpers.GlobalScale);
-        for (var i = 0; i < CreatorPartNames.Length; i++)
-        {
-            var changed = 0;
-            foreach (var (bone, transform) in template.Bones)
-            {
-                if (transform.IsEdited() && InCreatorPart(i, BoneData.GetBoneFamily(bone)))
-                    changed++;
-            }
-
-            if (FlowButton(changed > 0 ? $"{CreatorPartNames[i]} ({changed})" : CreatorPartNames[i], $"start_{i}", i == 0 ? float.MinValue : edge, changed > 0 ? NeuroStyle.Choice : null, width))
-                (_creatorPart, clicked) = (i, true);
-            Im.Tooltip.OnHover(changed == 0 ? "Not changed yet. Click to start editing here."
-                : changed == 1 ? "1 bone is changed. Click to start editing here."
-                : $"{changed} bones are changed. Click to start editing here.", HoveredFlags.AllowWhenDisabled);
-        }
-
-        return clicked;
+        bool clicked;
+        using (Im.Disabled(!IsEditorActive && !mayEdit))
+            clicked = DrawPartColumn(IsEditorActive ? _editorManager.CurrentlyEditedTemplate : template);
+        Im.Line.Same();
+        using var group = Im.Group();
+        if (IsEditorActive)
+            DrawCreator();
+        else
+            DrawPreview([template], below);
+        return clicked && !IsEditorActive;
     }
 
     private void DrawCreator()

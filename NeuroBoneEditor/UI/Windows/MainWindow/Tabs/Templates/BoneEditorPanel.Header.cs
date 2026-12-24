@@ -44,7 +44,11 @@ public partial class BoneEditorPanel
 
         Im.Separator();
 
-        var isShouldDraw = Im.Tree.Header("Change preview character"u8);
+        bool isShouldDraw;
+        using (Im.Color.Push(ImGuiColor.Header, new Vector4(0f, 0f, 0f, 0.28f))
+                   .Push(ImGuiColor.HeaderHovered, NeuroStyle.Choice with { W = 0.14f })
+                   .Push(ImGuiColor.HeaderActive, NeuroStyle.Choice with { W = 0.25f }))
+            isShouldDraw = Im.Tree.Header("Change preview character"u8);
 
         if (isShouldDraw)
         {
@@ -116,7 +120,7 @@ public partial class BoneEditorPanel
             Im.Table.NextColumn();
 
             var modeChanged = false;
-            if (Im.RadioButton("Position"u8, _editingAttribute == BoneAttribute.Position))
+            if (NeuroStyle.Button("Position", "attributePosition", _editingAttribute == BoneAttribute.Position ? NeuroStyle.Selected : NeuroStyle.Choice, Vector2.Zero))
             {
                 _editingAttribute = BoneAttribute.Position;
                 modeChanged = true;
@@ -124,7 +128,7 @@ public partial class BoneEditorPanel
             CtrlHelper.AddHoverText("Moves a bone to another place. 0 is the normal place.\nUse small steps, as too much can make the body look broken.\nIf you only want something bigger or smaller, use Scale.");
 
             Im.Line.Same();
-            if (Im.RadioButton("Rotation"u8, _editingAttribute == BoneAttribute.Rotation))
+            if (NeuroStyle.Button("Rotation", "attributeRotation", _editingAttribute == BoneAttribute.Rotation ? NeuroStyle.Selected : NeuroStyle.Choice, Vector2.Zero))
             {
                 _editingAttribute = BoneAttribute.Rotation;
                 modeChanged = true;
@@ -132,7 +136,7 @@ public partial class BoneEditorPanel
             CtrlHelper.AddHoverText("Turns a bone. 0 is the normal direction.\nThis is added on top of every animation, so a big turn can look odd when your character moves.");
 
             Im.Line.Same();
-            if (Im.RadioButton("Scale"u8, _editingAttribute == BoneAttribute.Scale))
+            if (NeuroStyle.Button("Scale", "attributeScale", _editingAttribute == BoneAttribute.Scale ? NeuroStyle.Selected : NeuroStyle.Choice, Vector2.Zero))
             {
                 _editingAttribute = BoneAttribute.Scale;
                 modeChanged = true;

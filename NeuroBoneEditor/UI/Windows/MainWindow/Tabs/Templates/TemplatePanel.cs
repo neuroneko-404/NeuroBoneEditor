@@ -39,8 +39,10 @@ public class TemplatePanel : IPanel, IDisposable
         TemplateEditorEvent editorEvent,
         MultiTemplatePanel multiTemplatePanel,
         FrameworkManager frameworkManager,
-        ProfileManager profileManager)
+        ProfileManager profileManager,
+        TemplateHeader header)
     {
+        _header = header;
         _fileSystem = fileSystem;
         _manager = manager;
         _boneEditor = boneEditor;
@@ -56,8 +58,10 @@ public class TemplatePanel : IPanel, IDisposable
         fileSystem.Selection.Changed += SelectorSelectionChanged;
     }
 
+    private readonly TemplateHeader _header;
+
     private static float EditorButtonWidth
-        => 180 * ImGuiHelpers.GlobalScale;
+        => NeuroStyle.RoomFor(21, 180f);
 
     private Template Selection
         => (Template)_fileSystem.Selection.Selection!.Value;
@@ -83,59 +87,35 @@ public class TemplatePanel : IPanel, IDisposable
     {
         if (_fileSystem.Selection.Selection is null)
         {
-            Im.TextWrapped("Pick a template on the left, or press + below the list to make one."u8);
+            NeuroStyle.HeaderButtons(_header, NeuroStyle.TallButton);
+            Im.Line.New();
+            Im.TextWrapped("Pick a template on the left, or use the buttons below the list."u8);
             Im.Line.Spacing();
             NeuroStyle.Note("A template is a body shape. To wear it, put it in a profile in the NeuroProfiles tab.");
+            NeuroStyle.Note("Hold the mouse on a button below the list to see what it does.");
             return;
         }
 
-        using (var disabled = Im.Disabled(Selection.IsWriteProtected && !_boneEditor.IsEditorActive))
-        {
-            DrawBasicSettings();
-        }
-
-        if (!_boneEditor.IsEditorActive && Selection.IsWriteProtected)
-            NeuroStyle.Note("This template is locked. Unlock it with the lock at the top right to change it.");
-        else if (!_boneEditor.IsEditorActive && !_configuration.PluginEnabled)
-            NeuroStyle.Note("The plugin is turned off. Turn it on in the settings, the cogwheel at the top right.");
-
-        _boneEditor.Draw();
-        if (!_boneEditor.IsEditorActive && _boneEditor.IsCreatorView)
-            DrawOverview();
+        DrawBasicSettings();
+        if (_boneEditor.Draw(Selection, Below(), CanToggleEditor().isEditorAllowed))
+            _boneEditor.EnableEditor(Selection);
     }
 
-    /// <summary>What is in this template and who uses it, to see before editing.</summary>
-    private void DrawOverview()
+    /// <summary>What to do now, or who uses this template.</summary>
+    private string Below()
     {
-        var changed = Selection.Bones.Values.Count(b => b.IsEdited());
-        NeuroStyle.Section("What it changes", string.Empty, NeuroStyle.Selected);
-        NeuroStyle.Note(changed switch
-        {
-            0 => "Nothing yet. Pick a part of the body to start.",
-            1 => "1 bone. Pick a part of the body to edit it.",
-            _ => $"{changed} bones. Pick a part of the body to edit it."
-        });
-        var start = false;
-        using (Im.Disabled(!CanToggleEditor().isEditorAllowed))
-            start = _boneEditor.DrawPartChoice(Selection);
+        if (Selection.IsWriteProtected)
+            return "This template is locked. Click the lock at the top to change it.";
+        if (!_configuration.PluginEnabled)
+            return "The plugin is turned off. Turn it on in the settings, at the bottom left.";
 
-        NeuroStyle.Section("Used by", string.Empty, NeuroStyle.Choice);
         var profiles = _profileManager.Profiles.Where(p => p.Templates.Contains(Selection)).ToList();
         if (profiles.Count == 0)
-            NeuroStyle.Note("No profile yet. To wear it, add it to a profile in the NeuroProfiles tab.");
-        const int most = 10;
-        foreach (var profile in profiles.Take(most))
-        {
-            Im.Text(_configuration.UISettings.IncognitoMode ? profile.Incognito : profile.Name);
-            Im.Line.Same();
-            NeuroStyle.Note(!profile.Enabled ? "profile is off" : profile.DisabledTemplates.Contains(Selection.UniqueId) ? "profile is on, but this template is not ticked in it" : "profile is on");
-        }
+            return "Click a body part to edit it.\nNo profile uses this template yet. Add it to one in NeuroProfiles to wear it.";
 
-        if (profiles.Count > most)
-            NeuroStyle.Note($"and {profiles.Count - most} more");
-
-        if (start)
-            _boneEditor.EnableEditor(Selection);
+        const int most = 3;
+        var names = string.Join(", ", profiles.Take(most).Select(p => $"{(_configuration.UISettings.IncognitoMode ? p.Incognito : p.Name)} ({(!p.Enabled ? "off" : p.DisabledTemplates.Contains(Selection.UniqueId) ? "on, but not ticked in it" : "on")})"));
+        return $"Click a body part to edit it.\nUsed by {names}{(profiles.Count > most ? $" and {profiles.Count - most} more" : string.Empty)}.";
     }
 
     private (bool isEditorAllowed, bool isEditorActive) CanToggleEditor()
@@ -147,15 +127,13 @@ public class TemplatePanel : IPanel, IDisposable
 
     private void DrawBasicSettings()
     {
-        using (Im.Group())
-        {
-            UiHelpers.DrawPropertyLabel("Template Name");
-            Im.Line.Same();
+        NeuroStyle.HeaderButtons(_header, NeuroStyle.TallButton);
+        using (Im.Style.Push(ImStyleDouble.FramePadding, Im.Style.FramePadding + new Vector2(0, (NeuroStyle.TallButton - Im.Style.FrameHeight) * 0.5f)))
+        using (Im.Disabled(Selection.IsWriteProtected && !_boneEditor.IsEditorActive))
             DrawTemplateNameControl();
 
-            Im.Line.Same();
-            DrawEditorToggle();
-        }
+        Im.Line.Same();
+        DrawEditorToggle();
     }
 
     private void DrawTemplateNameControl()
@@ -166,7 +144,7 @@ public class TemplatePanel : IPanel, IDisposable
 
         if (!_configuration.UISettings.IncognitoMode)
         {
-            if (Im.Input.Text("##Name"u8, ref name, maxLength: 128))
+            if (Im.Input.Text("##Name"u8, ref name, "Template name..."u8, maxLength: 128))
             {
                 _newName = name;
                 _changedTemplate = Selection;
@@ -194,10 +172,10 @@ public class TemplatePanel : IPanel, IDisposable
         using (Im.Disabled(!isEditorAllowed))
         {
             // Always pink: it is the first thing to press, and the last.
-            var size = new Vector2(EditorButtonWidth, 0);
+            var size = new Vector2(EditorButtonWidth, NeuroStyle.TallButton);
             clicked = _boneEditor.IsEditorActive
-                ? NeuroStyle.Button("Finish bone editing", "editortoggle", NeuroStyle.Selected, size)
-                : NeuroStyle.Button("Start bone editing", "editortoggle", NeuroStyle.Selected, size);
+                ? NeuroStyle.Button("Finish bone editing", "editortoggle", NeuroStyle.Action, size)
+                : NeuroStyle.Button("Start bone editing", "editortoggle", NeuroStyle.Action, size);
         }
 
         Im.Tooltip.OnHover(_boneEditor.IsEditorActive ? "Stops editing and shows your character as normal again."

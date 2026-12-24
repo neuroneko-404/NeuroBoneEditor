@@ -1,0 +1,506 @@
+using Dalamud.Plugin;
+using Dalamud.Plugin.Services;
+using NeuroBoneEditor.Profiles;
+using Newtonsoft.Json.Linq;
+using Penumbra.Api.Enums;
+using Penumbra.GameData.Data;
+using Penumbra.GameData.Enums;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+
+namespace NeuroBoneEditor.Features;
+
+/// <summary>The models of a NeuroLink preset, without putting it on: the clothes, hair, face and tail of its designs, with the mods of its collection.</summary>
+public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager data, IFramework framework, Logger logger) : IDisposable
+{
+    private const int LookEvery = 2500;
+
+    // Asking for the settings of all mods takes long with thousands of them. So only after one changed, and now and then for new mods.
+    private const int ModsEvery = 30000;
+    private global::Luna.EventSubscriber<ModSettingChange, Guid, string, bool>? _settingChanged;
+    private volatile bool _modsChanged = true;
+    private (Guid Collection, long At, List<ModChoice>? Mods) _mods;
+
+    public void Dispose()
+        => _settingChanged?.Dispose();
+
+    private List<ModChoice>? ModsOf(Guid collection)
+    {
+        _settingChanged ??= global::Penumbra.Api.IpcSubscribers.ModSettingChanged.Subscriber(pi, (_, _, _, _) => _modsChanged = true);
+        var now = Environment.TickCount64;
+        if (!_modsChanged && _mods.Mods != null && _mods.Collection == collection && now - _mods.At < ModsEvery)
+            return _mods.Mods;
+
+        _modsChanged = false;
+        var (code, settings) = new global::Penumbra.Api.IpcSubscribers.GetAllModSettings(pi).Invoke(collection);
+        _mods = (collection, now, code == PenumbraApiEc.Success && settings != null
+            ? settings.Where(s => s.Value.Item1).Select(s => new ModChoice(s.Key, s.Value.Item2, s.Value.Item3)).ToList()
+            : null);
+        return _mods.Mods;
+    }
+
+    /// <summary>The names in a design, how the files of that slot end, and its place in the file that says which parts are on.</summary>
+    private static readonly (string Name, string Slot, int Part)[] Slots =
+    [
+        ("Head", "met", 0), ("Body", "top", 1), ("Hands", "glv", 2), ("Legs", "dwn", 3), ("Feet", "sho", 4),
+        ("Ears", "ear", 0), ("Neck", "nek", 1), ("Wrists", "wrs", 2), ("RFinger", "rir", 3), ("LFinger", "ril", 4)
+    ];
+
+    private volatile List<ViewerModelPart> _parts = [];
+    private volatile string _status = string.Empty;
+    private volatile bool _loading;
+    private volatile string _loaded = string.Empty;
+    private volatile string _note = string.Empty;
+    private volatile string _sculptNote = string.Empty;
+    private Guid _preset;
+    private long _nextLook;
+    private List<Guid> _outfits = [];
+
+    /// <summary>The complete outfits in the preset, if there is more than one. Only one of them can be seen, as each covers all the others.</summary>
+    public IReadOnlyList<Guid> Outfits
+        => _outfits;
+
+    /// <summary>The one of <see cref="Outfits"/> that is shown now.</summary>
+    public Guid Outfit { get; private set; }
+
+    /// <summary>The designs that are left out for a preset, because another outfit is shown.</summary>
+    public IReadOnlyCollection<Guid> LeftOut(NeuroPreset preset)
+        => preset.Id != _preset ? [] : _outfits.Where(o => o != Outfit).ToArray();
+
+    /// <summary>Shows the next one of the outfits. It starts with a random one, and then goes round.</summary>
+    public void ShowAnother()
+    {
+        if (_outfits.Count > 1)
+            (Outfit, _nextLook) = (_outfits[(_outfits.IndexOf(Outfit) + 1) % _outfits.Count], 0);
+    }
+
+    /// <summary>Whether a design is a whole outfit, and not something small to put over one.</summary>
+    private static bool IsOutfit(JObject design)
+        => design["Equipment"] is JObject equipment && ((string[])["Body", "Legs"]).All(slot => (equipment[slot] as JObject)?.Value<bool?>("Apply") == true);
+
+    public List<ViewerModelPart> Parts
+        => _parts;
+
+    /// <summary>What to show while there is no picture.</summary>
+    public string Status
+        => _status;
+
+    /// <summary>What is not as it will be in the game. Empty if there is nothing to say.</summary>
+    public string Note
+        => _note;
+
+    /// <summary>Everything that has to be asked on the thread of the game. The rest is worked out next to it.</summary>
+    /// <param name="Mods">The mods of the collection that are on, or null if Penumbra did not say.</param>
+    private sealed record Question(Guid Preset, IReadOnlyList<(Guid Id, JObject? Design)> Designs, Guid Collection, string ModFolder, List<ModChoice>? Mods, List<string> Worn, ushort Index, ushort Race,
+        Dictionary<string, string> BoneParents, Dictionary<string, uint> ShownNow);
+
+    /// <summary>The models to show, by slot, with the number and version of the item, so its parts can be looked up.</summary>
+    internal sealed record Dressed(SortedDictionary<string, string> Models, Dictionary<string, (string Slot, bool IsAccessory, int Set, int Variant, int Part)> Items, List<string> Notes);
+
+    // The mods of a collection, and what they looked like when they were read.
+    private (string Key, CollectionFiles Files)? _known;
+
+    /// <summary>Looks now and then if the preset, a design or a mod changed, and loads the models again if so. Call it on every frame.</summary>
+    public void Update(NeuroPreset preset, nint address)
+    {
+        if (preset.Id != _preset)
+        {
+            (_preset, _parts, _loaded, _status, _note, _nextLook) = (preset.Id, [], string.Empty, "Loading this look...", string.Empty, 0);
+            (_outfits, Outfit) = ([], Guid.Empty);
+        }
+
+        var now = Environment.TickCount64;
+        if (_loading || now < _nextLook)
+            return;
+
+        _nextLook = now + LookEvery;
+        try
+        {
+            var race = address == 0 ? (ushort)0 : BoneSkeletonReader.RaceCode(address);
+            if (race == 0)
+            {
+                _status = "Your character is not loaded yet.";
+                return;
+            }
+
+            var question = Ask(preset, address, race);
+            _loading = true;
+            Task.Run(() => Answer(question));
+        }
+        catch (Exception ex)
+        {
+            _status = "This look could not be read. Are Penumbra and Glamourer on?";
+            _nextLook = now + 5 * LookEvery;
+            logger.Debug($"Reading the look of a NeuroLink preset failed: {ex}");
+        }
+    }
+
+    private Question Ask(NeuroPreset preset, nint address, ushort race)
+    {
+        var index = BoneSkeletonReader.ObjectIndex(address);
+        var designs = preset.DesignIds.Select(id => (Id: id, Design: new global::Glamourer.Api.IpcSubscribers.GetDesignJObject(pi).Invoke(id))).ToList();
+        var outfits = designs.Where(d => d.Design != null && IsOutfit(d.Design)).Select(d => d.Id).Distinct().ToList();
+        _outfits = outfits.Count > 1 ? outfits : [];
+        if (!_outfits.Contains(Outfit))
+            Outfit = _outfits.Count > 0 ? _outfits[Random.Shared.Next(_outfits.Count)] : Guid.Empty;
+        designs.RemoveAll(d => d.Id != Outfit && _outfits.Contains(d.Id));
+
+        // Without one in the preset, it is the collection you have now.
+        var collection = preset.CollectionId != Guid.Empty ? preset.CollectionId : new global::Penumbra.Api.IpcSubscribers.GetCollectionForObject(pi).Invoke(index).EffectiveCollection.Id;
+        var mods = ModsOf(collection);
+
+        // What the preset leaves as it is, is what you wear now.
+        var worn = new global::Penumbra.Api.IpcSubscribers.GetGameObjectResourcePaths(pi).Invoke(index).FirstOrDefault()?.Values
+            .Select(paths => paths.Where(p => p.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).FirstOrDefault()).OfType<string>().ToList() ?? [];
+        if (worn.Count == 0)
+            throw new InvalidOperationException("Penumbra reported no models");
+
+        var nodes = new List<BoneNode>();
+        BoneSkeletonReader.Read(address, nodes);
+        var parents = new Dictionary<string, string>();
+        foreach (var node in nodes.Where(n => n.Parent >= 0))
+            parents.TryAdd(node.Name, nodes[node.Parent].Name);
+
+        var sculpted = preset.SculptId != Guid.Empty && preset.SculptId != NeuroPreset.NoSculpt;
+        _sculptNote = sculpted ? "The sculpt is not in this picture." : string.Empty;
+        return new Question(preset.Id, designs, collection, new global::Penumbra.Api.IpcSubscribers.GetModDirectory(pi).Invoke(), mods, worn, index, race, parents,
+            BoneSkeletonReader.ShownParts(address));
+    }
+
+    private void Answer(Question question)
+    {
+        try
+        {
+            var collection = question.Mods == null ? new CollectionFiles() : ReadCollection(question.ModFolder, question.Mods);
+            string Resolve(string path)
+                => collection.Find(path) ?? path;
+            var look = Dress(question.Designs.Select(d => d.Design), question.Worn, question.Race, Resolve);
+
+            // Where Penumbra knows the answer itself, it has the last word.
+            var files = look.Models.Values.Distinct().ToDictionary(p => p, Resolve);
+            foreach (var (path, file) in AskPenumbra(question.Collection, files.Keys.ToList()))
+            {
+                if (!string.Equals(ModelMeshLoader.FileKey(file), ModelMeshLoader.FileKey(files[path]), StringComparison.Ordinal))
+                    logger.Debug($"NeuroLink preview: {path} is {file} in Penumbra, and was {files[path]} here.");
+                files[path] = file;
+            }
+
+            var notes = look.Notes.Append(_sculptNote);
+            if (question.Mods == null)
+                notes = notes.Prepend("Penumbra did not tell which mods are on.");
+            var isBody = look.Models.Where(m => m.Key.StartsWith("body ", StringComparison.Ordinal)).Select(m => m.Value).ToHashSet();
+            var entries = files.Where(f => Exists(f.Value)).Select(f => (Resolved: f.Value, GamePath: f.Key)).ToList();
+            var key = string.Join('|', entries.Select(e => $"{e.GamePath}>{e.Resolved}{PartsOf(e.GamePath)}")) + _known?.Key;
+            if (question.Preset != _preset)
+                return;
+
+            _note = string.Join(" ", notes.Where(n => n.Length > 0).Distinct());
+            if (key == _loaded)
+                return;
+
+            ModelMeshLoader.Shown = question.ShownNow;
+            var (parts, status) = ModelMeshLoader.Load(entries.Where(e => !isBody.Contains(e.GamePath)), entries.Where(e => isBody.Contains(e.GamePath)).ToList(), Read,
+                Resolve(ModelMeshLoader.RacialDeformerPath), question.Race, question.BoneParents, new Dictionary<string, string>(), PartsOf, IsOff);
+            foreach (var part in parts)
+                SwitchShapes(part, look, collection);
+
+            // Another preset can be picked in the meantime.
+            if (question.Preset == _preset)
+                (_parts, _status, _loaded) = (parts, status, key);
+
+            ushort? PartsOf(string path)
+                => look.Items.TryGetValue(path, out var item)
+                    ? collection.PartsOn(Slots.First(s => s.Slot == item.Slot).Name, item.IsAccessory, item.Set, item.Variant)
+                        ?? AttributesOf($"chara/{(item.IsAccessory ? "accessory/a" : "equipment/e")}{item.Set:D4}/{(item.IsAccessory ? 'a' : 'e')}{item.Set:D4}.imc", item.Part, item.Variant)
+                    : null;
+
+            bool IsOff(string path, string attribute)
+                => look.Items.TryGetValue(path, out var item) && collection.IsPartOff(attribute, Slots.First(s => s.Slot == item.Slot).Name, item.Set);
+
+            // Materials and textures are only known once the models are read.
+            byte[]? Read(string resolved, string gamePath)
+            {
+                if (resolved == gamePath)
+                    resolved = Resolve(gamePath);
+                if (Path.IsPathRooted(resolved) && File.Exists(resolved))
+                    return File.ReadAllBytes(resolved);
+                if (data.FileExists(resolved))
+                    return data.GetFile(resolved)?.Data;
+                // A mod can name a file it does not have.
+                if (data.FileExists(gamePath))
+                    return data.GetFile(gamePath)?.Data;
+
+                // Races share hair. Its material is then in the folder of the race in its name.
+                return MaterialRegex().Match(gamePath) is { Success: true } other && other.Groups[2].Value != other.Groups[4].Value
+                    && $"{other.Groups[1].Value}{other.Groups[4].Value}{other.Groups[3].Value}{other.Groups[4].Value}{other.Groups[5].Value}" is var shared
+                    ? Read(shared, shared)
+                    : null;
+            }
+        }
+        catch (Exception ex)
+        {
+            if (question.Preset == _preset)
+                _status = "The models of this look could not be loaded.";
+            _nextLook = Environment.TickCount64 + 5 * LookEvery;
+            logger.Error($"Loading the look of a NeuroLink preset failed: {ex}");
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    /// <summary>The mods are only read again if something about them changed.</summary>
+    private CollectionFiles ReadCollection(string root, List<ModChoice> mods)
+    {
+        var text = new StringBuilder(root);
+        foreach (var mod in mods.OrderBy(m => m.Folder, StringComparer.Ordinal))
+        {
+            text.Append('|').Append(mod.Folder).Append(mod.Priority).Append(File.GetLastWriteTimeUtc(Path.Combine(root, mod.Folder, "meta.json")).Ticks);
+            foreach (var (group, names) in mod.Options.OrderBy(o => o.Key, StringComparer.Ordinal))
+                text.Append(';').Append(group).Append('=').AppendJoin(',', names);
+        }
+
+        var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
+        if (_known is { } known && known.Key == key)
+            return known.Files;
+
+        var files = CollectionFiles.Read(root, mods);
+        _known = (key, files);
+        if (files.Unread.Count > 0)
+            logger.Debug($"NeuroLink preview: could not read {string.Join(", ", files.Unread)}");
+        return files;
+    }
+
+    /// <summary>What Penumbra makes of the paths. Nothing if no character uses the collection now.</summary>
+    private Dictionary<string, string> AskPenumbra(Guid collection, List<string> paths)
+        => framework.RunOnFrameworkThread(() =>
+        {
+            var found = new Dictionary<string, string>();
+            var ask = new global::Penumbra.Api.IpcSubscribers.ResolvePath(pi);
+            foreach (var path in paths)
+            {
+                if (ask.Invoke(collection, path, out var file) != PenumbraApiEc.Success)
+                    break;
+                found[path] = string.IsNullOrEmpty(file) ? path : file;
+            }
+
+            return found;
+        }).GetAwaiter().GetResult();
+
+    /// <summary>Mods can hold other shapes of a model, which the collection switches on.</summary>
+    private static void SwitchShapes(ViewerModelPart part, Dressed look, CollectionFiles collection)
+    {
+        if (look.Items.FirstOrDefault(i => i.Key.EndsWith("/" + part.Label, StringComparison.OrdinalIgnoreCase)) is not { Key: not null } item)
+            return;
+
+        var slot = Slots.First(s => s.Slot == item.Value.Slot).Name;
+        foreach (var (name, changes) in part.Shapes)
+        {
+            if (!collection.IsShapeOn(name, slot, item.Value.Set))
+                continue;
+
+            foreach (var (corner, vertex) in changes)
+                part.Indices[corner] = vertex;
+        }
+    }
+
+    /// <summary>Puts the designs on, over what is worn now.</summary>
+    /// <param name="resolve">Turns a game path into the file of the collection.</param>
+    internal Dressed Dress(IEnumerable<JObject?> designs, IEnumerable<string> worn, ushort race, Func<string, string> resolve)
+    {
+        var models = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var items = new Dictionary<string, (string Slot, bool IsAccessory, int Set, int Variant, int Part)>(StringComparer.OrdinalIgnoreCase);
+        var notes = new List<string>();
+        foreach (var path in worn)
+        {
+            if (SlotOf(path) is { } slot)
+                models.TryAdd(slot, path);
+        }
+
+        foreach (var slot in (string[])["top", "glv", "dwn", "sho"])
+        {
+            if (Choose(code => $"chara/equipment/e0000/model/c{code:D4}e0000_{slot}.mdl") is { } path)
+                models["body " + slot] = path;
+        }
+
+        foreach (var design in designs)
+        {
+            if (design == null)
+            {
+                notes.Add("One of its designs is not in Glamourer any more.");
+                continue;
+            }
+
+            Wear(design["Equipment"] as JObject);
+            if ((design["Bonus"] as JObject)?["Glasses"] is JObject glasses && glasses.Value<bool?>("Apply") == true)
+                Put("glasses", "met", 0, GlassesOf(glasses.Value<ulong?>("BonusId") ?? 0));
+            if (!Customize(design["Customize"] as JObject))
+                notes.Add("Its design is for another race or gender. Here you see the clothes on the body you have now.");
+        }
+
+        return new Dressed(models, items, notes);
+
+        void Wear(JObject? equipment)
+        {
+            if (equipment == null)
+                return;
+
+            foreach (var (name, slot, part) in Slots)
+            {
+                if (equipment[name] is JObject item && item.Value<bool?>("Apply") == true)
+                    Put(slot, slot, part, ModelOf(item.Value<ulong?>("ItemId") ?? 0));
+            }
+
+            if (equipment["Hat"] is JObject hat && hat.Value<bool?>("Apply") == true && hat.Value<bool?>("Show") == false)
+                models.Remove("met");
+        }
+
+        void Put(string place, string slot, int part, (ushort Set, byte Variant)? wanted)
+        {
+            var before = models.GetValueOrDefault(place);
+            models.Remove(place);
+            if (wanted is not { } model)
+                return;
+
+            var isAccessory = slot is "ear" or "nek" or "wrs" or "rir" or "ril";
+            var (kind, letter) = isAccessory ? ("accessory", 'a') : ("equipment", 'e');
+            var folder = $"chara/{kind}/{letter}{model.Set:D4}/";
+            // The game knows best which race's file it takes, if this is worn already.
+            var path = before != null && before.StartsWith(folder, StringComparison.OrdinalIgnoreCase) && Exists(resolve(before)) ? before
+                : Choose(code => $"{folder}model/c{code:D4}{letter}{model.Set:D4}_{slot}.mdl");
+            if (path == null)
+                return;
+
+            models[place] = path;
+            items[path] = (slot, isAccessory, model.Set, model.Variant, part);
+        }
+
+        // False if it is for another race: then those files would not fit on this body.
+        bool Customize(JObject? look)
+        {
+            if (look == null)
+                return true;
+
+            int Value(string name)
+                => (look[name] as JObject)?.Value<int?>("Value") ?? 0;
+            bool Applies(string name)
+                => (look[name] as JObject)?.Value<bool?>("Apply") == true && Value(name) > 0;
+            if (RaceCode(Value("Race"), Value("Clan"), Value("Gender")) != race)
+                return !Applies("Clan") && (look["Gender"] as JObject)?.Value<bool?>("Apply") != true;
+
+            if (Applies("Hairstyle"))
+                Swap("hair", 'h', "hir", Value("Hairstyle"));
+            if (Applies("TailShape"))
+            {
+                if (models.ContainsKey("tail"))
+                    Swap("tail", 't', "til", Value("TailShape"));
+                else if (models.ContainsKey("zear"))
+                    Swap("zear", 'z', "zer", Value("TailShape"));
+            }
+
+            // The second clan of a race has its faces from 101 on.
+            if (Applies("Face") && models.GetValueOrDefault("face") is { } face && FaceRegex().Match(face) is { Success: true } now)
+                Swap("face", 'f', "fac", int.Parse(now.Groups[1].ValueSpan) / 100 * 100 + Value("Face") % 100);
+            return true;
+        }
+
+        void Swap(string slot, char letter, string end, int id)
+        {
+            if (Choose(code => $"chara/human/c{code:D4}/obj/{slot}/{letter}{id:D4}/model/c{code:D4}{letter}{id:D4}_{end}.mdl") is { } path)
+                models[slot] = path;
+        }
+
+        // Races without a file of their own borrow one. A mod mostly replaces only the one that is borrowed, so that one goes first.
+        string? Choose(Func<ushort, string> pathOf)
+        {
+            string? first = null;
+            foreach (var code in ((GenderRace)race).Dependencies().Select(r => (ushort)r))
+            {
+                var path = pathOf(code);
+                var file = resolve(path);
+                if (!Exists(file))
+                    continue;
+                if (Path.IsPathRooted(file) && code / 100 % 2 == race / 100 % 2)
+                    return path;
+                first ??= path;
+            }
+
+            return first;
+        }
+    }
+
+    private bool Exists(string file)
+        => Path.IsPathRooted(file) ? File.Exists(file) : data.FileExists(file);
+
+    private static string? SlotOf(string path)
+        => path.StartsWith("chara/equipment/", StringComparison.OrdinalIgnoreCase) || path.StartsWith("chara/accessory/", StringComparison.OrdinalIgnoreCase)
+            ? GlassesRegex().IsMatch(path) ? "glasses" : Path.GetFileNameWithoutExtension(path) is { Length: > 3 } name ? name[^3..].ToLowerInvariant() : null
+            : !path.StartsWith("chara/human/", StringComparison.OrdinalIgnoreCase) ? null
+            : KindRegex().Match(path) is { Success: true } kind ? kind.Groups[1].Value.ToLowerInvariant() : path;
+
+    /// <summary>The model of an item, or null if nothing is worn there.</summary>
+    private (ushort Set, byte Variant)? ModelOf(ulong item)
+    {
+        // Glamourer can also save a model without an item: the set, the second number, the version and what it is, behind one bit that marks it.
+        if (item > uint.MaxValue)
+            return (item & 1ul << 48) != 0 ? ((ushort)item, (byte)(item >> 32)) : null;
+
+        // The highest numbers are "nothing" of every slot.
+        if (item is 0 or > uint.MaxValue - 1024 || data.GetExcelSheet<Lumina.Excel.Sheets.Item>().GetRowOrDefault((uint)item) is not { } row || row.ModelMain == 0)
+            return null;
+
+        return ((ushort)row.ModelMain, (byte)(row.ModelMain >> 16));
+    }
+
+    /// <summary>Glasses and other things on the face. The number of the item is in the lowest part.</summary>
+    private (ushort Set, byte Variant)? GlassesOf(ulong item)
+        => (ushort)item is > 0 and var id && data.GetExcelSheet<Lumina.Excel.Sheets.Glasses>().GetRowOrDefault(id) is { Model: > 0 } row ? ((ushort)row.Model, (byte)(row.Model >> 16)) : null;
+
+    private ushort? AttributesOf(string path, int part, int variant)
+    {
+        try
+        {
+            if (variant == 0 || data.GetFile<Lumina.Data.Files.ImcFile>(path) is not { } file || variant > file.Count)
+                return null;
+
+            return (ushort)(file.GetVariant(part, variant - 1).AttributeMask & 0x3FF);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The number in the names of the files, such as 801, from what a design saves.</summary>
+    internal static ushort RaceCode(int race, int clan, int gender)
+    {
+        var male = race switch
+        {
+            1 => clan == 2 ? 301 : 101,
+            2 => 501,
+            3 => 1101,
+            4 => 701,
+            5 => 901,
+            6 => 1301,
+            7 => 1501,
+            8 => 1701,
+            _ => 0
+        };
+        return (ushort)(male == 0 ? 0 : male + 100 * gender);
+    }
+
+    // These have numbers of their own, and can be worn with a hat.
+    [GeneratedRegex(@"/e5[5-9]\d\d_met\.mdl$|/c\d{4}e5[5-9]\d\d_met\.mdl$", RegexOptions.IgnoreCase)]
+    private static partial Regex GlassesRegex();
+
+    [GeneratedRegex(@"/obj/(hair|face|tail|zear)/", RegexOptions.IgnoreCase)]
+    private static partial Regex KindRegex();
+
+    [GeneratedRegex(@"^(chara/human/c)(\d{4})(/.*/mt_c)(\d{4})([^/]*)$", RegexOptions.IgnoreCase)]
+    private static partial Regex MaterialRegex();
+
+    [GeneratedRegex(@"/f(\d{4})/", RegexOptions.IgnoreCase)]
+    private static partial Regex FaceRegex();
+}

@@ -32,7 +32,7 @@ public partial class BoneEditorPanel
         if (!menu)
             return;
 
-        if (Im.Selectable("Live: as in the game right now"u8, _viewPose == null))
+        if (IsEditorActive && Im.Selectable("Live: as in the game right now"u8, _viewPose == null))
         {
             _viewPose = null;
             ResetView();
@@ -40,13 +40,31 @@ public partial class BoneEditorPanel
 
         foreach (var pose in ViewerPose.All)
         {
-            if (Im.Selectable(pose.Name, pose == _viewPose))
+            if (Im.Selectable(pose.Name, pose == ShownPose))
             {
                 _viewPose = pose;
                 ResetView();
             }
             CtrlHelper.AddHoverText(pose.Help);
         }
+
+        if (Im.Selectable("Vitruvian Man"u8, ShownPose == ViewerPose.Vitruvian))
+        {
+            _viewPose = ViewerPose.Vitruvian;
+            ResetView();
+        }
+        CtrlHelper.AddHoverText(ViewerPose.Vitruvian.Help);
+
+        using (Im.Disabled(ShownPose != ViewerPose.Vitruvian))
+        {
+            var shown = _configuration.EditorConfiguration.ShowPerfectFrame;
+            if (CtrlHelper.Checkbox("Circle and square", ref shown))
+            {
+                _configuration.EditorConfiguration.ShowPerfectFrame = shown;
+                _configuration.Save();
+            }
+        }
+        CtrlHelper.AddHoverText("Untick this to hide them and keep the pose.");
     }
 
     private static bool FlowButton(string label, string id, float right, Vector4? color, float minWidth = 0)
@@ -55,7 +73,7 @@ public partial class BoneEditorPanel
         if (Im.Item.Bounds.Maximum.X + Im.Style.ItemSpacing.X + width <= right)
             Im.Line.Same();
 
-        return color is { } paint ? PastelButton(label, id, paint, width) : Im.Button($"{label}###{id}", new Vector2(width, BarHeight));
+        return PastelButton(label, id, color ?? NeuroStyle.View, width);
     }
 
     private static float MirrorWidth
@@ -107,13 +125,13 @@ public partial class BoneEditorPanel
             .Push(ImStyleSingle.FrameRounding, 6f * ImGuiHelpers.GlobalScale);
         var left = Im.Cursor.ScreenPosition.X;
         var edge = left + Im.ContentRegion.Available.X;
-        DrawUndoRedo();
-        var width = Im.Font.CalculateSize("Neuro Bone Creator"u8).X + 32f * ImGuiHelpers.GlobalScale;
-        if (PastelButton("Neuro Bone Creator", "viewcreator", _creatorView ? NeuroStyle.Selected : NeuroStyle.Choice, width))
+        if (IsEditorActive)
+            DrawUndoRedo();
+        if (PastelButton("3D view", "viewcreator", _creatorView ? NeuroStyle.Selected : NeuroStyle.Choice, NeuroStyle.RoomFor(9, 80f)))
             _creatorView = true;
         CtrlHelper.AddHoverText("Shape your character in a 3D view.\nClick a dot on the body, then drag to change that part.\nStart here if you are new.");
 
-        if (FlowButton("Classic Table", "viewtable", edge, _creatorView ? NeuroStyle.Choice : NeuroStyle.Selected, width))
+        if (FlowButton("Classic Table", "viewtable", edge, _creatorView ? NeuroStyle.Choice : NeuroStyle.Selected))
             _creatorView = false;
         CtrlHelper.AddHoverText("The original Customize+ list, with a row of numbers for every bone and a search box.\nUse this if you know which bone you need or want to type exact numbers.\nBoth views edit the same template, so you can switch at any time.");
 
@@ -126,11 +144,50 @@ public partial class BoneEditorPanel
         {
             DrawCreatorToolbar(left, edge, normalRounding);
         }
+        else
+        {
+            DrawViewButtons(edge);
+            DrawPartsMenu(edge, normalRounding);
+            Im.Line.New();
+        }
+    }
+
+    /// <summary>How you look at the body.</summary>
+    private void DrawViewButtons(float right)
+    {
+        var pose = ShownPose?.Name ?? "live";
+        if (FlowButton($"Pose: {pose}", "tpose", right, _viewPose != null ? NeuroStyle.Selected : null))
+            Im.Popup.Open("##viewpose"u8);
+        CtrlHelper.AddHoverText("Shows your character standing still in a pose, so every part is easy to reach.\nOnly this view changes. In the game your character keeps moving.");
+        DrawPoseMenu();
+
+        if (FlowButton("Center", "recenter", right, null))
+            ResetView();
+        CtrlHelper.AddHoverText("Lost the character or zoomed too far? This shows it from the front again.");
+
+        if (FlowButton("Turn", "turnaround", right, null))
+            _viewYaw += MathF.PI * 0.5f;
+        CtrlHelper.AddHoverText("Turns the view a quarter: the side, the back, the other side and the front again.\nYour character in the game does not turn.");
+        DrawRulerButton(right);
+    }
+
+    private void DrawPartsMenu(float right, float rounding)
+    {
+        var list = NeuroStyle.RoomFor(14, 150f);
+        if (Im.Item.Bounds.Maximum.X + Im.Style.ItemSpacing.X + list <= right)
+            Im.Line.Same();
+        // Lower than the buttons, so it goes in the middle of the row.
+        var spot = Im.Cursor.ScreenPosition;
+        Im.Cursor.ScreenPosition = spot with { Y = spot.Y + (BarHeight - Im.Style.FrameHeight) * 0.5f };
+        using (Im.Disabled(!_showMeshes))
+        using (Im.Style.Push(ImStyleSingle.FrameRounding, rounding))
+            _partsMenu.Draw(_configuration, _modelParts, list);
+        Im.Line.Same();
+        Im.Cursor.ScreenPosition = Im.Cursor.ScreenPosition with { Y = spot.Y };
     }
 
     private void DrawCreatorToolbar(float left, float edge, float normalRounding)
     {
-        var scale = ImGuiHelpers.GlobalScale;
         // Leaves room for Mirror at the end of the row.
         var right = edge - MirrorWidth - Im.Style.ItemSpacing.X;
         var part = CreatorPartNames[_creatorPart];
@@ -151,19 +208,7 @@ public partial class BoneEditorPanel
 
         if (_creatorShowViewer)
         {
-            if (FlowButton(_viewPose == null ? "Pose: live" : $"Pose: {_viewPose.Name}", "tpose", right, _viewPose != null ? NeuroStyle.Selected : null))
-                Im.Popup.Open("##viewpose"u8);
-            CtrlHelper.AddHoverText("Shows your character standing still in a pose, so every part is easy to reach.\nOnly this view changes. In the game your character keeps moving.");
-            DrawPoseMenu();
-
-            if (FlowButton("Center", "recenter", right, null))
-                ResetView();
-            CtrlHelper.AddHoverText("Lost the character or zoomed too far? This shows the part of the open tab from the front again.");
-
-            if (FlowButton("Turn around", "turnaround", right, null))
-                _viewYaw += MathF.PI;
-            CtrlHelper.AddHoverText("Turns the view to look from the other side.\nYour character in the game does not turn.");
-
+            DrawViewButtons(right);
             if (FlowButton("Bone dots", "bonedots", right, _showSkeleton ? NeuroStyle.Selected : null))
                 _showSkeleton = !_showSkeleton;
             CtrlHelper.AddHoverText("Pink: you see the dots and lines of the bones, and click a dot to pick a bone.\nTurn it off for a moment to see the body without them.");
@@ -176,17 +221,7 @@ public partial class BoneEditorPanel
 
         if (_creatorShowViewer)
         {
-            var list = 170f * scale;
-            if (Im.Item.Bounds.Maximum.X + Im.Style.ItemSpacing.X + list <= right)
-                Im.Line.Same();
-            // Lower than the buttons, so it goes in the middle of the row.
-            var spot = Im.Cursor.ScreenPosition;
-            Im.Cursor.ScreenPosition = spot with { Y = spot.Y + (BarHeight - Im.Style.FrameHeight) * 0.5f };
-            using (Im.Disabled(!_showMeshes))
-            using (Im.Style.Push(ImStyleSingle.FrameRounding, normalRounding))
-                _partsMenu.Draw(_configuration, _modelParts, list);
-            Im.Line.Same();
-            Im.Cursor.ScreenPosition = Im.Cursor.ScreenPosition with { Y = spot.Y };
+            DrawPartsMenu(right, normalRounding);
         }
         else
         {
@@ -196,16 +231,7 @@ public partial class BoneEditorPanel
         var top = Im.Cursor.ScreenPosition.Y;
         DrawMirror(edge, normalRounding);
 
-        // The body parts share the whole width, so they are easy to hit.
         Im.Cursor.ScreenPosition = new Vector2(left, top + BarHeight + Im.Style.ItemSpacing.Y);
-        var count = CreatorPartNames.Length;
-        var tab = MathF.Max(64f * scale, MathF.Floor((Im.ContentRegion.Available.X - (count - 1) * Im.Style.ItemSpacing.X) / count));
-        for (var i = 0; i < count; i++)
-        {
-            if (FlowButton(CreatorPartNames[i], $"part_{i}", i == 0 ? float.MinValue : edge + 1f, i == _creatorPart ? NeuroStyle.Selected : NeuroStyle.Choice, tab))
-                _creatorPart = i;
-            CtrlHelper.AddHoverText($"Shows the {CreatorPartNames[i]} bones. In the 3D view, their dots are bigger and brighter.");
-        }
     }
 
     private void CopyCreatorPart()

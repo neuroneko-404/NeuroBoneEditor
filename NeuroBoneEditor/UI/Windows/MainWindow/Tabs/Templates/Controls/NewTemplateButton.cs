@@ -6,8 +6,14 @@ namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates.Controls;
 public sealed class NewTemplateButton(
     TemplateManager templateManager,
     TemplateEditorManager editorManager,
-    PopupSystem popupSystem) : BaseIconButton<AwesomeIcon>
+    PopupSystem popupSystem) : BaseIconButton<AwesomeIcon>, Windows.Controls.INamedButton
 {
+    public string Name
+        => "+ New";
+
+    public void DrawPopup()
+        => PostDraw();
+
     public override AwesomeIcon Icon
         => LunaStyle.AddObjectIcon;
 

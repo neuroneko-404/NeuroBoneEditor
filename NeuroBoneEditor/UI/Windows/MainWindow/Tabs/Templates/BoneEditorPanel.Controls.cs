@@ -101,6 +101,8 @@ public partial class BoneEditorPanel
     private static bool DrawIconButton(string id, FontAwesomeIcon icon, string tooltip, bool disabled = false)
     {
         using var pushId = Im.Id.Push(id);
+        // Only the picture. A block appears behind it when the mouse is on it.
+        using var quiet = Im.Color.Push(ImGuiColor.Button, Vector4.Zero).Push(ImGuiColor.Border, Vector4.Zero);
         return ImEx.Icon.Button(icon.Icon(), tooltip, disabled);
     }
 
@@ -188,7 +190,7 @@ public partial class BoneEditorPanel
             _ => value.X == value.Y && value.Y == value.Z ? value.X : 1.0f
         };
 
-        if (DragBoneValue(label, ref temp, minValue, maxValue, velocity))
+        if (DragBoneValue(label, ref temp, minValue, maxValue, velocity, IsValueEdited(temp, _editingAttribute)))
         {
             value = new Vector3(temp, temp, temp);
             return true;
@@ -215,7 +217,7 @@ public partial class BoneEditorPanel
         var maxValue = _editingAttribute == BoneAttribute.Rotation ? 360.0f : 10.0f;
 
         var temp = value;
-        if (DragBoneValue(label, ref temp, minValue, maxValue, velocity))
+        if (DragBoneValue(label, ref temp, minValue, maxValue, velocity, IsValueEdited(temp, _editingAttribute)))
         {
             value = temp;
             return true;
@@ -234,12 +236,14 @@ public partial class BoneEditorPanel
         return changed;
     }
 
-    private bool DragBoneValue(string label, ref float value, float minValue, float maxValue, float velocity)
+    private bool DragBoneValue(string label, ref float value, float minValue, float maxValue, float velocity, bool edited)
     {
         using var colors = Im.Color.Push(ImGuiColor.FrameBackground, TintFrame(DarkenWithMinimumAlpha(ImGuiColor.FrameBackground, 0.52f, 0.78f), 0.30f))
             .Push(ImGuiColor.FrameBackgroundHovered, TintFrame(DarkenWithMinimumAlpha(ImGuiColor.FrameBackgroundHovered, 0.64f, 0.86f), 0.40f))
             .Push(ImGuiColor.FrameBackgroundActive, TintFrame(DarkenWithMinimumAlpha(ImGuiColor.FrameBackgroundActive, 0.76f, 0.94f), 0.50f))
-            .Push(ImGuiColor.Border, WithMinimumAlpha(ImGuiColor.Border, 0.30f));
+            .Push(ImGuiColor.Border, edited ? NeuroStyle.Selected with { W = 0.55f } : new Vector4(1f, 1f, 1f, 0.09f))
+            // What you changed stands out from what is still normal.
+            .Push(ImGuiColor.Text, edited ? NeuroStyle.TextOn(NeuroStyle.Selected) : NeuroList.SoftText);
         using var style = Im.Style.Push(ImStyleSingle.FrameBorderThickness, ImGuiHelpers.GlobalScale);
 
         Im.Item.SetNextWidthFull();
@@ -252,13 +256,6 @@ public partial class BoneEditorPanel
         value.X *= brightness;
         value.Y *= brightness;
         value.Z *= brightness;
-        value.W = MathF.Max(value.W, alpha);
-        return value;
-    }
-
-    private static Vector4 WithMinimumAlpha(ImGuiColor color, float alpha)
-    {
-        var value = Im.Color.Get(color).ToVector();
         value.W = MathF.Max(value.W, alpha);
         return value;
     }

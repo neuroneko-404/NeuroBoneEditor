@@ -83,6 +83,9 @@ public sealed class NeuroLinkSettings
 
     /// <summary>The groups of the list that are unfolded.</summary>
     public HashSet<string> OpenGroups { get; set; } = new();
+
+    /// <summary>Folders that were made by hand. They stay in the list without a preset in them.</summary>
+    public HashSet<string> Folders { get; set; } = new();
 }
 
 /// <summary>The NeuroLink presets, shared by the NeuroLink tab and the right-click menu of the profiles.</summary>
@@ -233,6 +236,7 @@ public sealed class NeuroPresetStore
         foreach (var preset in Presets.Where(p => IsIn(p.Group, folder)))
             preset.Group = Moved(preset.Group);
         Settings.OpenGroups = Settings.OpenGroups.Select(g => IsIn(g, folder) ? Moved(g) : g).Where(g => g.Length > 0).ToHashSet();
+        Settings.Folders = Settings.Folders.Select(g => IsIn(g, folder) ? Moved(g) : g).Where(g => g.Length > 0).ToHashSet();
         Open(to);
         Save();
     }
@@ -262,8 +266,33 @@ public sealed class NeuroPresetStore
         foreach (var character in Settings.AtLogin.Where(p => ids.Contains(p.Value)).Select(p => p.Key).ToList())
             Settings.AtLogin.Remove(character);
         Settings.OpenGroups.RemoveWhere(g => IsIn(g, folder));
+        Settings.Folders.RemoveWhere(g => IsIn(g, folder));
         SaveSettings();
         Save();
+    }
+
+    /// <summary>Makes an empty folder, outside all others. One that is there already is only opened.</summary>
+    public void AddFolder(string folder)
+    {
+        if (folder.Length == 0)
+            return;
+
+        if (!AllFolders().Contains(folder))
+            Settings.Folders.Add(folder);
+        Open(folder);
+    }
+
+    /// <summary>Every folder, also those that are empty or only have folders in them.</summary>
+    public SortedSet<string> AllFolders()
+    {
+        var folders = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var group in Presets.Select(p => p.Group).Concat(Settings.Folders).Distinct())
+        {
+            for (var end = group.Length; end > 0; end = group.LastIndexOf('/', end - 1))
+                folders.Add(group[..end]);
+        }
+
+        return folders;
     }
 
     /// <summary>Unfolds a folder and those it is in, so what was put there can be seen.</summary>
