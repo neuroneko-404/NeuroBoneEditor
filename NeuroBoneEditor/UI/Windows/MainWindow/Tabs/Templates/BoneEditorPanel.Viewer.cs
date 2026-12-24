@@ -31,9 +31,9 @@ public partial class BoneEditorPanel
     private ViewerPose? _viewPose;
     private ViewerPose? _poseBefore;
 
-    /// <summary>The pose that is shown, or null for live. Until one is picked, a template stands as the Vitruvian Man, to compare its sizes before you edit. A profile just stands with its feet together.</summary>
+    /// <summary>The pose that is shown, or null for live. Until one is picked, a template stands as the Vitruvian Man, to compare its sizes before you edit. A profile stands the way the body was made.</summary>
     private ViewerPose? ShownPose
-        => _rulerAlways ? ViewerPose.Together : _viewPose ?? (IsEditorActive ? null : ViewerPose.Vitruvian);
+        => _rulerAlways ? ViewerPose.AsMade : _viewPose ?? (IsEditorActive ? null : ViewerPose.Vitruvian);
 
     /// <summary>Whether another pose is shown than the last time, which needs other room.</summary>
     private bool PoseChanged()
