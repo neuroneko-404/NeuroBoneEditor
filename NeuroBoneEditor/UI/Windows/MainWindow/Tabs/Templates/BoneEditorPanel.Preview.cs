@@ -95,7 +95,8 @@ public partial class BoneEditorPanel
             _lookCrown = CrownOf(_look.Parts);
         }
 
-        if (JustOpened() | PoseChanged())
+        TurnToPage(_look != null ? 2 : _rulerAlways ? 1 : 0);
+        if (PoseChanged())
             ResetView();
 
         var ready = false;
@@ -224,10 +225,10 @@ public partial class BoneEditorPanel
         if (_lookFrame is not { } frame)
             return;
 
-        var (raised, apart) = _look == null ? (false, false) : VitruvianFrame.ChoiceOf(_lookId);
-        _lookPose = frame.Pose(raised, apart);
+        var raised = _look != null && VitruvianFrame.RaisedOf(_lookId);
+        _lookPose = frame.Pose(raised, false);
         var others = _viewNodes.ToList();
-        ViewerTPose.Apply(others, _viewEdits, frame.Pose(!raised, !apart));
+        ViewerTPose.Apply(others, _viewEdits, frame.Pose(!raised, true));
         _otherLimbs = new Dictionary<string, Matrix4x4>();
         foreach (var node in others)
         {
@@ -238,7 +239,7 @@ public partial class BoneEditorPanel
 
     /// <summary>Whether your own body stands in the circle and square now.</summary>
     private bool FrameShown
-        => _look == null && ShownPose == ViewerPose.Vitruvian && _configuration.EditorConfiguration.ShowPerfectFrame && _lookFrame != null;
+        => _look == null && !_rulerAlways && ShownPose == ViewerPose.Vitruvian && _configuration.EditorConfiguration.ShowPerfectFrame && _lookFrame != null;
 
     /// <summary>How the body compares with the drawing.</summary>
     private string FrameHint()

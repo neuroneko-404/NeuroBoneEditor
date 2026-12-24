@@ -32,15 +32,16 @@ public partial class BoneEditorPanel
         return _ownCrown;
     }
 
-    private List<ViewerModelPart>? _solesOf;
-    private SolePoints _soles = new([]);
+    private (List<ViewerModelPart>, int)? _solesOf;
+    private SolePoints _soles = new(Array.Empty<ViewerModelPart>());
 
     /// <summary>What the body that is shown now stands on.</summary>
     private SolePoints Soles()
     {
         var parts = _look?.Parts ?? _modelParts;
-        if (_solesOf != parts)
-            (_solesOf, _soles) = (parts, new SolePoints(parts));
+        var menu = _look == null ? _partsMenu : _lookMenu;
+        if (_solesOf != (parts, menu.Version))
+            (_solesOf, _soles) = ((parts, menu.Version), new SolePoints(menu.ShownNow(parts).Select(p => (p.Part, p.Triangles, p.Part.Positions))));
         return _soles;
     }
 

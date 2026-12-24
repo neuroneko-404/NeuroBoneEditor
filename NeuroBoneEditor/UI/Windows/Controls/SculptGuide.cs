@@ -7,7 +7,7 @@ namespace NeuroBoneEditor.UI.Windows.Controls;
 public sealed class SculptGuide
 {
     private IReadOnlyList<ViewerModelPart>? _of;
-    private SolePoints _soles = new([]);
+    private SolePoints _soles = new(Array.Empty<ViewerModelPart>());
     private float? _crown;
     private float _headDepth;
     private StillPose? _frameOf;

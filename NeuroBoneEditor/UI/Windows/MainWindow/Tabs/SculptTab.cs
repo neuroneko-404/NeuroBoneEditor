@@ -114,8 +114,6 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private bool _frame = true;
     private Vector2 _framedSize;
     private float _framedScale;
-    private long _viewDrawnAt;
-    private int _viewDrawnFrame = -10;
     private Vector2 _lastMouse;
     private bool _turning;
     private bool _painting;
@@ -975,6 +973,13 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         _saveSizeAt = Environment.TickCount64 + 1000;
     }
 
+    /// <summary>The window was opened: from the front again, in the pose for brushing. Another page and back changes nothing.</summary>
+    public void WindowOpened()
+    {
+        (_viewPose, _yaw, _pitch) = (null, 0f, 0.1f);
+        Recenter();
+    }
+
     /// <summary>Puts the character back in the middle. Also tries again when drawing went wrong before.</summary>
     private void Recenter()
     {
@@ -1071,12 +1076,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         TakePicture();
         var size = max - min;
         var (width, height) = (Math.Clamp((int)MathF.Ceiling(size.X), 1, 4096), Math.Clamp((int)MathF.Ceiling(size.Y), 1, 4096));
-        // The whole body when you open the page, and again in a window of another size, unless you moved the view yourself.
-        // One slow frame of the game takes long too, but then no frame was skipped.
-        var (now, frame) = (Environment.TickCount64, Im.State.FrameCount);
-        if (_frame || now - _viewDrawnAt > 500 && frame - _viewDrawnFrame > 1 || _framedSize != size && _scale == _framedScale && _pan == Vector2.Zero && !Im.Mouse.IsDown(MouseButton.Left) && !_painting)
+        // The whole body when you open the plugin, and again in a window of another size, unless you moved the view yourself.
+        if (_frame || _framedSize != size && _scale == _framedScale && _pan == Vector2.Zero && !Im.Mouse.IsDown(MouseButton.Left) && !_painting)
             Frame(mesh, size);
-        (_viewDrawnAt, _viewDrawnFrame) = (now, frame);
 
         var down = Im.Mouse.IsDown(MouseButton.Left);
         if (!down)

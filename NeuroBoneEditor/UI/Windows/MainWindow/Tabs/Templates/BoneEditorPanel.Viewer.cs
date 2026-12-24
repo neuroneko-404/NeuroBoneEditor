@@ -17,8 +17,6 @@ public partial class BoneEditorPanel
     private readonly Dictionary<string, Matrix4x4> _viewBones = new();
     private float _viewYaw;
     private bool _viewFaceForward = true;
-    private long _viewLastDrawn;
-    private int _viewLastFrame = -10;
     private float _viewPitch = 0.1f;
     private float _viewScale = 400f;
     private Vector3 _viewCenter;
@@ -33,9 +31,9 @@ public partial class BoneEditorPanel
     private ViewerPose? _viewPose;
     private ViewerPose? _poseBefore;
 
-    /// <summary>The pose that is shown, or null for live. Until one is picked, a template stands as the Vitruvian Man, to compare its sizes before you edit.</summary>
+    /// <summary>The pose that is shown, or null for live. Until one is picked, a template stands as the Vitruvian Man, to compare its sizes before you edit. A profile just stands with its feet together.</summary>
     private ViewerPose? ShownPose
-        => _viewPose ?? (IsEditorActive ? null : _rulerAlways ? ViewerPose.A : ViewerPose.Vitruvian);
+        => _rulerAlways ? ViewerPose.Together : _viewPose ?? (IsEditorActive ? null : ViewerPose.Vitruvian);
 
     /// <summary>Whether another pose is shown than the last time, which needs other room.</summary>
     private bool PoseChanged()
@@ -51,23 +49,12 @@ public partial class BoneEditorPanel
     private bool _showWholeFrame;
     private readonly Dictionary<string, ViewerBoneEdit> _viewEdits = new();
 
-    /// <summary>
-    /// Not drawn for a moment means it was just opened: start from the front again. When the game itself stood still for a moment, no frame
-    /// was skipped, and the view has to stay where it is.
-    /// </summary>
-    private bool JustOpened()
-    {
-        var (now, frame) = (Environment.TickCount64, Im.State.FrameCount);
-        var opened = now - _viewLastDrawn > 500 && frame - _viewLastFrame > 1;
-        (_viewLastDrawn, _viewLastFrame) = (now, frame);
-        return opened;
-    }
-
     private void DrawSkeletonViewer()
     {
         LoadModelsIfNeeded(GetEditedCharacterAddress());
 
-        if (JustOpened() | PoseChanged())
+        TurnToPage(0);
+        if (PoseChanged())
             ResetView();
 
         var haveSkeleton = false;
@@ -306,8 +293,8 @@ public partial class BoneEditorPanel
         _viewFaceForward = false;
         _viewPitch = 0.1f;
         _viewYaw = 0f;
-        // Straight from the front, or the circle would not be round.
-        if (_look == null && ShownPose == ViewerPose.Vitruvian)
+        // Straight from the front, or the circle would not be round and the feet not on the line.
+        if (_look != null || _rulerAlways || ShownPose == ViewerPose.Vitruvian)
         {
             _viewPitch = 0f;
             return;

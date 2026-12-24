@@ -60,6 +60,17 @@ public sealed class ViewerPartsMenu
         return part.Group != "Body" || !parts.Any(p => p.Group == Clothes && p.Slot == part.Slot && IsOn(p));
     }
 
+    /// <summary>Changes when something is hidden or shown, and not when it only lights up.</summary>
+    public int Version
+        => _version;
+
+    /// <summary>Everything that is drawn: each model with its triangles.</summary>
+    public IEnumerable<(ViewerModelPart Part, int[] Triangles)> ShownNow(IReadOnlyList<ViewerModelPart> parts)
+    {
+        var now = Now();
+        return parts.Where(p => IsShown(p, parts)).Select(p => (p, now.TrianglesOf(p)));
+    }
+
     private bool IsOn(ViewerModelPart part)
         => !_groupsOff.Contains(part.Group) && !_off.Contains(new Spot(part.Group, part.Label));
 
@@ -117,6 +128,9 @@ public sealed class ViewerPartsMenu
                 tints.Add(tint);
             }
         }
+
+        public int[] TrianglesOf(ViewerModelPart part)
+            => _triangles.GetValue(part, ShownTriangles);
 
         private int[] ShownTriangles(ViewerModelPart part)
             => _off.Any(o => o.Piece != null && o.Group == part.Group && o.Model == part.Label) ? Pick(part, t => !IsHidden(part, t)) : part.Indices;

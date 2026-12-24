@@ -30,6 +30,7 @@ public partial class MainWindow : LunaWindow, IDisposable
     private readonly PenumbraIpcHandler _penumbraIpcHander;
     private readonly Dalamud.Plugin.Services.IFramework _framework;
     private readonly Func<bool>[] _rests;
+    private readonly Action[] _opens;
     private int _closed;
     private bool _disposed;
 
@@ -56,7 +57,7 @@ public partial class MainWindow : LunaWindow, IDisposable
         ) : base($"Neuro Bone Editor {VersionHelper.Version}###CPlusMainWindow")
     {
         _mainTabBar = mainTabBar;
-        (_framework, _rests) = (framework, [sculpt.Rest, bones.Rest]);
+        (_framework, _rests, _opens) = (framework, [sculpt.Rest, bones.Rest], [sculpt.WindowOpened, bones.WindowOpened]);
 
         _configuration = configuration;
         _pluginStateBlock = pluginStateBlock;
@@ -141,6 +142,9 @@ public partial class MainWindow : LunaWindow, IDisposable
     {
         base.OnOpen();
         _switchToTab ??= MainTabType.Templates;
+        // Every 3D view starts as it should look at first. After that each page keeps its own until the window closes.
+        foreach (var open in _opens)
+            open();
     }
 
     /// <summary>Closed for a moment: the 3D views let go of all models. Then the plugin only keeps the saves.</summary>
