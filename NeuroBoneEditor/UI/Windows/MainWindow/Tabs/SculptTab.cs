@@ -973,10 +973,10 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         _saveSizeAt = Environment.TickCount64 + 1000;
     }
 
-    /// <summary>The window was opened: from the front again, in the pose for brushing. Another page and back changes nothing.</summary>
+    /// <summary>The window was opened: from the front again, in the A pose. Another page and back changes nothing.</summary>
     public void WindowOpened()
     {
-        (_viewPose, _yaw, _pitch) = (null, 0f, 0.1f);
+        (_viewPose, _yaw, _pitch) = (ViewerPose.A, 0f, 0.1f);
         Recenter();
     }
 
@@ -992,9 +992,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     {
         var scale = ImGuiHelpers.GlobalScale;
         DrawUndo();
-        if (NeuroStyle.Button(_viewPose == null ? "Pose: as made" : $"Pose: {_viewPose.Name}", "stillpose", _viewPose != null ? NeuroStyle.Selected : NeuroStyle.View, Vector2.Zero))
+        if (NeuroStyle.Button(_viewPose == null ? "Pose: as made" : $"Pose: {_viewPose.Name}", "stillpose", _viewPose != ViewerPose.A ? NeuroStyle.Selected : NeuroStyle.View, Vector2.Zero))
             Im.Popup.Open("##stillpose"u8);
-        CtrlHelper.AddHoverText("Shows your character standing still in another pose, such as a T-pose or the two poses of the Vitruvian Man.\nOnly this view changes: your sculpt stays as it is.\nBrushes work in the pose as made, so pick that one again to brush.");
+        CtrlHelper.AddHoverText("Shows your character standing still in another pose, such as a T-pose or the two poses of the Vitruvian Man.\nOnly this view changes: your sculpt stays as it is.\nBrushes work in every pose.");
         DrawStillPoseMenu();
         Im.Line.Same();
         if (NeuroStyle.Button("Center", "center", NeuroStyle.View, Vector2.Zero))
@@ -1090,8 +1090,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
         var groups = _shown;
         mesh.Hardness = Settings.Hardness * 0.01f;
-        // In a still pose the gizmo would not sit on what it moves, so it waits.
-        var gizmo = UsesGizmo && _viewPose == null && _spot >= 0;
+        var gizmo = UsesGizmo && _spot >= 0;
         if (gizmo)
         {
             _gizmo.Mode = _tool == SculptTool.Move ? PoseGizmoMode.Position : _tool == SculptTool.Rotate ? PoseGizmoMode.Rotation : PoseGizmoMode.Scale;
@@ -1152,12 +1151,11 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         Vector3? hit = null;
         if ((hovered || _painting) && _canvas.Image != null && Matrix4x4.Invert(_canvas.View, out var back))
         {
-            // In a still pose the picture does not match the shape that is brushed, so the mouse only turns the view.
-            if (_viewPose == null && _canvas.Rasterizer.DepthAt((int)place.X, (int)place.Y) is { } depth)
+            if (_canvas.Rasterizer.DepthAt((int)place.X, (int)place.Y) is { } depth)
                 hit = Vector3.Transform(new Vector3(place, depth), back);
 
             var posed = _canvas.Still != null;
-            if (posed && (_canvas.Of != mesh || _canvas.Still!.Pose != ViewerPose.AsMade))
+            if (posed && _canvas.Of != mesh)
                 hit = null;
             if (hit is { } onPicture)
                 hit = OnRealSkin(onPicture, toViewer, posed ? _canvas.Places : mesh.Current);
@@ -1302,7 +1300,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     }
 
     // The still pose shown in the view, or null for the pose the models were made in. Only the view changes.
-    private ViewerPose? _viewPose;
+    private ViewerPose? _viewPose = ViewerPose.A;
     private StillPose? _still;
     private readonly List<BoneNode> _poseNodes = new();
 
@@ -1398,9 +1396,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         if (!menu)
             return;
 
-        if (Im.Selectable("As made: for brushing"u8, _viewPose == null))
+        if (Im.Selectable("As made"u8, _viewPose == null))
             _viewPose = null;
-        CtrlHelper.AddHoverText("The pose the models were made in. Brushes work in this pose.");
+        CtrlHelper.AddHoverText("The pose the models were made in.");
         foreach (var pose in ViewerPose.All)
         {
             if (Im.Selectable(pose.Name, pose == _viewPose))
