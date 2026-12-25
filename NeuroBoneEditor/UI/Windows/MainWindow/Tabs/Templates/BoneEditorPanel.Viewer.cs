@@ -135,6 +135,12 @@ public partial class BoneEditorPanel
 
         if (_viewFramedPart != _creatorPart)
             FrameViewer(size);
+        // The ruler came or went while the whole body fits: fit it again, beside the ruler.
+        else if (FrameShown && _framedRuler != RulerShown && _viewScale == _framedScale)
+        {
+            FrameWholeBody(size);
+            _viewFramedPart = _creatorPart;
+        }
         if (FrameShown)
             DrawLookFrame(min, max - min);
 
