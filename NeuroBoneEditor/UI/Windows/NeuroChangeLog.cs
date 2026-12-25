@@ -78,8 +78,7 @@ public class NeuroChangeLog
             .RegisterEntry("NeuroLink: camera presets of Cammy. (0.3.0.8)"u8)
             .RegisterEntry("Feet always on the ground (Settings, Your feet): measures your shoes and sets your height. Needs Simple Heels. (0.3.1.1)"u8)
             .RegisterEntry("NeuroLink: pick which idle you stand in, and click a design to open it in Glamourer. (0.3.1.11)"u8)
-            .RegisterEntry("NeuroLink: show your presets with or without their clothes. (0.3.1.11)"u8)
-            .RegisterEntry("Whipped since the start: 47 neuros, 847 min in total (about 14 hours)."u8);
+            .RegisterEntry("NeuroLink: show your presets with or without their clothes. (0.3.1.11)"u8);
 
     private static void Add1_0_0_0(Changelog log)
         => log.NextVersion("Version 1.0 - In full color"u8)
@@ -88,5 +87,6 @@ public class NeuroChangeLog
             .RegisterEntry("A faster 3D view. It can also be drawn on your graphics card: Settings, Preview. (1.0.0.0)"u8)
             .RegisterEntry("New backgrounds: the palette button next to the 3D view. (1.0.0.0)"u8)
             .RegisterEntry("NeuroSculpt: the brush strength goes from blue to pink, and shows on black too. (1.0.0.0)"u8)
-            .RegisterEntry("Fixed: a modded idle could give a long neck in the 3D view. (1.0.0.0)"u8);
+            .RegisterEntry("Fixed: a modded idle could give a long neck in the 3D view. (1.0.0.0)"u8)
+            .RegisterEntry("Whipped since the start: 61 neuros, 1000 min in total (about 17 hours)."u8);
 }
