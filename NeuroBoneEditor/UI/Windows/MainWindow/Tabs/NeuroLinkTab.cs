@@ -279,7 +279,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
 
         Im.Line.Same();
         using var group = Im.Group();
-        _look.InColor = _configuration.EditorConfiguration.LookInColor;
+        _look.InColor = _configuration.EditorConfiguration.ColorNow;
         _look.InFullDetail = _look.InColor && _configuration.EditorConfiguration.LookInFullDetail;
         _look.Idle = _configuration.EditorConfiguration.StanceNow == Configuration.Data.LookStance.Idle ? preset.Idle ?? NeuroLinkIdle.Now : null;
         _look.Update(preset, _objectTable.LocalPlayer?.Address ?? 0);

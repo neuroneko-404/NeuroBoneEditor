@@ -144,13 +144,13 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
         /// <summary>The ruler counts in feet and inches in place of centimeters.</summary>
         public bool RulerInInches { get; set; }
 
+        // These two and the next three are only for the dev build until about 1.0. Everybody else has them the way they start here: see ColorNow and below.
+
         /// <summary>NeuroLink, the templates, the profiles and the bone editor show the real colors and textures, and not a grey body.</summary>
         public bool LookInColor { get; set; }
 
         /// <summary>Those use the largest textures there are, which takes a lot of memory.</summary>
         public bool LookInFullDetail { get; set; }
-
-        // The next three are only for the dev build until about 1.0. Everybody else has them the way they start here: see StanceNow and below.
 
         /// <summary>How the body stands in the preview of NeuroLink.</summary>
         public LookStance LookStance { get; set; } = LookStance.TakeTurns;
@@ -163,6 +163,10 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
 
         /// <summary>Whether the preview of NeuroLink wears its clothes.</summary>
         public bool LookClothes { get; set; } = true;
+
+        [JsonIgnore]
+        public bool ColorNow
+            => Core.Helpers.VersionHelper.IsDev && LookInColor;
 
         [JsonIgnore]
         public LookStance StanceNow

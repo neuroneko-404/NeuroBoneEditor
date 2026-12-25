@@ -43,7 +43,7 @@ public partial class BoneEditorPanel
     {
         var editor = _configuration.EditorConfiguration;
         if (_showMeshes)
-            _bodyColors.Update(_modelParts, address, editor.LookInColor && _configuration.UISettings.PolygonLook == 0, editor.LookInFullDetail);
+            _bodyColors.Update(_modelParts, address, editor.ColorNow && _configuration.UISettings.PolygonLook == 0, editor.LookInFullDetail);
 
         if (_modelsFailed)
         {
