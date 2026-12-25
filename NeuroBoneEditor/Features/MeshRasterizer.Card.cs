@@ -51,6 +51,8 @@ public sealed partial class MeshRasterizer
             var eye = part?.Eyes;
             var tint = tints?[m] ?? default;
             var tones = part != null && part.Tones.Length == corners.Length ? part.Tones : null;
+            // What marks a selection: a color for each corner.
+            var marks = part?.Marks is { } marked && marked.Length == corners.Length ? marked : null;
             var (thin, places) = (facets ? null : part?.SeeThrough, part?.Texture);
             var fur = part?.Kind is "Ear" or "Tail";
             var paints = !facets && part?.Paints is { } all && all.Length == corners.Length && part.Facing.Length == corners.Length ? all : null;
@@ -69,6 +71,7 @@ public sealed partial class MeshRasterizer
                         Place = eye != null && !float.IsNaN(eye[v].X) ? eye[v] : texture != null ? texture[v] : default,
                         Extra = facing != null ? facing[v] : colors != null && colors.Length >= corners.Length ? colors[v] : default,
                         Tone = tones != null ? tones[v] : default,
+                        Mark = marks != null ? marks[v] : default,
                         Light = shades != null ? shades[v] : 0f,
                     };
                 }
@@ -80,7 +83,7 @@ public sealed partial class MeshRasterizer
                 var (a, b, c) = (indices[t], indices[t + 1], indices[t + 2]);
                 var next = new GpuRasterizer.Run(GpuRasterizer.Kind.Grey, used, 0, first, null, null, tint, 1f, shades != null, false, facets, tones != null);
                 if (paints?[a] is { } paint && float.IsFinite(places![a].X + places[b].X + places[c].X))
-                    next = next with { Kind = GpuRasterizer.Kind.Painted, Paint = paint, Lines = false, Toned = false };
+                    next = next with { Kind = GpuRasterizer.Kind.Painted, Paint = paint, Lines = false, Toned = false, Marked = marks != null };
                 else if (eye != null && !float.IsNaN(eye[a].X + eye[b].X + eye[c].X))
                     next = next with { Kind = GpuRasterizer.Kind.Eye };
                 else if (thin?[a] is { } shown && !float.IsNaN(places![a].X + places[b].X + places[c].X))

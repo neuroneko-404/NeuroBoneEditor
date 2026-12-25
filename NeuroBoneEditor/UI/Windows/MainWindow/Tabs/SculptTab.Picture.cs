@@ -94,7 +94,14 @@ public sealed partial class SculptTab
         public int Look { get; init; }
         public bool Protecting { get; init; }
         public StillPose? Still { get; init; }
+        public bool InColor { get; init; }
     }
+
+    // The real colors of the body, when the previews are in full color. The body is grey until they are there.
+    private readonly BodyColors _real;
+    private readonly ViewerSeams _seams = new();
+    private List<ViewerModelPart> _colorParts = [];
+    private SculptMesh? _colorOf;
 
     // The picture that is shown, and the one that is drawn next. The window only touches the first one, the background only the second.
     private Canvas _canvas = new();
@@ -120,7 +127,7 @@ public sealed partial class SculptTab
     // Lashes, eyes and fur are drawn with their textures. For each model which triangles those are, and all others.
     private readonly List<ViewerModelPart?> _looks = new();
     private (SculptMesh?, int) _splitFor;
-    private (int[] Own, int[] Joined)[] _split = [];
+    private (int[] Own, int[] Joined, int[] Whole)[] _split = [];
 
     /// <summary>Shows the picture that was drawn in the background, if it is done.</summary>
     private void TakePicture()
@@ -160,6 +167,8 @@ public sealed partial class SculptTab
         _looks.Clear();
         (_corners, _colors, _glow, _glowMirror) = ([], [], [], []);
         (_split, _splitFor) = ([], default);
+        // The colors of a body that is not kept any more.
+        (_colorParts, _colorOf) = ([], null);
 
         (_mesh, _preparedWith, _still, _shownFrom, _sources) = (null, null, null, null, null);
         LetGo();
@@ -195,8 +204,16 @@ public sealed partial class SculptTab
     {
         var detail = _painting ? StrokeDetail : 1f;
         (width, height) = (Math.Max(1, (int)MathF.Ceiling(width * detail)), Math.Max(1, (int)MathF.Ceiling(height * detail)));
+        var editor = _configuration.EditorConfiguration;
+        if (_colorOf != mesh)
+            (_colorOf, _colorParts) = (mesh, mesh.Models.ToList());
+        _real.Update(_colorParts, _live.OwnAddress, editor.ColorNow, editor.LookInFullDetail);
         var hash = new HashCode();
         hash.Add(mesh);
+        hash.Add(editor.ColorNow);
+        // New colors come a moment later, such as after another dye.
+        foreach (var model in _colorParts)
+            hash.Add(model.Paints);
         hash.Add(mesh.Version);
         hash.Add(_yaw);
         hash.Add(_pitch);
@@ -260,6 +277,7 @@ public sealed partial class SculptTab
             Look = _configuration.UISettings.PolygonLook,
             Still = still,
             Protecting = _tool == SculptTool.Protect,
+            InColor = _configuration.EditorConfiguration.ColorNow,
         };
     }
 
@@ -320,8 +338,8 @@ public sealed partial class SculptTab
         var hiddenNow = scene.HiddenBits.Aggregate(scene.HiddenBits.Count, (sum, bit) => sum ^ bit.GetHashCode());
         if (_splitFor != (mesh, hiddenNow))
         {
-            _split = mesh.Models.Select((m, i) => SculptMesh.GroupOf(m.Group) is var of && of == SculptGroup.Body ? ([], [])
-                : SeeThrough.Split(m, mesh.Joined[i], t => t >= m.TriangleParts.Length || !scene.HiddenBits.Contains((of, m.PartNames[m.TriangleParts[t]].Name)))).ToArray();
+            _split = mesh.Models.Select((m, i) => SculptMesh.GroupOf(m.Group) is var of && of == SculptGroup.Body ? ([], [], m.Indices)
+                : WithWhole(m, mesh.Joined[i], t => t >= m.TriangleParts.Length || !scene.HiddenBits.Contains((of, m.PartNames[m.TriangleParts[t]].Name)))).ToArray();
             _splitFor = (mesh, hiddenNow);
         }
 
@@ -330,6 +348,17 @@ public sealed partial class SculptTab
             var (group, indices) = mesh.Parts[i];
             if ((group & scene.Shown) == 0)
                 continue;
+
+            var colored = mesh.Models[i];
+            if (scene.InColor && look == 0 && colored.Paints?.Length == colored.Positions.Length && colored.Normals.Length == colored.Positions.Length)
+            {
+                var spots = mesh.Joined[i];
+                AddColored(scene, colored, _split[i].Whole, v => _corners[spots[v]], v => scene.AnyLit || lit != null || scene.Picked != null || pointed != null
+                        ? _colors[spots[v]] / (60f + 165f * MathF.Abs(Vector3.Dot(normals[spots[v]], toViewer))) / Plain
+                        : BrushMark(MathF.Max(_glow[spots[v]], _glowMirror[spots[v]]), safe[spots[v]], scene.ShowChanges ? offsets[spots[v]].Length() : 0f),
+                    v => scene.Still?.Move(colored, v, colored.Positions[v], colored.Normals[v]).Normal ?? colored.Normals[v]);
+                continue;
+            }
 
             if (group != SculptGroup.Body)
                 indices = _split[i].Joined;
@@ -357,8 +386,71 @@ public sealed partial class SculptTab
 
         while (_looks.Count < _drawn.Count)
             _looks.Add(null);
+        if (scene.InColor)
+            _seams.Join(_looks.OfType<ViewerModelPart>().Distinct().ToList());
         canvas.Rasterizer.Render(scene.Width, scene.Height, _drawn, _colors, _looks, facets: look > 0, fine: fine);
         canvas.Image = _textures.CreateFromRaw(RawImageSpecification.Rgba32(scene.Width, scene.Height), canvas.Rasterizer.Pixels, "SculptViewer");
         (canvas.View, canvas.Detail, canvas.Still, canvas.Of) = (view, scene.Detail, scene.Still, mesh);
+    }
+
+    // The body without colors.
+    private static readonly Vector3 Plain = new(0.95f, 0.95f, 1f);
+
+    /// <summary>
+    /// The tint on a corner of a colored body that says what the brush does there, what the Protect brush keeps, and how far the skin
+    /// was moved if that is shown. The brush brightens, as it is mixed over the real colors, which can be dark.
+    /// </summary>
+    private static Vector3 BrushMark(float strength, float safe, float moved)
+    {
+        var mark = Vector3.Lerp(Vector3.One, new Vector3(0.45f, 0.75f, 1.2f), MathF.Min(0.75f, moved * 60f));
+        mark = Vector3.Lerp(mark, new Vector3(0.45f, 1.25f, 0.9f), 0.85f * safe);
+        return strength <= 0f ? mark : Vector3.Lerp(mark, StrengthColor(strength) * 1.7f, MathF.Min(0.85f, strength * 6f));
+    }
+
+    /// <summary>What <see cref="SeeThrough.Split"/> gives, and all triangles together for when the model is drawn in color.</summary>
+    private static (int[], int[], int[]) WithWhole(ViewerModelPart model, int[] joined, Func<int, bool> shown)
+    {
+        var (own, rest) = SeeThrough.Split(model, joined, shown);
+        return (own, rest, Enumerable.Range(0, model.Indices.Length / 3).Where(shown).SelectMany(t => new[] { model.Indices[t * 3], model.Indices[t * 3 + 1], model.Indices[t * 3 + 2] }).ToArray());
+    }
+
+    /// <summary>Adds a model with its real surface to the picture.</summary>
+    /// <param name="place">Where a corner is in the picture.</param>
+    /// <param name="mark">The color to mix in there. White for none.</param>
+    /// <param name="way">Which way the surface faces there.</param>
+    private void AddColored(Scene scene, ViewerModelPart model, int[] indices, Func<int, Vector3> place, Func<int, Vector3> mark, Func<int, Vector3> way)
+    {
+        var count = model.Positions.Length;
+        if (model.Screen.Length != count)
+            model.Screen = new Vector3[count];
+        if (model.Facing.Length != count)
+            model.Facing = new Vector3[count];
+        if (model.Tones.Length != count)
+            model.Tones = new Vector3[count];
+        if (model.Marks?.Length != count)
+            model.Marks = new Vector3[count];
+        var marks = model.Marks!;
+        // The first one alone, as a pose works out the bones of a model only once.
+        Set(0, Math.Min(1, count));
+        Parallel.For(0, (count + 4095) / 4096, block => Set(block * 4096, Math.Min(count, (block + 1) * 4096)));
+        // For what has no colors, such as when a file of the mod is missing.
+        if (model.Paints is not { } paints || Array.IndexOf(paints, null) >= 0)
+            model.UpdateShades();
+        while (_looks.Count < _drawn.Count)
+            _looks.Add(null);
+        _drawn.Add((model.Screen, indices));
+        _looks.Add(model);
+
+        void Set(int from, int to)
+        {
+            for (var v = from; v < to; v++)
+            {
+                model.Screen[v] = place(v);
+                marks[v] = mark(v);
+                model.Tones[v] = Plain * marks[v];
+                var facing = Vector3.TransformNormal(way(v), scene.View);
+                model.Facing[v] = facing.Length() is > 1e-9f and var length && float.IsFinite(length) ? facing / length : Vector3.UnitZ;
+            }
+        }
     }
 }

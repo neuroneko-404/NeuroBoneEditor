@@ -1,3 +1,5 @@
+using Dalamud.Plugin;
+using Dalamud.Plugin.Services;
 using NeuroBoneEditor.Armatures.Services;
 using NeuroBoneEditor.Configuration.Data;
 using System.Threading.Tasks;
@@ -5,7 +7,6 @@ using Dalamud.Interface;
 using Dalamud.Interface.Textures;
 using Dalamud.Interface.Textures.TextureWraps;
 using Dalamud.Interface.Utility;
-using Dalamud.Plugin.Services;
 using NeuroBoneEditor.Core.Helpers;
 using NeuroBoneEditor.Features;
 using NeuroBoneEditor.Features.Posing;
@@ -198,8 +199,10 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private const float StrokeDetail = 0.6f;
     private bool _drawFailed;
 
-    public SculptTab(PluginConfiguration configuration, SculptPresetStore store, SculptLive live, ArmatureManager armatures, GameObjectService gameObjects, TemplateManager templates, TemplateEditorManager templateEditor, ITextureProvider textures, Logger logger)
+    public SculptTab(PluginConfiguration configuration, SculptPresetStore store, SculptLive live, ArmatureManager armatures, GameObjectService gameObjects, TemplateManager templates, TemplateEditorManager templateEditor, ITextureProvider textures, Logger logger,
+        IDalamudPluginInterface pi, IDataManager data, IFramework framework)
     {
+        _real = new BodyColors(pi, data, framework, logger);
         _configuration = configuration;
         _store = store;
         _live = live;
@@ -221,6 +224,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     {
         FinishStroke();
         DisposePictures();
+        _real.Dispose();
         _store.FinishSaving();
     }
 

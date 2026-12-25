@@ -166,6 +166,10 @@ public sealed class SculptLive : IDisposable
     public Dictionary<string, uint>? ReadShownParts()
         => _objects.LocalPlayer is { } player ? BoneSkeletonReader.ShownParts(player.Address) : null;
 
+    /// <summary>Your own character, or 0 while there is none.</summary>
+    public nint OwnAddress
+        => _objects.LocalPlayer?.Address ?? 0;
+
     /// <summary>How large the game shows your own character.</summary>
     public float OwnSize
         => CharacterSize.Of(_objects.LocalPlayer?.Address ?? 0);

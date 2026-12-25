@@ -133,7 +133,7 @@ public sealed partial class MeshRasterizer
                     var (a, b, c) = (indices[t], indices[t + 1], indices[t + 2]);
                     if (paints?[a] is { } paint && places![a].X + places[b].X + places[c].X is var spot && float.IsFinite(spot))
                     {
-                        DrawPainted(corners[a], corners[b], corners[c], (places[a], places[b], places[c]), (part!.Facing[a], part.Facing[b], part.Facing[c]), paint, tint, top, bottom, quick ? (uint)(m + 1) << 24 | (uint)(t / 3) : 0);
+                        DrawPainted(corners[a], corners[b], corners[c], (places[a], places[b], places[c]), (part!.Facing[a], part.Facing[b], part.Facing[c]), paint, MarkOf(part, a, b, c, tint), top, bottom, quick ? (uint)(m + 1) << 24 | (uint)(t / 3) : 0);
                         continue;
                     }
 
@@ -399,6 +399,10 @@ public sealed partial class MeshRasterizer
         }
     }
 
+    /// <summary>The color to mix into a triangle with a real surface: that of its corners if those have one, or else that of the whole model.</summary>
+    private static Vector3 MarkOf(ViewerModelPart part, int a, int b, int c, Vector3 tint)
+        => part.Marks is { } marks && marks.Length == part.Facing.Length ? (marks[a] + marks[b] + marks[c]) / 3f : tint;
+
     /// <summary>Draws one triangle with the real surface on it.</summary>
     /// <param name="owner">Only remember that this triangle is there, by this number, and leave its color for <see cref="ColorOwners"/>. 0 to color it right away.</param>
     private void DrawPainted(Vector3 a, Vector3 b, Vector3 c, (Vector2 A, Vector2 B, Vector2 C) place, (Vector3 A, Vector3 B, Vector3 C) facing, Paint paint, Vector3 tint, int top, int bottom, uint owner)
@@ -517,7 +521,7 @@ public sealed partial class MeshRasterizer
             var ((corners, indices), part) = (meshes[mesh], parts[mesh]!);
             var (a, b, c) = (indices[start], indices[start + 1], indices[start + 2]);
             return new Surface(corners[a] * _dots, corners[b] * _dots, corners[c] * _dots, (part.Texture[a], part.Texture[b], part.Texture[c]),
-                (part.Facing[a], part.Facing[b], part.Facing[c]), _paints[mesh]![a]!, tints?[mesh] ?? default, _fine * _fine * 0.6f);
+                (part.Facing[a], part.Facing[b], part.Facing[c]), _paints[mesh]![a]!, MarkOf(part, a, b, c, tints?[mesh] ?? default), _fine * _fine * 0.6f);
         }
     }
 

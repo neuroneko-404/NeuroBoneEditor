@@ -53,6 +53,9 @@ public sealed class ViewerModelPart
     /// <summary>A color (0 to 1) for every corner, without light, for views that color their models. Empty for plain grey.</summary>
     public Vector3[] Tones = Array.Empty<Vector3>();
 
+    /// <summary>A color to mix into each corner of the real surface, such as what the brush does there. Null for none.</summary>
+    public Vector3[]? Marks;
+
     private int[]? _smooth;
 
     /// <summary>

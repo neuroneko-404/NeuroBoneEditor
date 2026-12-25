@@ -192,7 +192,7 @@ public class SettingsTab : ITab<MainTabType>
         // What is not for everybody yet only shows in the dev build. Everybody else has it the way it starts.
         if (VersionHelper.IsDev)
         {
-            NeuroStyle.Section("In every preview", "NeuroLink, NeuroTemplates, NeuroProfiles and bone editing. NeuroSculpt stays grey, so you see the shape well.", NeuroStyle.View);
+            NeuroStyle.Section("In every preview", "NeuroLink, NeuroTemplates, NeuroProfiles, bone editing and NeuroSculpt.", NeuroStyle.View);
             Setting("Show it in full color", "The real textures of your mods, with your skin, hair, eyes and dyes. Off: a grey body, which loads quicker.",
                 editor.LookInColor, on => editor.LookInColor = on, NeuroNews.IsNew(NeuroNews.LookInColor), true);
             NeuroNews.Seen(_configuration, NeuroNews.LookInColor);
