@@ -180,7 +180,7 @@ public partial class BoneEditorPanel
         var dl = Im.Window.DrawList;
         using (dl.PushClipRect(new global::ImSharp.Rectangle(min, max), true))
         {
-            dl.Shape.RectangleFilled(min, max, Studio, 4f * scale);
+            DrawStudio(dl, min, max, 4f * scale);
             if (ready)
             {
                 if (_viewFaceForward)
@@ -234,6 +234,19 @@ public partial class BoneEditorPanel
             4 => new Rgba32(245, 184, 217, 255),
             _ => new Rgba32(22, 18, 28, 255),
         };
+
+    /// <summary>The box behind the body: one color, or a grey that gets darker downwards.</summary>
+    private void DrawStudio(Im.DrawList dl, Vector2 min, Vector2 max, float rounding)
+    {
+        if (_configuration.EditorConfiguration.StudioNow != 5)
+        {
+            dl.Shape.RectangleFilled(min, max, Studio, rounding);
+            return;
+        }
+
+        var (top, bottom) = (new Rgba32(176, 176, 184, 255), new Rgba32(48, 46, 56, 255));
+        dl.Shape.RectangleMulticolor(min, max, top, top, bottom, bottom);
+    }
 
     /// <summary>How high the top of the head is, without ears, horns and hair.</summary>
     private static float? CrownOf(List<ViewerModelPart> parts)

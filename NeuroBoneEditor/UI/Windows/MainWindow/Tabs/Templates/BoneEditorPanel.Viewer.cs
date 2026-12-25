@@ -108,7 +108,7 @@ public partial class BoneEditorPanel
         var dl = Im.Window.DrawList;
         using (dl.PushClipRect(new global::ImSharp.Rectangle(min, max), true))
         {
-            dl.Shape.RectangleFilled(min, max, Studio, 4f * scale);
+            DrawStudio(dl, min, max, 4f * scale);
             hint = haveSkeleton
                 ? DrawViewerScene(min, max, mouse, delta, hovered, activated, deactivated)
                 : "Waiting for the character to load...";
