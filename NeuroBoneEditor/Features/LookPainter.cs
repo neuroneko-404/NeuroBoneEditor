@@ -139,6 +139,13 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
         if (shader.Contains("occlusion", StringComparison.Ordinal))
             return [Nothing];
 
+        // Mods also take a piece away by leaving out its textures. The game then shows nothing there. Skin and faces are always there.
+        if (slot is >= 0 and < 10 && shader.StartsWith("character", StringComparison.Ordinal) && LostTexture(material) is { } lost)
+        {
+            Missing.Add(lost);
+            return [Nothing];
+        }
+
         // Asked for beforehand, as several materials are mixed at the same time.
         var files = material.Textures.Select(t => read(t.Path)).Where(f => f is { Length: > 80 }).ToList();
         var most = SmallestSize;
@@ -175,6 +182,11 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
                 : Pixels.Read(read(material.Textures[material.ShaderPackage.Samplers[at].TextureIndex].Path), most);
         }
     }
+
+    /// <summary>The first texture a material uses that is not there, neither in a mod nor in the game.</summary>
+    private string? LostTexture(MtrlFile material)
+        => material.ShaderPackage.Samplers.Where(s => s.TextureIndex < material.Textures.Length).Select(s => material.Textures[s.TextureIndex].Path)
+            .FirstOrDefault(path => path.Contains('/') && read(path) is not { Length: > 0 });
 
     /// <summary>Goes over all places of the largest texture. The others are stretched over it.</summary>
     private static Paint Bake(Pixels? normal, Pixels? mask, Pixels? diffuse, Func<Vector4, Vector4, Vector4, Paint.Spot> mix, bool isSkin = false)

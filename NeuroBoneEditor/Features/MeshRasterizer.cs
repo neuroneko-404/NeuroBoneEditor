@@ -228,6 +228,9 @@ public sealed class MeshRasterizer
 
     // Where the light comes from: from the viewer, and a little from above and the left.
     private static readonly Vector3 LightFrom = Vector3.Normalize(new Vector3(-0.35f, -0.55f, 1f));
+
+    /// <summary>The light in the game is mostly a little pink. In pure white light skin looks yellow next to it.</summary>
+    private static readonly Vector3 LightColor = new(1.02f, 0.955f, 1.02f);
     private static readonly Vector3 HalfWay = Vector3.Normalize(LightFrom + Vector3.UnitZ);
 
     /// <summary>Draws one triangle with the real surface on it: color, small bumps, shine and glow.</summary>
@@ -307,7 +310,9 @@ public sealed class MeshRasterizer
                 var sharp = 4f + 120f * detail.Smooth * detail.Smooth;
                 var shine = MathF.Pow(MathF.Max(0f, Vector3.Dot(face, HalfWay)), sharp) * detail.Shine * (0.06f + 0.55f * detail.Smooth * detail.Smooth);
                 var color = new Vector3(seen.X, seen.Y, seen.Z);
-                var result = color * (lit * (1f - 0.35f * detail.Metal)) + Vector3.Lerp(Vector3.One, color * 1.6f, detail.Metal) * (shine * (1f + detail.Metal)) + detail.Glow;
+                var result = color * (lit * (1f - 0.35f * detail.Metal)) + Vector3.Lerp(Vector3.One, color * 1.6f, detail.Metal) * (shine * (1f + detail.Metal));
+                // Never quite white, so white clothes keep their folds.
+                result = result * LightColor / (Vector3.One + 0.16f * result) + detail.Glow;
                 _pixels[at] = Pack((tint == default ? result : result * tint) * 255f);
             }
         }
