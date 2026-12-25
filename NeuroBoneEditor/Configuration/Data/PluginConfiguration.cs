@@ -158,6 +158,7 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
         /// <summary>The studio box behind the body in the previews: 0 the plugin's dark, 5 grey that gets darker downwards, 6 purple night, 7 pink to blue. Other numbers show the dark one.</summary>
         public int PreviewStudio { get; set; }
 
+        // Cotton candy (7) is for the dev build for good: keep it that way when the other previews come out of the dev build.
         [JsonIgnore]
         public int StudioNow
             => Core.Helpers.VersionHelper.IsDev ? PreviewStudio : 0;
