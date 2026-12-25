@@ -197,7 +197,7 @@ public partial class BoneEditorPanel
             }
 
             if (!ready || DrawMeshLayer(min, max, []) == null)
-                dl.Text(min + new Vector2(14f, 12f) * scale, _configuration.EditorConfiguration.StudioNow >= 2 ? new Rgba32(60, 50, 75, 255) : NeuroList.Paint(NeuroList.SoftText),
+                dl.Text(min + new Vector2(14f, 12f) * scale, _configuration.EditorConfiguration.StudioIsLight ? new Rgba32(60, 50, 75, 255) : NeuroList.Paint(NeuroList.SoftText),
                     !ready ? "Your character is not loaded yet." : _look != null ? _look.Status : _meshImageFailed || !_modelLoading && _modelParts.Count == 0 ? _modelStatus : "Loading your body...");
             else
                 over?.Invoke(min, max);
@@ -232,6 +232,9 @@ public partial class BoneEditorPanel
             2 => new Rgba32(245, 245, 245, 255),
             3 => new Rgba32(163, 207, 245, 255),
             4 => new Rgba32(245, 184, 217, 255),
+            6 => new Rgba32(34, 25, 48, 255),
+            7 => new Rgba32(206, 198, 234, 255),
+            8 => new Rgba32(218, 202, 188, 255),
             _ => new Rgba32(22, 18, 28, 255),
         };
 
@@ -244,6 +247,9 @@ public partial class BoneEditorPanel
             1 => (new Rgba32(0, 0, 0, 255), new Rgba32(40, 40, 44, 255)),
             2 => (new Rgba32(240, 240, 242, 255), new Rgba32(158, 158, 168, 255)),
             5 => (new Rgba32(176, 176, 184, 255), new Rgba32(48, 46, 56, 255)),
+            6 => (new Rgba32(62, 44, 88, 255), new Rgba32(16, 12, 24, 255)),
+            7 => (new Rgba32(245, 190, 222, 255), new Rgba32(170, 206, 245, 255)),
+            8 => (new Rgba32(246, 238, 228, 255), new Rgba32(190, 166, 148, 255)),
             _ => null,
         };
         if (change is not var (top, bottom))

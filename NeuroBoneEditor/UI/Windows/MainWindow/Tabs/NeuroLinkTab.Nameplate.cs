@@ -47,7 +47,7 @@ public partial class NeuroLinkTab
             {
                 var at = new Vector2(MathF.Round(middle - Im.Font.CalculateSize(text).X * 0.5f), y);
                 // Light studio boxes would swallow the light letters, so they get a dark edge, as names have in the game.
-                if (_configuration.EditorConfiguration.StudioNow >= 2)
+                if (_configuration.EditorConfiguration.StudioIsLight)
                 {
                     foreach (var side in Around)
                         Im.Window.DrawList.Text(at + side * scale * 1.5f, NeuroList.Paint(new Vector4(0.12f, 0.1f, 0.16f, 0.75f)), text);

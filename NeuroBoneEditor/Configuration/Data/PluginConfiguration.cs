@@ -155,12 +155,17 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
         /// <summary>The 3D view is drawn on the graphics card, and not by the processor.</summary>
         public bool DrawOnCard { get; set; }
 
-        /// <summary>The studio box behind the body in the previews: 0 the plugin's dark, 1 black, 2 white, 3 blue, 4 pink, 5 grey that gets darker downwards.</summary>
+        /// <summary>The studio box behind the body in the previews: 0 the plugin's dark, 1 black, 2 white, 3 blue, 4 pink, 5 grey that gets darker downwards, 6 purple night, 7 pink to blue, 8 warm cream.</summary>
         public int PreviewStudio { get; set; }
 
         [JsonIgnore]
         public int StudioNow
             => Core.Helpers.VersionHelper.IsDev ? PreviewStudio : 0;
+
+        /// <summary>Whether that box is a light one, which needs dark letters or edges on it.</summary>
+        [JsonIgnore]
+        public bool StudioIsLight
+            => StudioNow is 2 or 3 or 4 or 7 or 8;
 
         /// <summary>How the body stands in the preview of NeuroLink.</summary>
         public LookStance LookStance { get; set; } = LookStance.TakeTurns;
