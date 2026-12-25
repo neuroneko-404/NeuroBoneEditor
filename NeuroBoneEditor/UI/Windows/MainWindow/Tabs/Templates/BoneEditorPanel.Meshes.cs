@@ -197,6 +197,8 @@ public partial class BoneEditorPanel
         hash.Add(_viewScale);
         hash.Add(_viewPan);
         hash.Add(_viewCenter);
+        // The ruler and the text below take some room, which moves the middle.
+        hash.Add(FreeViewSize(max - min));
         hash.Add(width);
         hash.Add(height);
         hash.Add(menu.Key);

@@ -985,9 +985,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     {
         var scale = ImGuiHelpers.GlobalScale;
         DrawUndo();
-        if (NeuroStyle.Button(_viewPose == null ? "Pose: as made" : $"Pose: {_viewPose.Name}", "stillpose", _viewPose != ViewerPose.A ? NeuroStyle.Selected : NeuroStyle.View, Vector2.Zero))
+        if (BodyGuide.PoseButton(_viewPose?.Name ?? "As made", _viewPose != ViewerPose.A, 0f,
+                "Shows your character standing still in another pose, such as a T-pose or the two poses of the Vitruvian Man.\nOnly this view changes: your sculpt stays as it is.\nBrushes work in every pose."))
             Im.Popup.Open("##stillpose"u8);
-        CtrlHelper.AddHoverText("Shows your character standing still in another pose, such as a T-pose or the two poses of the Vitruvian Man.\nOnly this view changes: your sculpt stays as it is.\nBrushes work in every pose.");
         DrawStillPoseMenu();
         Im.Line.Same();
         if (NeuroStyle.Button("Center", "center", NeuroStyle.View, Vector2.Zero))

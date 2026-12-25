@@ -161,10 +161,11 @@ public partial class BoneEditorPanel
     /// <summary>How you look at the body.</summary>
     private void DrawViewButtons(float right)
     {
-        var pose = ShownPose?.Name ?? "live";
-        if (FlowButton($"Pose: {pose}", "tpose", right, _viewPose != null ? NeuroStyle.Selected : null))
+        if (Im.Item.Bounds.Maximum.X + Im.Style.ItemSpacing.X + 30f * ImGuiHelpers.GlobalScale <= right)
+            Im.Line.Same();
+        if (BodyGuide.PoseButton(ShownPose?.Name ?? "live", _viewPose != null, BarHeight,
+                "Shows your character standing still in a pose, so every part is easy to reach.\nOnly this view changes. In the game your character keeps moving."))
             Im.Popup.Open("##viewpose"u8);
-        CtrlHelper.AddHoverText("Shows your character standing still in a pose, so every part is easy to reach.\nOnly this view changes. In the game your character keeps moving.");
         DrawPoseMenu();
 
         if (FlowButton("Center", "recenter", right, null))

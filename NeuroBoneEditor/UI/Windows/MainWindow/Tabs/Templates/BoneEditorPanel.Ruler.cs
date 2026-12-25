@@ -17,6 +17,7 @@ public partial class BoneEditorPanel
     private bool RulerShown
         => _look == null ? _rulerAlways || _configuration.EditorConfiguration.ShowRuler : _configuration.EditorConfiguration.RulerNow;
 
+    /// <summary>The buttons for the background and the ruler, on the same row if there is room.</summary>
     private void DrawRulerButton(float right)
     {
         DrawStudioButton(right);
@@ -27,6 +28,9 @@ public partial class BoneEditorPanel
 
         _configuration.EditorConfiguration.ShowRuler = !_configuration.EditorConfiguration.ShowRuler;
         _configuration.Save();
+        // Straight from the front and fitted again, so the feet are on the line. While a part is edited without the circle, the view stays where you put it.
+        if (!IsEditorActive || FrameShown)
+            ResetView();
     }
 
     /// <summary>The button for the box behind the body.</summary>
