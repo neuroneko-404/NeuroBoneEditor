@@ -88,6 +88,5 @@ public class NeuroChangeLog
             .RegisterEntry("A faster 3D view. It can also be drawn on your graphics card: Settings, Preview. (1.0.0.0)"u8)
             .RegisterEntry("New backgrounds: the palette button next to the 3D view. (1.0.0.0)"u8)
             .RegisterEntry("NeuroSculpt: the brush strength goes from blue to pink, and shows on black too. (1.0.0.0)"u8)
-            .RegisterEntry("NeuroSculpt: a switch to see the unedited body, in the Pose list and in Settings. (1.0.0.0)"u8)
             .RegisterEntry("Fixed: a modded idle could give a long neck in the 3D view. (1.0.0.0)"u8);
 }

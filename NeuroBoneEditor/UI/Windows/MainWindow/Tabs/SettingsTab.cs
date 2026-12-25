@@ -40,7 +40,6 @@ public class SettingsTab : ITab<MainTabType>
     private readonly PopupSystem _popups;
     private readonly Templates.BoneEditorPanel _body;
     private readonly Features.LookModels _look;
-    private readonly Features.Sculpt.SculptPresetStore _sculpt;
 
     public SettingsTab(
         IDalamudPluginInterface pluginInterface,
@@ -55,10 +54,8 @@ public class SettingsTab : ITab<MainTabType>
         Features.GroundedFeet feet,
         PopupSystem popups,
         Templates.BoneEditorPanel body,
-        Features.LookModels look,
-        Features.Sculpt.SculptPresetStore sculpt)
+        Features.LookModels look)
     {
-        _sculpt = sculpt;
         _pluginInterface = pluginInterface;
         _configuration = configuration;
         _armatureManager = armatureManager;
@@ -211,15 +208,6 @@ public class SettingsTab : ITab<MainTabType>
             NeuroStyle.Note($"It did not work, so the processor draws: {failure}");
         Pick("Studio behind the body", "What is behind the body in the previews.", Studios.Where(s => VersionHelper.IsDev || s.Studio != 7).ToArray(), editor.StudioNow,
             studio => editor.PreviewStudio = studio, NeuroNews.IsNew(NeuroNews.LookInColor));
-        NeuroStyle.Section("Only in NeuroSculpt", string.Empty, NeuroStyle.View);
-        Setting("Show the unedited body", "Changes NeuroSculpt only. Off: the body has your shape, or the template picked under Template. On: the body as the models were made. You change your shape in NeuroTemplates.",
-            !_sculpt.Settings.ShowTemplates, on =>
-            {
-                _sculpt.Settings.ShowTemplates = !on;
-                _sculpt.SaveSettings();
-            }, NeuroNews.IsNew(NeuroNews.SculptUnedited));
-        NeuroNews.Seen(_configuration, NeuroNews.SculptUnedited);
-
         NeuroStyle.Section("Only in NeuroLink", string.Empty, NeuroStyle.View);
         Setting("Show clothes", "Off: every preset without its clothes.", editor.LookClothes, on => editor.LookClothes = on, NeuroNews.IsNew(NeuroNews.LookClothes));
         NeuroNews.Seen(_configuration, NeuroNews.LookClothes);

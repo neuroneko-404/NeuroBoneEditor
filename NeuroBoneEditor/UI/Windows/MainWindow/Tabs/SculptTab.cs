@@ -1435,14 +1435,6 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             }
         }
         CtrlHelper.AddHoverText("Untick this to hide them and keep the pose.");
-
-        // The same as "None: the plain body" in the template list.
-        var unedited = !Settings.ShowTemplates;
-        if (CtrlHelper.Checkbox("Unedited body  NEW", ref unedited))
-        {
-            Settings.ShowTemplates = !unedited;
-            _store.SaveSettings();
-        }
     }
 
     /// <summary>One step of a stroke with the picked brush.</summary>
