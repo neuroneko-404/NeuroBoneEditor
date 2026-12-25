@@ -294,7 +294,7 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
             var glow = Vector3.Lerp(a.Glow, b.Glow, blend);
             if (moving?.At(u, v) is { } pattern)
                 glow *= new Vector3(pattern.X, pattern.Y, pattern.Z);
-            return new Paint.Spot(new Vector4(color, isGlass ? MathF.Max(n.Z, 0.3f) : n.Z < least ? 0f : isSeeThrough ? n.Z : 1f), BumpOf(n), strength,
+            return new Paint.Spot(new Vector4(color, isGlass ? MathF.Max(n.Z, 0.3f) : isSeeThrough ? n.Z >= least ? 1f : n.Z : n.Z < least ? 0f : 1f), BumpOf(n), strength,
                 (a.Smooth + (b.Smooth - a.Smooth) * blend) * (mask != null && !isOld ? 1f - 0.5f * m.Y : 1f), a.Metal + (b.Metal - a.Metal) * blend, glow);
         });
 
@@ -302,7 +302,7 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
             => new[] { diffuse, normal, mask, index }.Max(p => p == null ? 0 : of(p));
     }
 
-    /// <summary>Below this much, the game leaves a spot out.</summary>
+    /// <summary>Below this much, the game leaves a spot out. See-through materials are solid from this much on, and see-through below it.</summary>
     private static float LeastAlphaOf(MtrlFile material)
     {
         foreach (var constant in material.ShaderPackage.Constants)
