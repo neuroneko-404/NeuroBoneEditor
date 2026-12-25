@@ -1,5 +1,6 @@
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
 
+/// <summary>The bone editor: this file has cleaning up.</summary>
 public partial class BoneEditorPanel : System.IDisposable
 {
     /// <summary>The window is closed: lets go of the models. Edits stay.</summary>

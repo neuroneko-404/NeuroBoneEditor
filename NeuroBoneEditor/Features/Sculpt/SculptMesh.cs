@@ -73,6 +73,7 @@ public sealed class SculptMesh
     public readonly IReadOnlyList<ViewerModelPart> Models;
     public readonly IReadOnlyList<int[]> Joined;
 
+    /// <summary>Joins the models into one surface. Points in the same place become one spot, or a brush would tear the skin where the texture is cut.</summary>
     public SculptMesh(IEnumerable<ViewerModelPart> source)
     {
         var models = source.ToList();
@@ -361,6 +362,7 @@ public sealed class SculptMesh
             _ => SculptGroup.None
         };
 
+    /// <summary>Finds which spots are next to each other, and the rims of the skin. All lists are in one array, with where each starts.</summary>
     private (int[] Start, int[] List) FindNeighbors(int count)
     {
         // An edge with a triangle on only one side is the rim of the skin, such as around the eyes.
@@ -396,6 +398,7 @@ public sealed class SculptMesh
         return (start, list);
     }
 
+    /// <summary>Works out again which way every spot faces, after spots were moved.</summary>
     private void UpdateNormals()
     {
         Array.Clear(_normals);
@@ -443,6 +446,7 @@ public sealed class SculptMesh
     private readonly List<int> _held = new();
     private readonly List<int> _lit = new();
 
+    /// <summary>Finds the triangles around every spot. Only done once, when it is first needed.</summary>
     private void FindAround()
     {
         if (_aroundStart != null)
@@ -582,6 +586,7 @@ public sealed class SculptMesh
     public int SpotAt(Vector3 place, Vector3 toViewer)
         => SpotAt(place, toViewer, _current, _normals);
 
+    /// <summary>The spot closest to a place that faces the viewer, or -1.</summary>
     private static int SpotAt(Vector3 place, Vector3 toViewer, Vector3[] places, Vector3[] normals)
     {
         var (spot, best) = (-1, float.MaxValue);
@@ -1287,6 +1292,7 @@ public sealed class SculptMesh
         _redo.Clear();
     }
 
+    /// <summary>Puts back values, for undo and redo.</summary>
     private void Put(int[] index, Vector3[] values, bool protects)
     {
         for (var i = 0; i < index.Length; i++)
@@ -1388,6 +1394,7 @@ public sealed class SculptMesh
         return () => ToPoints(offsets, current);
     }
 
+    /// <summary>The sculpt as points to save. Next to what moved, some skin that did not move is saved too, so the change stops there.</summary>
     private List<SculptPoint> ToPoints(Vector3[] offsets, Vector3[] current)
     {
         var moved = Enumerable.Range(0, offsets.Length).Where(v => offsets[v] != Vector3.Zero).Select(v => Base[v]).ToArray();

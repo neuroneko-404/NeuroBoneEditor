@@ -4,6 +4,7 @@ using Newtonsoft.Json;
 
 namespace NeuroBoneEditor.Profiles;
 
+/// <summary>One preset of NeuroLink: everything it puts on.</summary>
 public sealed class NeuroPreset
 {
     public Guid Id { get; set; }
@@ -117,6 +118,7 @@ public sealed class NeuroPresetStore
     public bool HasDynamicBridge
         => File.Exists(_bridgeFile);
 
+    /// <summary>Reads the presets and settings.</summary>
     public NeuroPresetStore(IDalamudPluginInterface pi, Logger logger)
     {
         _logger = logger;
@@ -192,6 +194,7 @@ public sealed class NeuroPresetStore
         return preset;
     }
 
+    /// <summary>Deletes a preset, and picks the one next to it.</summary>
     public void Remove(NeuroPreset preset)
     {
         var index = Presets.IndexOf(preset);
@@ -313,6 +316,7 @@ public sealed class NeuroPresetStore
         Save();
     }
 
+    /// <summary>Reads the presets. If the file is damaged nothing is saved any more, so it can still be repaired.</summary>
     private void Load()
     {
         try
@@ -345,6 +349,7 @@ public sealed class NeuroPresetStore
         }
     }
 
+    /// <summary>Writes all presets. Does nothing if the file could not be read, see Load.</summary>
     public void Save()
     {
         if (_locked)

@@ -4,6 +4,7 @@ using Dalamud.Interface.ImGuiNotification;
 
 namespace NeuroBoneEditor.Profiles;
 
+/// <summary>The folders of the list of profiles.</summary>
 public sealed class ProfileFileSystem : BaseFileSystem, IDisposable
 {
     private readonly ProfileChanged _profileChanged;

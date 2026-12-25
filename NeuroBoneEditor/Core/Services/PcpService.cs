@@ -11,6 +11,7 @@ using Penumbra.GameData.Interop;
 
 namespace NeuroBoneEditor.Core.Services;
 
+/// <summary>Puts the profile of a character in the character packs of Penumbra, and reads it from them.</summary>
 public class PcpService : IRequiredService
 {
     private readonly Logger _logger;

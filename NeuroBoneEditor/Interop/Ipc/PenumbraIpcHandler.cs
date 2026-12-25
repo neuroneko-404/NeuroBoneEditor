@@ -5,6 +5,7 @@ using Penumbra.Api.IpcSubscribers;
 
 namespace NeuroBoneEditor.Interop.Ipc;
 
+/// <summary>The link with Penumbra, for its character packs.</summary>
 public sealed class PenumbraIpcHandler : IIpcSubscriber
 {
     private readonly Logger _log;

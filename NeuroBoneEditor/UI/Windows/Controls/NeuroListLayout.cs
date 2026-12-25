@@ -5,6 +5,7 @@ namespace NeuroBoneEditor.UI.Windows.Controls;
 /// <summary>A list on the left and what is picked in it on the right. The search box, the list and its buttons lie together in one frame, with some air around them.</summary>
 public abstract class NeuroListLayout : TwoPanelLayout
 {
+    /// <summary>The list on the left, that can be made wider and smaller.</summary>
     protected override void DrawLeftGroup(in TwoPanelWidth width)
     {
         var scale = ImGuiHelpers.GlobalScale;

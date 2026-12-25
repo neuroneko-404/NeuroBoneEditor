@@ -45,6 +45,7 @@ public partial class BoneEditorPanel
         return _soles;
     }
 
+    /// <summary>The ruler next to the body, and the height at the mouse.</summary>
     private void DrawRuler(Vector2 min, Vector2 max, Vector2 origin, Vector2 mouse, bool atMouse)
     {
         if (!RulerShown || VitruvianFrame.Ground(_viewNodes, Soles().Lowest(_viewBones)) is not { } ground)

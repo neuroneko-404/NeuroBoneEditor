@@ -5,6 +5,7 @@ using Dalamud.Plugin.Services;
 
 namespace NeuroBoneEditor.Core.Services;
 
+/// <summary>Says in the chat after logging in that this is a testing version, if it is one.</summary>
 public class UserNotifierService : IDisposable
 {
     private readonly IClientState _clientState;

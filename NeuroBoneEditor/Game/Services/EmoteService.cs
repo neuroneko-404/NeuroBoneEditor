@@ -2,6 +2,7 @@
 
 namespace NeuroBoneEditor.Game.Services;
 
+/// <summary>Looks which emote a character does.</summary>
 public class EmoteService
 {
 

@@ -4,6 +4,7 @@ using FFXIVClientStructs.Havok.Common.Base.Math.Vector;
 
 namespace NeuroBoneEditor.Core.Extensions;
 
+/// <summary>Short helpers for vectors and rotations.</summary>
 internal static class VectorExtensions
 {
     public static bool IsApproximately(this hkVector4f vector, Vector3 other, float errorMargin = 0.001f)

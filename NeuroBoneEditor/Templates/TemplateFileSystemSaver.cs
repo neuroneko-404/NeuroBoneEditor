@@ -5,6 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace NeuroBoneEditor.Templates;
 
+/// <summary>Saves the folders of the list of templates.</summary>
 public sealed class TemplateFileSystemSaver(LunaLogger log, BaseFileSystem fileSystem, SaveService saveService, TemplateManager templateManager)
     : FileSystemSaver<SaveService, FilenameService>(log, fileSystem, saveService)
 {

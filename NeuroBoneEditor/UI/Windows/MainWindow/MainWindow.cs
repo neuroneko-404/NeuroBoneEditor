@@ -13,6 +13,7 @@ using WindowSizeConstraints = Dalamud.Interface.Windowing.WindowSizeConstraints;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow;
 
+/// <summary>The window. This file has the window itself, .Menu the menu on the left.</summary>
 public partial class MainWindow : LunaWindow, IDisposable
 {
     private static readonly Vector2 MinimumSize = new(700, 675);

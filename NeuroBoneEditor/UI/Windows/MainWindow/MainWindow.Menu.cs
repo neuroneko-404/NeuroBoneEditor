@@ -55,6 +55,7 @@ public partial class MainWindow
     private static float SubIndent
         => 16f * ImGuiHelpers.GlobalScale;
 
+    /// <summary>The menu on the left. A new page needs a line in Pages.</summary>
     private void DrawMenu(bool narrow, bool canChange)
     {
         foreach (var (page, entry) in Pages)
@@ -78,6 +79,7 @@ public partial class MainWindow
             DrawMenuSize(narrow);
     }
 
+    /// <summary>The pages of the settings, below their button while they are open.</summary>
     private void DrawSettingsPages(bool narrow)
     {
         var settings = _mainTabBar.Settings;
@@ -111,6 +113,7 @@ public partial class MainWindow
         _configuration.Save();
     }
 
+    /// <summary>One row of the menu. True if it was clicked.</summary>
     private static bool DrawMenuRow(string id, Entry entry, bool open, bool narrow, float indent, bool dot = false)
     {
         var scale = ImGuiHelpers.GlobalScale;

@@ -22,6 +22,7 @@ public sealed class NeuroFooter(ButtonFooter footer) : IFooter
     public float MinimumWidth
         => footer.Buttons.Count * Im.Style.FrameHeight + NeuroStyle.RoomFor(5, 60f);
 
+    /// <summary>Draws the main button with its name, and the others as pictures next to it.</summary>
     public void Draw(Vector2 size)
     {
         var gap = 3f * ImGuiHelpers.GlobalScale;

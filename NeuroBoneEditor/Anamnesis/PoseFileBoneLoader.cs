@@ -5,6 +5,7 @@ using Newtonsoft.Json;
 
 namespace NeuroBoneEditor.Anamnesis;
 
+/// <summary>Reads the bones of an Anamnesis pose file as changes for a template.</summary>
 public class PoseFileBoneLoader
 {
     public Dictionary<string, BoneTransform>? LoadBoneTransformsFromFile(string path)

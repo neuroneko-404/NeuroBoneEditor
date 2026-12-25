@@ -4,6 +4,7 @@ using NeuroBoneEditor.Templates;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
 
+/// <summary>The page Templates: the list on the left, the selected one on the right.</summary>
 public class TemplatesTab : NeuroListLayout, ITab<MainTabType>
 {
     private readonly PluginConfiguration _configuration;

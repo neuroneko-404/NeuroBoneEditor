@@ -2,6 +2,7 @@ using System.Numerics;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
 
+/// <summary>The bone editor: this file has the colors of X, Y and Z.</summary>
 public partial class BoneEditorPanel
 {
     private static readonly Vector4 AxisXTint = new(0.80f, 0.28f, 0.28f, 1f);

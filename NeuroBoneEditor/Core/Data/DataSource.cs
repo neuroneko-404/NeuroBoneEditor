@@ -2,6 +2,7 @@
 
 namespace NeuroBoneEditor.Core.Data;
 
+/// <summary>Where a template or profile came from. The numbers are saved, so never change what one of them means.</summary>
 public enum DataSource
 {
     User = 0, //Default data source, created/modified by local user

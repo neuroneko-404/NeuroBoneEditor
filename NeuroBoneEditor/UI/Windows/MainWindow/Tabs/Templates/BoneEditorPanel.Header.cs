@@ -12,6 +12,7 @@ using Dalamud.Interface.Utility;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
 
+/// <summary>The bone editor: this file has the character, position / rotation / scale, and precision.</summary>
 public partial class BoneEditorPanel
 {
     /// <summary>Goes on behind the last button, or on the next line when the window is too narrow for one more.</summary>

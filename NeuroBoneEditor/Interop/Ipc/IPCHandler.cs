@@ -1,5 +1,6 @@
 ﻿using NeuroBoneEditor.Interop.Ipc;
 
+/// <summary>Starts the links with other plugins.</summary>
 public sealed class IpcHandler
 {
     private readonly List<IIpcSubscriber> _subscribers;

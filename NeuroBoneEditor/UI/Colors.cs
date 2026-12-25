@@ -1,5 +1,6 @@
 ﻿namespace NeuroBoneEditor.UI;
 
+/// <summary>The colors the user can change.</summary>
 public enum ColorId
 {
     UsedTemplate,

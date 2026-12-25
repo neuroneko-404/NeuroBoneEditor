@@ -12,6 +12,7 @@ using ImSharp;
 
 namespace NeuroBoneEditor.Features;
 
+/// <summary>The dot on the character in the game for the bone you point at.</summary>
 public unsafe class BulletproofHighlightManager : IDisposable
 {
     // ---- look and feel: change these to taste ----
@@ -66,6 +67,7 @@ public unsafe class BulletproofHighlightManager : IDisposable
     public void Clear()
         => _activeBoneName = null;
 
+    /// <summary>Draws the dot, and makes sure a mistake in it can not stop the game.</summary>
     private void Draw()
     {
         try
@@ -79,6 +81,7 @@ public unsafe class BulletproofHighlightManager : IDisposable
         }
     }
 
+    /// <summary>Draws the dot on the bone that was pointed at, with the bones it hangs on, until it fades out.</summary>
     private void DrawInner()
     {
         if (string.IsNullOrEmpty(_activeBoneName)) return;

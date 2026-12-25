@@ -1,5 +1,6 @@
 namespace NeuroBoneEditor.Templates;
 
+/// <summary>The steps for undo and redo of the bone editor.</summary>
 internal sealed class TemplateEditorHistory
 {
     private readonly Stack<TemplateEditorSnapshot> _undoStack = new();

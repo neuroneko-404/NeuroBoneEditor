@@ -13,6 +13,7 @@ using Penumbra.GameData.Actors;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Profiles;
 
+/// <summary>The page of the selected profile.</summary>
 public class ProfilePanel : IPanel
 {
     // private readonly ProfileFileSystemSelector _selector;

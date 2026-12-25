@@ -29,6 +29,7 @@ public static partial class CustomizePlusImport
         Everything
     }
 
+    /// <summary>Whether the user asked to copy from Customize+ again at the next start.</summary>
     public static Again Asked(string ownDirectory)
     {
         try
@@ -81,6 +82,7 @@ public static partial class CustomizePlusImport
             : null;
     }
 
+    /// <summary>Copies the templates or profiles again that were copied before. Returns how many.</summary>
     private static int Refresh(string source, string target, string kind, Again again, List<string> problems)
     {
         var from = Path.Combine(source, kind);
@@ -210,6 +212,7 @@ public static partial class CustomizePlusImport
         return (templates, profiles, problems);
     }
 
+    /// <summary>Copies the templates or profiles that were never copied before. Returns how many.</summary>
     private static int CopyAll(string source, string target, string kind, HashSet<string> done, List<string> problems)
     {
         var from = Path.Combine(source, kind);
@@ -246,6 +249,7 @@ public static partial class CustomizePlusImport
         return copied;
     }
 
+    /// <summary>Makes a file of Customize+ ready to use here. Its own file is not changed.</summary>
     private static string Prepare(string file, bool isProfile)
     {
         var data = Read(file);

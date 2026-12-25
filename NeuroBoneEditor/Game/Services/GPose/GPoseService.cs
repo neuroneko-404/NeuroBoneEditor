@@ -5,6 +5,7 @@ using FFXIVClientStructs.FFXIV.Client.System.Framework;
 
 namespace NeuroBoneEditor.Game.Services.GPose;
 
+/// <summary>Knows whether the user is in group pose.</summary>
 public class GPoseService : IDisposable
 {
     private readonly ChatService _chatService;

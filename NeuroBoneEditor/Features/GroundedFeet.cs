@@ -74,6 +74,7 @@ public sealed class GroundedFeet : IDisposable
         _framework.RunOnFrameworkThread(Release);
     }
 
+    /// <summary>Looks ten times a second, not every frame, to keep the game quick.</summary>
     private void OnUpdate(IFramework framework)
     {
         var now = Environment.TickCount64;
@@ -96,6 +97,7 @@ public sealed class GroundedFeet : IDisposable
         }
     }
 
+    /// <summary>Loads the shoes again if they changed, and measures how far they are from the ground.</summary>
     private void Look(long now)
     {
         if (!_configuration.EditorConfiguration.FeetOnGround)
@@ -193,6 +195,7 @@ public sealed class GroundedFeet : IDisposable
         _set = null;
     }
 
+    /// <summary>Works out the height from how the character stands now. Only while standing still: in any other case the last height stays.</summary>
     private unsafe void Measure(nint address, Vector3 place)
     {
         var moved = Vector3.DistanceSquared(place, _place) > 1e-6f;

@@ -18,6 +18,7 @@ using Penumbra.String;
 
 namespace NeuroBoneEditor.Api;
 
+/// <summary>What other plugins can ask: this file has everything about profiles. Sync plugins use this, so what goes in and out has to stay the same.</summary>
 public partial class NeuroBoneEditorIpc
 {
     private static JsonSerializerSettings _ipcProfileSerializerSettings = new JsonSerializerSettings { DefaultValueHandling = DefaultValueHandling.Ignore };
@@ -207,6 +208,7 @@ public partial class NeuroBoneEditorIpc
         return (int)SetProfileStateInternal(uniqueId, false);
     }
 
+    /// <summary>Turns a saved profile on or off for another plugin.</summary>
     private ErrorCode SetProfileStateInternal(Guid uniqueId, bool state)
     {
         if (uniqueId == Guid.Empty)
@@ -253,6 +255,7 @@ public partial class NeuroBoneEditorIpc
         }
     }
 
+    /// <summary>The templates of a saved profile, and whether each is on. Temporary profiles do not count.</summary>
     [EzIPC("Profile.GetTemplates")]
     private (int, List<IPCTemplateStatusTuple>?) GetTemplates(Guid uniqueId)
     {
@@ -289,6 +292,7 @@ public partial class NeuroBoneEditorIpc
         return ((int)ErrorCode.Success, list);
     }
 
+    /// <summary>Turns one template of a saved profile on.</summary>
     [EzIPC("Profile.EnableTemplateByUniqueId")]
     private int EnableTemplateByUniqueId(Guid profileId, Guid templateId)
     {
@@ -305,6 +309,7 @@ public partial class NeuroBoneEditorIpc
         return (int)ErrorCode.InvalidArgument;
     }
 
+    /// <summary>Turns one template of a saved profile off.</summary>
     [EzIPC("Profile.DisableTemplateByUniqueId")]
     private int DisableTemplateByUniqueId(Guid profileId, Guid templateId)
     {
@@ -544,6 +549,7 @@ public partial class NeuroBoneEditorIpc
         }
     }
 
+    /// <summary>Tells other plugins, such as sync plugins, that the profile of a character changed. Not for temporary ones: those came from them.</summary>
     private void OnProfileUpdateInternal(ICharacter character, Profile? profile)
     {
         if (character == null)

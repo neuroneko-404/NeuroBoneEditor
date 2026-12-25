@@ -39,6 +39,7 @@ public partial class BoneEditorPanel
         }
     }
 
+    /// <summary>Which group of the filter a bone is in, by its name in the game.</summary>
     internal static string BoneCategory(string bone)
     {
         if (bone is "n_root" or "j_f_face" or "j_f_mab_l" or "j_f_mab_r")
@@ -97,6 +98,7 @@ public partial class BoneEditorPanel
     private bool BoneDotShown(string bone)
         => !HiddenBoneDots.Contains(BoneCategory(bone));
 
+    /// <summary>The ticks for which bones get a dot in the view.</summary>
     private void DrawBoneFilter()
     {
         var hidden = HiddenBoneDots;

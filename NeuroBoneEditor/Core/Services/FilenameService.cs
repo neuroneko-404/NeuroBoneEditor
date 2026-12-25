@@ -3,6 +3,7 @@ using Dalamud.Plugin;
 
 namespace NeuroBoneEditor.Core.Services;
 
+/// <summary>Where every file of the plugin is saved.</summary>
 public class FilenameService(IDalamudPluginInterface pi) : BaseFilePathProvider(pi)
 {
     public new readonly string ConfigDirectory = pi.ConfigDirectory.FullName;

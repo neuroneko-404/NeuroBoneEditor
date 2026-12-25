@@ -6,6 +6,7 @@ using NeuroBoneEditor.Templates.Data;
 
 namespace NeuroBoneEditor.Core.Services;
 
+/// <summary>Which color a profile or template has in the lists.</summary>
 public sealed class ColorsService : IService
 {
     private readonly GameObjectService _gameObjectService;

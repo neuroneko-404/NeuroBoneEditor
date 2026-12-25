@@ -7,6 +7,7 @@ using Dalamud.Interface.Utility;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
 
+/// <summary>The bone editor: this file has the 3D view and its dots.</summary>
 public partial class BoneEditorPanel
 {
     private readonly List<BoneNode> _viewNodes = new();
@@ -49,6 +50,7 @@ public partial class BoneEditorPanel
     private bool _showWholeFrame;
     private readonly Dictionary<string, ViewerBoneEdit> _viewEdits = new();
 
+    /// <summary>The 3D view of the bone editor: loads what it needs and draws the scene.</summary>
     private void DrawSkeletonViewer()
     {
         LoadModelsIfNeeded(GetEditedCharacterAddress());
@@ -309,6 +311,7 @@ public partial class BoneEditorPanel
             _viewYaw = MathF.Atan2(-front.X, front.Z);
     }
 
+    /// <summary>Puts the view so that the body, or the part that is edited, fits in it.</summary>
     private void FrameViewer(Vector2 panelSize)
     {
         if (_showWholeFrame && FrameShown)
@@ -367,6 +370,7 @@ public partial class BoneEditorPanel
     private bool MovesSomething(string bone)
         => _movingBones.Count == 0 || _movingBones.Contains(bone);
 
+    /// <summary>Where a place on the body is on the screen.</summary>
     private Vector2 ViewProject(Vector3 point, Vector2 origin)
     {
         var v = point - _viewCenter;
@@ -380,6 +384,7 @@ public partial class BoneEditorPanel
         return new Vector2(origin.X + _viewPan.X + x * _viewScale, origin.Y + _viewPan.Y - y * _viewScale);
     }
 
+    /// <summary>The dot closest to the mouse, or -1.</summary>
     private int NearestViewBone(Vector2 mouse, float radius)
     {
         var best = -1;
@@ -437,6 +442,7 @@ public partial class BoneEditorPanel
         return $"{name}. Also here: {others}. Click again to switch.";
     }
 
+    /// <summary>The number of a bone in the view, or -1.</summary>
     private int FindViewNode(string? name)
     {
         if (string.IsNullOrEmpty(name))
@@ -451,6 +457,7 @@ public partial class BoneEditorPanel
         return -1;
     }
 
+    /// <summary>A bone of the template that is edited, or null.</summary>
     private BoneEditRow? FindEditRow(string codename)
     {
         if (_editorManager.EditorProfile == null || _editorManager.EditorProfile.Armatures.Count == 0)

@@ -2,6 +2,7 @@
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs;
 
+/// <summary>The button that hides names, for screenshots.</summary>
 public sealed class IncognitoButton(PluginConfiguration config) : BaseIconButton<AwesomeIcon>, IUiService
 {
     public override AwesomeIcon Icon

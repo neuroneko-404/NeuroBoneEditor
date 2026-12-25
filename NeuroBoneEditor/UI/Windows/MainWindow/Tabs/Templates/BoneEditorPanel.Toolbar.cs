@@ -177,6 +177,7 @@ public partial class BoneEditorPanel
         DrawRulerButton(right);
     }
 
+    /// <summary>The Show / hide list. It goes to the next row if there is no room.</summary>
     private void DrawPartsMenu(float right, float rounding)
     {
         var list = NeuroStyle.RoomFor(14, 150f);
@@ -192,6 +193,7 @@ public partial class BoneEditorPanel
         Im.Cursor.ScreenPosition = Im.Cursor.ScreenPosition with { Y = spot.Y };
     }
 
+    /// <summary>The buttons above the sliders of a body part.</summary>
     private void DrawCreatorToolbar(float left, float edge, float normalRounding)
     {
         // Leaves room for Mirror at the end of the row.
@@ -240,6 +242,7 @@ public partial class BoneEditorPanel
         Im.Cursor.ScreenPosition = new Vector2(left, top + BarHeight + Im.Style.ItemSpacing.Y);
     }
 
+    /// <summary>Copies the changed bones of this body part, to paste them in another template.</summary>
     private void CopyCreatorPart()
     {
         if (_editorManager.EditorProfile == null || _editorManager.EditorProfile.Armatures.Count == 0)

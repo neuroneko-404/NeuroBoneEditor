@@ -29,6 +29,7 @@ public readonly record struct ViewerBoneEdit(Vector3 Translation, Quaternion Rot
             Add(bone, edit, edits);
     }
 
+    /// <summary>Adds one bone, if it is changed at all. The first one wins.</summary>
     private static void Add(string bone, BoneTransform edit, Dictionary<string, ViewerBoneEdit> edits)
     {
         if (!edit.IsEdited() || bone == "n_root")

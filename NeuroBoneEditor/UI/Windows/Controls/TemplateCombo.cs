@@ -7,6 +7,7 @@ using NeuroBoneEditor.Templates.Events;
 
 namespace NeuroBoneEditor.UI.Windows.Controls;
 
+/// <summary>A list to pick a template from.</summary>
 public abstract class TemplateComboBase : FilterComboBase<TemplateCacheItem>, IDisposable
 {
     private readonly PluginConfiguration _configuration;

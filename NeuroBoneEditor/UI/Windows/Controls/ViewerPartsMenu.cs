@@ -168,6 +168,7 @@ public sealed class ViewerPartsMenu
             + parts.Where(p => !_groupsOff.Contains(p.Group)).DistinctBy(p => (p.Group, p.Label))
                 .Sum(p => _off.Contains(new Spot(p.Group, p.Label)) ? 1 : PiecesOf(p).Count(n => _off.Contains(new Spot(p.Group, p.Label, n))));
 
+    /// <summary>Draws the list. Afterwards the part under the mouse is known, so the view can light it up.</summary>
     public void Draw(PluginConfiguration configuration, IReadOnlyList<ViewerModelPart> parts, float width)
     {
         _lit = null;
@@ -224,6 +225,7 @@ public sealed class ViewerPartsMenu
         DrawClothes(parts);
     }
 
+    /// <summary>The ticks to show your clothes in the view, and each piece of them.</summary>
     private void DrawClothes(IReadOnlyList<ViewerModelPart> parts)
     {
         var clothes = parts.Where(p => p.Group == Clothes).DistinctBy(p => p.Label).ToList();
@@ -285,6 +287,7 @@ public sealed class ViewerPartsMenu
         CtrlHelper.AddHoverText(help);
     }
 
+    /// <summary>The ticks of one group, such as everything of the face, with the parts inside a model below it.</summary>
     private void DrawModels(List<ViewerModelPart> models, bool withPieces)
     {
         if (models.Count < 2 && !withPieces)
@@ -315,6 +318,7 @@ public sealed class ViewerPartsMenu
             DrawSpot(piece, Numbered(used, PieceName(piece.Piece!)), piece.Piece!);
     }
 
+    /// <summary>One tick, for a whole model or a part of it.</summary>
     private void DrawSpot(Spot spot, string name, string file)
     {
         var shown = !_off.Contains(spot);

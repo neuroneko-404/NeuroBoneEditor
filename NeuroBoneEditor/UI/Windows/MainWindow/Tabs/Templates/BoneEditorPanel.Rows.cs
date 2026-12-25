@@ -5,6 +5,7 @@ using Dalamud.Interface;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
 
+/// <summary>The bone editor: this file has the rows of the table.</summary>
 public partial class BoneEditorPanel
 {
     private void CompleteBoneEditor(BoneData.BoneFamily boneFamily, BoneEditRow bone)

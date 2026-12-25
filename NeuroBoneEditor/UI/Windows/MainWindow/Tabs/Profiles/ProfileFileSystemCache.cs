@@ -7,6 +7,7 @@ using Dalamud.Interface.Utility;
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Profiles;
 
 
+/// <summary>What the list of profiles shows in each row.</summary>
 public sealed class ProfileFileSystemCache : NeuroListCache<ProfileFileSystemCache.ProfileData>
 {
     public ProfileFileSystemCache(ProfileFileSystemDrawer parent)

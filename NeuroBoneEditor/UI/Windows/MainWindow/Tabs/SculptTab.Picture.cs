@@ -169,6 +169,7 @@ public sealed partial class SculptTab
         return true;
     }
 
+    /// <summary>Waits until the picture that is being drawn is done, before its memory is given back.</summary>
     private void DisposePictures()
     {
         try
@@ -188,6 +189,7 @@ public sealed partial class SculptTab
     /// <summary>Starts a new picture when something in it changed, unless one is still being drawn. The next frame asks again.</summary>
     private bool _askedFine;
 
+    /// <summary>Asks for a new picture if anything in the view changed. While brushing it is a bit coarser, so it keeps up.</summary>
     private void AskPicture(SculptMesh mesh, int width, int height, Vector2 size, Vector3? brush, Vector3 toViewer, Vector3 brushFacing)
     {
         var detail = _painting ? StrokeDetail : 1f;
@@ -235,6 +237,7 @@ public sealed partial class SculptTab
         _drawing = Task.Run(() => Draw(scene, canvas, fine));
     }
 
+    /// <summary>Copies everything the picture needs. The drawing is in the background, while the brushes go on with the real one.</summary>
     private Scene MakeScene(SculptMesh mesh, int width, int height, float detail, Matrix4x4 view, Vector3? brush, Vector3 toViewer, Vector3 brushFacing, StillPose? still)
     {
         var body = _showUntouched ? _untouchedCopy.TakeUntouched(mesh) : _bodyCopy.Take(mesh);

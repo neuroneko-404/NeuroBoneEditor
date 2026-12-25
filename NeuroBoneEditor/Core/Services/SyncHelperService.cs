@@ -70,6 +70,7 @@ public sealed class SyncHelperService : IDisposable
     /// <summary>The file to add to the Dev Plugin Locations of Dalamud, or null when it could not be put there.</summary>
     public string? HelperFile { get; private set; }
 
+    /// <summary>Starts looking which of the plugins are there. See OnUpdate.</summary>
     public SyncHelperService(IDalamudPluginInterface pluginInterface, ICommandManager commands, IFramework framework,
         PluginConfiguration configuration, Logger logger, IClientState clientState, NeuroBoneEditorIpc ipc)
     {
@@ -131,6 +132,7 @@ public sealed class SyncHelperService : IDisposable
         SomeStayedOn = false;
     }
 
+    /// <summary>Counts the profiles that are on in Customize+ too, as those would count twice.</summary>
     public void LookAtProfilesThere()
     {
         try
@@ -149,6 +151,7 @@ public sealed class SyncHelperService : IDisposable
     private string HelperFolder
         => Path.Combine(_pluginInterface.ConfigDirectory.FullName, "sync helper");
 
+    /// <summary>Looks now and then which plugins are on (Lightless, Customize+, the helper), and works out what there is still to do.</summary>
     private void OnUpdate(IFramework _)
     {
         if (DateTime.UtcNow < _next)
@@ -273,6 +276,7 @@ public sealed class SyncHelperService : IDisposable
         }
     }
 
+    /// <summary>Shows the steps, once every start of the game and only if something has to be done.</summary>
     private void AskOnce()
     {
         var settings = _configuration.IntegrationSettings;

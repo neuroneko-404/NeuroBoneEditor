@@ -5,6 +5,7 @@ using Newtonsoft.Json;
 
 namespace NeuroBoneEditor.Features.Sculpt;
 
+/// <summary>One saved sculpt.</summary>
 public sealed class SculptPreset
 {
     public int Version { get; set; } = 1;
@@ -67,8 +68,6 @@ public sealed class SculptPreset
 /// <summary>What is remembered for the NeuroSculpt tab as a whole.</summary>
 public sealed class SculptSettings
 {
-    /// <summary>The user read the warning and made a backup.</summary>
-    public bool WarningAccepted { get; set; }
     public Guid Selected { get; set; }
 
     /// <summary>The sculpt on the character, or empty.</summary>
@@ -134,6 +133,7 @@ public sealed class SculptPresetStore
     public SculptPreset? Find(Guid id)
         => id == Guid.Empty ? null : Presets.FirstOrDefault(p => p.Id == id);
 
+    /// <summary>Makes a new sculpt with a name that is not taken yet.</summary>
     public SculptPreset Add(string name, string shape = "")
     {
         var free = name;
@@ -147,6 +147,7 @@ public sealed class SculptPresetStore
         return preset;
     }
 
+    /// <summary>Deletes a sculpt and its file. A save that is still waiting may not bring it back.</summary>
     public void Remove(SculptPreset preset)
     {
         var index = Presets.IndexOf(preset);
@@ -220,6 +221,7 @@ public sealed class SculptPresetStore
     private string FileOf(SculptPreset preset)
         => Path.Combine(_folder, $"{preset.Id}.json");
 
+    /// <summary>Reads the settings and all sculpts. A broken file is skipped, so the others are still there.</summary>
     private void Load()
     {
         try

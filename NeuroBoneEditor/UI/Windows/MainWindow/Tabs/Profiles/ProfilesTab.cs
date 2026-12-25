@@ -3,6 +3,7 @@ using NeuroBoneEditor.UI.Windows.Controls;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Profiles;
 
+/// <summary>The page Profiles: the list on the left, the selected one on the right.</summary>
 public class ProfilesTab : NeuroListLayout, ITab<MainTabType>
 {
     private readonly PluginConfiguration _configuration;

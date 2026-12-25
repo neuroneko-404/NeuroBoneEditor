@@ -167,6 +167,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             PickSpots(mesh, found, add);
     }
 
+    /// <summary>Picks a whole part, such as an ear. With add it is put with those that were picked, or taken out again.</summary>
     private void PickSpots(SculptMesh mesh, int[] found, bool add)
     {
         SetMode(true);
@@ -223,14 +224,9 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     public void DrawContent()
         => DrawPage();
 
+    /// <summary>The whole page. First takes the models that were loaded in the background.</summary>
     private void DrawPage()
     {
-        if (!Settings.WarningAccepted)
-        {
-            DrawWarning();
-            return;
-        }
-
         if (_loaded is { } loaded)
         {
             _loaded = null;
@@ -296,34 +292,6 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             DrawView();
     }
 
-    private bool _madeBackup;
-
-    /// <summary>Shown instead of the tab until the user says there is a backup.</summary>
-    private void DrawWarning()
-    {
-        using (Im.Color.Push(ImGuiColor.Text, new Vector4(1f, 0.62f, 0.62f, 1f)))
-            Im.TextWrapped("EXPERIMENTAL: be extremely careful and make a backup first!"u8);
-        Im.Line.Spacing();
-        Im.TextWrapped("Sculpting is brand new and has barely been tested in the game. It can look wrong, and it could crash your game.");
-        Im.TextWrapped("It only reads your mods and uses its own copies. Still, do not rely on that and make a backup."u8);
-        Im.Line.Spacing();
-        Im.TextWrapped("Close the game and copy these to a safe place:"u8);
-        Im.TextWrapped("1. Your Penumbra mod folder. You can find where it is in the Penumbra settings, under Root Directory."u8);
-        Im.TextWrapped("2. The pluginConfigs folder inside your XIVLauncher folder. On Windows that is %appdata%\\XIVLauncher."u8);
-        Im.Line.Spacing();
-        Im.TextWrapped("If something looks wrong: press Back to normal in this tab, or turn this plugin off. Then your normal body comes back."u8);
-        Im.Line.Spacing();
-        CtrlHelper.Checkbox("I made a backup, and I know this is experimental", ref _madeBackup);
-        using (Im.Disabled(!_madeBackup))
-        {
-            if (NeuroStyle.Button("Open NeuroSculpt", "acceptWarning", NeuroStyle.Action, new Vector2(220f * ImGuiHelpers.GlobalScale, NeuroStyle.TallButton)))
-            {
-                Settings.WarningAccepted = true;
-                _store.SaveSettings();
-            }
-        }
-    }
-
     private static Vector2 WideButton(int perRow)
         => new((Im.ContentRegion.Available.X - Im.Style.ItemSpacing.X * (perRow - 1)) / perRow, 0);
 
@@ -347,6 +315,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         CtrlHelper.AddHoverText("Off: only the buttons most people need.\nOn: shows everything, such as the limit of the brushes.\n\nNew here? Leave it off. You can switch at any time and nothing gets lost.");
     }
 
+    /// <summary>The brushes, or moving a whole part.</summary>
     private void DrawBrush()
     {
         if (!NeuroStyle.Fold(_configuration, "sculpt.brush", "Brush", string.Empty, NeuroStyle.Selected))
@@ -425,6 +394,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
     }
 
+    /// <summary>The two buttons next to Protect: the other way round, and nothing protected.</summary>
     private void DrawProtectButtons(Vector2 tile)
     {
         using var busy = Im.Disabled(_loading || _painting || _mesh == null);
@@ -451,6 +421,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private static bool MovesByDistance(SculptTool tool)
         => tool is SculptTool.PullOut or SculptTool.PushIn or SculptTool.Puff or SculptTool.Crease;
 
+    /// <summary>The sliders of the picked brush.</summary>
     private void DrawBrushSettings()
     {
         Settings.BrushSize = DrawSlider("Size", "##size", Settings.BrushSize, $"{Settings.BrushSize:F0} mm", 5f, 250f, "How big the brush is. The circle in the view shows it.\nHigher: changes a wide area softly.\nLower: only changes a small detail.");
@@ -519,6 +490,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         }
     }
 
+    /// <summary>What the view shows.</summary>
     private void DrawParts()
     {
         if (!NeuroStyle.Fold(_configuration, "sculpt.view", "View", string.Empty, NeuroStyle.View))
@@ -548,6 +520,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
     private long _savedAt = -10000;
 
+    /// <summary>The saved sculpts: picking, renaming and the menu.</summary>
     private void DrawPresets()
     {
         if (!NeuroStyle.Fold(_configuration, "sculpt.preset", "Sculpt preset", string.Empty, NeuroStyle.Clipboard))
@@ -595,6 +568,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             Im.TextWrapped("Just start painting. Your first sculpt is made for you."u8);
     }
 
+    /// <summary>What can be done with sculpts: new, copy, delete.</summary>
     private void DrawPresetMenu(SculptPreset? selected)
     {
         using var menu = Im.Popup.Begin("##sculptmore"u8);
@@ -675,6 +649,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             Im.TextWrapped($"{_live.Status}");
     }
 
+    /// <summary>The extra settings for the sculpt on the character in the game.</summary>
     private void DrawLive()
     {
         if (!Settings.Advanced || !NeuroStyle.Fold(_configuration, "sculpt.live", "On my character", string.Empty, NeuroStyle.Selected))
@@ -815,6 +790,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     // A sculpt that is being opened in the background. No brush can be used meanwhile, the same as when the body is loading.
     private (Guid Preset, Task<Vector3[]> Offsets)? _opening;
 
+    /// <summary>Puts the picked sculpt on the body in the view. If that was already done in the background, that one is used.</summary>
     private void OpenPreset()
     {
         _openPreset = _store.Selected?.Id ?? Guid.Empty;
@@ -988,6 +964,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             (_drawFailed, _message) = (false, string.Empty);
     }
 
+    /// <summary>The right side: the buttons above the view, and the view itself.</summary>
     private void DrawView()
     {
         var scale = ImGuiHelpers.GlobalScale;
@@ -1071,6 +1048,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         _textBelow = Im.Cursor.ScreenPosition.Y - max.Y;
     }
 
+    /// <summary>The view with everything the mouse does in it: brushing, picking, turning, moving and zooming. It shows the last picture that is done, and asks for the next one.</summary>
     private void DrawScene(SculptMesh mesh, Vector2 min, Vector2 max, Vector2 mouse, Vector2 delta, bool hovered, bool pressed)
     {
         TakePicture();
@@ -1264,6 +1242,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         dl.Text(at + new Vector2(least + bar.X + 8f * scale, 0f), text, $"moves most");
     }
 
+    /// <summary>The mouse went down on the body: everything until it goes up is one step for undo.</summary>
     private void StartStroke(SculptMesh mesh, Vector3 hit, SculptGroup groups)
     {
         _painting = true;
@@ -1284,6 +1263,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         _grown = Vector3.One;
     }
 
+    /// <summary>Moves, turns or sizes with the gizmo. The total since the start of the drag is what counts, so nothing adds up wrongly.</summary>
     private void DragGizmo(SculptMesh mesh, Vector2 delta)
     {
         var to = _gizmo.Drag(new BonePose(_grabMove, Quaternion.Identity, _grown), delta, _scale);
@@ -1347,6 +1327,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private Template? PickedTemplate()
         => Settings.ViewTemplate == Guid.Empty ? null : _templates.GetTemplate(Settings.ViewTemplate);
 
+    /// <summary>Which template the body in the view has: the one that is on, none, or another one.</summary>
     private void DrawTemplateMenu()
     {
         using var menu = Im.Popup.Begin("##viewtemplate"u8);
@@ -1390,6 +1371,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private VitruvianFrame? FrameNow(SculptMesh mesh)
         => _viewPose == ViewerPose.Vitruvian && _configuration.EditorConfiguration.ShowPerfectFrame ? _guide.Frame(mesh, StillNow(), _poseNodes, _edits) : null;
 
+    /// <summary>The poses the view can show the body in.</summary>
     private void DrawStillPoseMenu()
     {
         using var menu = Im.Popup.Begin("##stillpose"u8);
@@ -1426,6 +1408,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         CtrlHelper.AddHoverText("Untick this to hide them and keep the pose.");
     }
 
+    /// <summary>One step of a stroke with the picked brush.</summary>
     private void Paint(SculptMesh mesh, Vector3? hit, Vector2 delta, in Matrix4x4 back, Vector3 toViewer, SculptGroup groups)
     {
         var limit = Settings.Limit * 0.001f;
@@ -1489,6 +1472,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         return new Vector3(-sinY * cosP, sinP, cosY * cosP);
     }
 
+    /// <summary>Puts the view so that the whole body fits in it.</summary>
     private void Frame(SculptMesh mesh, Vector2 size)
     {
         _frame = false;

@@ -38,6 +38,7 @@ public sealed class SyncHelperWindow : LunaWindow, IDisposable
     private void OnSetupNeeded()
         => IsOpen = true;
 
+    /// <summary>What to do so friends see your body in Lightless, or that it is done.</summary>
     public override void Draw()
     {
         if (!_helper.Done)
@@ -134,6 +135,7 @@ public sealed class SyncHelperWindow : LunaWindow, IDisposable
     // Customize+ is not in the list of Dalamud itself, so not everyone finds it there.
     private const string CustomizePlusLink = "https://raw.githubusercontent.com/Aether-Tools/DalamudPlugins/main/repo.json";
 
+    /// <summary>The step to install Customize+, which Lightless looks for.</summary>
     private void DrawInstallCustomizePlus()
     {
         Im.TextWrapped("Almost done: Customize+ is not installed yet."u8);
@@ -180,6 +182,7 @@ public sealed class SyncHelperWindow : LunaWindow, IDisposable
             _helper.UseCustomizePlus(false);
     }
 
+    /// <summary>All is on. Warns when profiles are on in Customize+ too.</summary>
     private void DrawWithCustomizePlus()
     {
         Im.TextWrapped("Done, it is on. Customize+ stays on, and Neuro Bone Editor makes the body shapes."u8);
@@ -207,6 +210,7 @@ public sealed class SyncHelperWindow : LunaWindow, IDisposable
         DrawWithoutCustomizePlus();
     }
 
+    /// <summary>The steps for the helper file, for those who do not want Customize+ on.</summary>
     private void DrawHelperSteps()
     {
         if (_helper.HelperFile is not { } file)

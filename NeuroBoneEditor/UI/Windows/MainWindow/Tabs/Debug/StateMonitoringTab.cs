@@ -17,6 +17,7 @@ using System.Numerics;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Debug;
 
+/// <summary>For developers: shows all profiles, templates and characters as they are in the memory.</summary>
 public class StateMonitoringTab : ITab<MainTabType>
 {
     private readonly ProfileManager _profileManager;

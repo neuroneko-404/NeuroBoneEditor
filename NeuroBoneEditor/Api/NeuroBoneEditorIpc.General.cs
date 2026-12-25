@@ -2,6 +2,7 @@
 
 namespace NeuroBoneEditor.Api;
 
+/// <summary>What other plugins can ask: this file has the version and whether the plugin works.</summary>
 public partial class NeuroBoneEditorIpc
 {
     private readonly (int Breaking, int Feature) _apiVersion = (6, 4);

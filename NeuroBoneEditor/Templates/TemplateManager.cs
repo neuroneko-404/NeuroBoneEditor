@@ -8,6 +8,7 @@ using Newtonsoft.Json.Linq;
 
 namespace NeuroBoneEditor.Templates;
 
+/// <summary>All templates: making, changing, saving and deleting them. How they are saved has to stay the same as in Customize+.</summary>
 public class TemplateManager : IDisposable
 {
     private readonly SaveService _saveService;

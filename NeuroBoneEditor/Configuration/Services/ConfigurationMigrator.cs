@@ -7,6 +7,7 @@ using Newtonsoft.Json.Linq;
 
 namespace NeuroBoneEditor.Configuration.Services;
 
+/// <summary>Brings old settings up to date when the plugin starts.</summary>
 public class ConfigurationMigrator
 {
     private readonly MessageService _messageService; //we can't use popups here since they rely on PluginConfiguration and using them here hangs plugin loading

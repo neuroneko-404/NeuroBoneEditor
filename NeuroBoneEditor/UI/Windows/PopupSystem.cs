@@ -5,6 +5,7 @@ using WindowSizeConstraints = Dalamud.Interface.Windowing.WindowSizeConstraints;
 
 namespace NeuroBoneEditor.UI.Windows;
 
+/// <summary>The questions and messages in the middle of the screen. Their texts are in the .Messages file.</summary>
 public partial class PopupSystem : LunaWindow
 {
     private const WindowFlags PopupWindowFlags = WindowFlags.NoResize | WindowFlags.NoMove | WindowFlags.NoSavedSettings;

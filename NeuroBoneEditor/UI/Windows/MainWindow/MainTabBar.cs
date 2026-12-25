@@ -5,6 +5,7 @@ using NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow;
 
+/// <summary>All pages of the window.</summary>
 public sealed class MainTabBar : TabBar<MainTabType>
 {
     public readonly SettingsTab Settings;

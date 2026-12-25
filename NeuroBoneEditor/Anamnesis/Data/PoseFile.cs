@@ -3,6 +3,7 @@ using System.Globalization;
 
 namespace NeuroBoneEditor.Anamnesis.Data;
 
+/// <summary>A pose file of Anamnesis, as it is in the file.</summary>
 [Serializable]
 public class PoseFile
 {

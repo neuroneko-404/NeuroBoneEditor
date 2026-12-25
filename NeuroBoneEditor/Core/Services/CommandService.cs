@@ -12,6 +12,7 @@ using Dalamud.Plugin.Services;
 
 namespace NeuroBoneEditor.Core.Services;
 
+/// <summary>The commands in the chat.</summary>
 public class CommandService : IDisposable
 {
     private readonly ProfileManager _profileManager;

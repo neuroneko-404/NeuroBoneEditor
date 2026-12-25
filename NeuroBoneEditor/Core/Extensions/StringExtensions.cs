@@ -2,6 +2,7 @@
 
 namespace NeuroBoneEditor.Core.Extensions;
 
+/// <summary>Short helpers for texts.</summary>
 internal static class StringExtensions
 {
     /// <summary>

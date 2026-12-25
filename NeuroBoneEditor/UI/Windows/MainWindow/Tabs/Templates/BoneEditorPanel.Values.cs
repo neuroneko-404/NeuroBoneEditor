@@ -104,6 +104,7 @@ public partial class BoneEditorPanel
         _dotUntil = Environment.TickCount64 + MarksRest;
     }
 
+    /// <summary>The numbers of the picked bone, over the view.</summary>
     private void DrawValuesPanel(Vector2 min, Vector2 max)
     {
         if (string.IsNullOrEmpty(_viewSelected))
@@ -162,6 +163,7 @@ public partial class BoneEditorPanel
         return _isMirrorModeEnabled && bone.Basis?.TwinBone != null && name.EndsWith(" Left") ? name[..^5] + " (both sides)" : name;
     }
 
+    /// <summary>The sliders of position, rotation or scale of a bone.</summary>
     private void DrawBoneValues(BoneEditRow bone)
     {
         var codename = bone.BoneCodeName;

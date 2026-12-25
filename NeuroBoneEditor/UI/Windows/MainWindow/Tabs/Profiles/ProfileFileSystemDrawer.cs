@@ -10,6 +10,7 @@ using Dalamud.Plugin.Services;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Profiles;
 
+/// <summary>The list of profiles with its buttons.</summary>
 public sealed class ProfileFileSystemDrawer : FileSystemDrawer<ProfileFileSystemCache.ProfileData>, IDisposable
 {
     internal readonly ProfileChanged ProfileChanged;

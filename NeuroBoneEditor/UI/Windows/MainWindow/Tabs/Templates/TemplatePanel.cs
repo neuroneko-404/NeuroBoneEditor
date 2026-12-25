@@ -8,6 +8,7 @@ using Dalamud.Interface.Utility;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
 
+/// <summary>The page of the selected template.</summary>
 public class TemplatePanel : IPanel, IDisposable
 {
     private readonly TemplateFileSystem _fileSystem;

@@ -15,6 +15,7 @@ using Dalamud.Interface.Utility;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
 
+/// <summary>The bone editor. The class is cut in files: this one starts and stops it, the others have the part they are named after.</summary>
 public partial class BoneEditorPanel
 {
     private static readonly Vector4 AxisXHeaderColor = new(0.80f, 0.28f, 0.28f, 0.32f);

@@ -75,6 +75,7 @@ public sealed class CollectionFiles
         return result;
     }
 
+    /// <summary>Adds the files of a mod with these options. The first one that has a file wins, so the most important mod goes first.</summary>
     private void Add(string folder, IReadOnlyDictionary<string, List<string>> chosen)
     {
         var (always, groups) = Open(folder);
@@ -137,6 +138,7 @@ public sealed class CollectionFiles
         return picked;
     }
 
+    /// <summary>Adds the files and swaps of one option.</summary>
     private void AddData(string folder, JObject option)
     {
         foreach (var file in (option["Files"] as JObject)?.Properties() ?? [])

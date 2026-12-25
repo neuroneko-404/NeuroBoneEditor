@@ -34,8 +34,7 @@ Questions are answered in the [FAQ](docs/FAQ.md).
 ### How is Neuro Bone Editor different from Customize+?
 Customize+ changes bones with a list of numbers. Neuro Bone Editor is built on it and adds a 3D view you can click and drag in, brushes that change the shape of the model itself, and presets that link with your other plugins.
 
-Sculpting is experimental, so back up your mods first.
-
+Sculpting never changes your mods: it uses its own copies.
 
 ## Based on Customize+
 Neuro Bone Editor is a modified version (fork) of [Customize+](https://github.com/Aether-Tools/CustomizePlus) 2.2.1.3 by [Risa](https://github.com/RisaDev/) and contributors. It is not made or supported by the Customize+ team, so please do not ask them for help with it.

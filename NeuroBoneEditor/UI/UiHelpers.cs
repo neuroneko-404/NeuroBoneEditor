@@ -3,6 +3,7 @@ using Dalamud.Interface.Utility;
 
 namespace NeuroBoneEditor.UI;
 
+/// <summary>Small parts for windows, from Customize+.</summary>
 public static class UiHelpers
 {
     /// <summary> Vertical spacing between groups. </summary>

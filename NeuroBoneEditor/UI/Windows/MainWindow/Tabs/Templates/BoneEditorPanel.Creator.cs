@@ -8,6 +8,7 @@ using Dalamud.Interface;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
 
+/// <summary>The bone editor: this file has the page with sliders for each body part.</summary>
 public partial class BoneEditorPanel
 {
     private static readonly string[] CreatorPartNames = { "Face", "Eyes", "Ears", "Hair", "Body", "Chest", "Arms", "Legs", "Tail" };
@@ -48,6 +49,7 @@ public partial class BoneEditorPanel
         return clicked && !IsEditorActive;
     }
 
+    /// <summary>The bones of one part of the body with a slider each, without the 3D view.</summary>
     private void DrawCreator()
     {
         if (!_isUnlocked)
@@ -118,6 +120,7 @@ public partial class BoneEditorPanel
         }
     }
 
+    /// <summary>The sliders of one bone.</summary>
     private void DrawCreatorRow(BoneEditRow bone)
     {
         var codename = bone.BoneCodeName;

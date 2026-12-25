@@ -3,6 +3,7 @@ using Newtonsoft.Json.Linq;
 
 namespace NeuroBoneEditor.Core.Services;
 
+/// <summary>Copying from Customize+: this file looks which profiles are on there.</summary>
 public static partial class CustomizePlusImport
 {
     /// <summary>

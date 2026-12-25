@@ -5,6 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace NeuroBoneEditor.Profiles;
 
+/// <summary>Saves the folders of the list of profiles.</summary>
 public sealed class ProfileFileSystemSaver(LunaLogger log, BaseFileSystem fileSystem, SaveService saveService, ProfileManager profileManager)
     : FileSystemSaver<SaveService, FilenameService>(log, fileSystem, saveService)
 {

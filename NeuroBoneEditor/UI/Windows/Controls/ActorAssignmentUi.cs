@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 
 namespace NeuroBoneEditor.UI.Windows.Controls;
 
+/// <summary>The fields to pick a character for a profile.</summary>
 public class ActorAssignmentUi
 {
     private readonly ActorManager _actorManager;

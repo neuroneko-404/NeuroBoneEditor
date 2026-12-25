@@ -16,6 +16,7 @@ using Penumbra.GameData.Interop;
 
 namespace NeuroBoneEditor.Armatures.Services;
 
+/// <summary>Puts the changes of the profiles on the bones of the characters, every frame. The heart of the plugin, from Customize+.</summary>
 public unsafe sealed class ArmatureManager : IDisposable
 {
     private readonly ProfileManager _profileManager;

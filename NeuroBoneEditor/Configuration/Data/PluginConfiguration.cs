@@ -13,6 +13,7 @@ using ErrorEventArgs = Newtonsoft.Json.Serialization.ErrorEventArgs;
 
 namespace NeuroBoneEditor.Configuration.Data;
 
+/// <summary>All settings. They are saved by these names, so renaming one loses it for everyone.</summary>
 [Serializable]
 public class PluginConfiguration : IPluginConfiguration, ISavable
 {

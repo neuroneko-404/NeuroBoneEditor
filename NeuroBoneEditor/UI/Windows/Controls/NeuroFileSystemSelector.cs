@@ -2,6 +2,7 @@ using Dalamud.Interface;
 
 namespace NeuroBoneEditor.UI.Windows.Controls;
 
+/// <summary>A list with folders, for templates and profiles.</summary>
 public abstract class NeuroFileSystemSelector<T, TState> : FileSystemDrawer<NeuroFileSystemSelector<T, TState>.NodeCache>, IDisposable
     where T : class, IFileSystemValue<T>
 {
@@ -12,6 +13,7 @@ public abstract class NeuroFileSystemSelector<T, TState> : FileSystemDrawer<Neur
     private bool _defaultExpansionApplied;
     private T? _lastSelection;
 
+    /// <summary>The filter and the list need each other, so the filter is made first and gets the list afterwards.</summary>
     protected NeuroFileSystemSelector(MessageService messager, BaseFileSystem fileSystem, string id)
         : this(messager, fileSystem, id, new SelectorFilter())
     { }
@@ -101,6 +103,7 @@ public abstract class NeuroFileSystemSelector<T, TState> : FileSystemDrawer<Neur
     protected virtual bool ChangeFilter(string filterValue)
         => true;
 
+    /// <summary>For popups of the list itself. Nothing here; a list can add its own.</summary>
     protected virtual void DrawPopups()
     { }
 
@@ -240,6 +243,7 @@ public abstract class NeuroFileSystemSelector<T, TState> : FileSystemDrawer<Neur
                 node.Dirty = true;
         }
 
+        /// <summary>Selects on letting the mouse go and not on pressing it, so dragging does not select.</summary>
         public override void HandleSelection(IFileSystemNode node, bool selectFolders)
         {
             if (!Im.Mouse.IsReleased(MouseButton.Left) || Im.DragDrop.PeekPayload().Valid || !Im.Item.Hovered())
@@ -254,6 +258,7 @@ public abstract class NeuroFileSystemSelector<T, TState> : FileSystemDrawer<Neur
             base.HandleSelection(node, selectFolders);
         }
 
+        /// <summary>Updates the rows that changed, and the order if that is needed.</summary>
         protected override bool UpdateTreeList()
         {
             foreach (var (node, cache) in AllNodes)
@@ -309,6 +314,7 @@ public abstract class NeuroFileSystemSelector<T, TState> : FileSystemDrawer<Neur
             return _selector?.WouldShow(dataNode.Node, out _) ?? true;
         }
 
+        /// <summary>The search field. True if the search changed.</summary>
         public bool DrawFilter(ReadOnlySpan<byte> label, Vector2 availableRegion)
         {
             Im.Item.SetNextWidth(availableRegion.X);

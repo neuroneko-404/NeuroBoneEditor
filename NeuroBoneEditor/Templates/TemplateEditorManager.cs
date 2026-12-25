@@ -11,6 +11,7 @@ using Penumbra.GameData.Actors;
 
 namespace NeuroBoneEditor.Templates;
 
+/// <summary>Editing a template: what is changed is shown on a character, and only saved at the end.</summary>
 public class TemplateEditorManager : IDisposable
 {
     private readonly TemplateChanged _event;

@@ -13,6 +13,7 @@ using Dalamud.Plugin.Services;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
 
+/// <summary>The bone editor: this file has the body in the 3D view.</summary>
 public partial class BoneEditorPanel
 {
     private IDalamudPluginInterface? _modelPi;
@@ -36,6 +37,7 @@ public partial class BoneEditorPanel
 
     private readonly ViewerPartsMenu _partsMenu = new();
 
+    /// <summary>Loads the models in the background when the character changed. Can be called every frame.</summary>
     private void LoadModelsIfNeeded(nint address)
     {
         if (_modelsFailed)

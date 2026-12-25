@@ -9,6 +9,7 @@ using Dalamud.Interface;
 
 namespace NeuroBoneEditor.UI.Windows.Controls;
 
+/// <summary>The line that says if something is wrong with the plugin.</summary>
 public class PluginStateBlock
 {
     private readonly BoneEditorPanel _boneEditorPanel;

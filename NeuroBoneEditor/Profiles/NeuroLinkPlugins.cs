@@ -37,6 +37,7 @@ public sealed class NeuroLinkPlugins(IDalamudPluginInterface pi, Logger logger)
     private readonly Dictionary<Guid, (uint Icon, string Title)> _icons = new();
     private readonly Dictionary<Guid, List<(uint Icon, string Title)>> _presetIcons = new();
 
+    /// <summary>Asks the other plugins for their lists: titles, moodles and so on. One that is not there only gets a note.</summary>
     public void Refresh(IPlayerCharacter? player)
     {
         _icons.Clear();
@@ -129,6 +130,7 @@ public sealed class NeuroLinkPlugins(IDalamudPluginInterface pi, Logger logger)
     private static string PathOr(string path, string title)
         => string.IsNullOrWhiteSpace(path) ? title : path;
 
+    /// <summary>Fills one list. Returns a note if the plugin is not there or did not answer.</summary>
     private string Load(List<(Guid Id, string Name)> list, Func<string> load)
     {
         list.Clear();
@@ -148,6 +150,7 @@ public sealed class NeuroLinkPlugins(IDalamudPluginInterface pi, Logger logger)
     public static Guid TitleId(string data)
         => data.Length == 0 ? Guid.Empty : new Guid(MD5.HashData(Encoding.UTF8.GetBytes(data)));
 
+    /// <summary>The text of a title as it is saved in a preset.</summary>
     public static string TitleName(string data)
     {
         if (data.Length == 0)

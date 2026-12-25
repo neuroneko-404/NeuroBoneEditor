@@ -15,6 +15,7 @@ public partial class NeuroLinkTab
 
     private (string Data, string Text, bool IsAbove, Vector4 Color, Vector4? Glow) _title = (string.Empty, string.Empty, false, Vector4.One, null);
 
+    /// <summary>Shows the name with the title and moodles of the preset over the view, about as they look in the game.</summary>
     private void DrawNameplate(NeuroPreset preset, Vector2 min, Vector2 max)
     {
         var scale = ImGuiHelpers.GlobalScale;
@@ -52,6 +53,7 @@ public partial class NeuroLinkTab
 
     private static readonly Vector2[] Around = [new(-1, 0), new(1, 0), new(0, -1), new(0, 1), new(-1, -1), new(1, 1), new(-1, 1), new(1, -1)];
 
+    /// <summary>The pictures of the moodles in a row.</summary>
     private void DrawMoodles(List<(uint Icon, string Title)> icons, Vector2 at, float scale)
     {
         var textures = (ITextureProvider?)((IServiceProvider)_pi).GetService(typeof(ITextureProvider));

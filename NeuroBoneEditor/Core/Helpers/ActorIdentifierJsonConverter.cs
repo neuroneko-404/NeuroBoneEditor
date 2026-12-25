@@ -4,6 +4,7 @@ using Penumbra.GameData.Actors;
 
 namespace NeuroBoneEditor.Core.Helpers;
 
+/// <summary>Saves which character a profile is for.</summary>
 internal sealed class ActorIdentifierJsonConverter : JsonConverter<ActorIdentifier>
 {
     public override ActorIdentifier ReadJson(JsonReader reader, Type objectType, ActorIdentifier existingValue, bool hasExistingValue, Newtonsoft.Json.JsonSerializer serializer)

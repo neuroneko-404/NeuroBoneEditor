@@ -6,6 +6,7 @@ using FFXIVClientStructs.Havok.Common.Base.Math.Vector;
 
 namespace NeuroBoneEditor.Core.Extensions;
 
+/// <summary>Short helpers for the bones of the game.</summary>
 internal static class TransformExtensions
 {
     public static bool Equals(this hkQsTransformf first, hkQsTransformf second)

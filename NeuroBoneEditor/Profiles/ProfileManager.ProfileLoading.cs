@@ -11,6 +11,7 @@ using Penumbra.String;
 
 namespace NeuroBoneEditor.Profiles;
 
+/// <summary>All profiles: this file reads them, also those of older versions. How they are saved has to stay the same as in Customize+.</summary>
 public partial class ProfileManager : IDisposable
 {
     public void LoadProfiles()

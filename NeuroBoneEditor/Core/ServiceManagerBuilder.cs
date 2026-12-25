@@ -33,6 +33,7 @@ using Penumbra.GameData.Structs;
 
 namespace NeuroBoneEditor.Core;
 
+/// <summary>Makes every service and page, once. Something new has to be added here.</summary>
 public static class ServiceManagerBuilder
 {
     public static ServiceManager CreateProvider(IDalamudPluginInterface pi, Logger logger)

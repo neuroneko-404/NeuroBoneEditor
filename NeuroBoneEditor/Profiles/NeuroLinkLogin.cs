@@ -21,6 +21,7 @@ public sealed class NeuroLinkLogin : IDisposable
     private long _seenAt;
     private long _nextLook;
 
+    /// <summary>Listens for logging in.</summary>
     public NeuroLinkLogin(IClientState clientState, IPlayerState playerState, IObjectTable objects, IFramework framework, NeuroPresetStore store,
         NeuroLinkApplier applier, Logger logger)
     {
@@ -50,6 +51,7 @@ public sealed class NeuroLinkLogin : IDisposable
     private void OnLogout(int type, int code)
         => _waiting = false;
 
+    /// <summary>After logging in: waits until the character and the other plugins are ready, and puts on the preset of this character.</summary>
     private void OnUpdate(IFramework framework)
     {
         if (!_waiting)

@@ -3,6 +3,7 @@ using Dalamud.Utility;
 
 namespace NeuroBoneEditor.Core.Helpers;
 
+/// <summary>Small controls that are used in many places.</summary>
 public static class CtrlHelper
 {
     /// <summary>

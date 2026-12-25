@@ -5,12 +5,14 @@ using Dalamud.Interface;
 
 namespace NeuroBoneEditor.UI;
 
+/// <summary>All windows of the plugin, and the buttons in the plugin list that open them.</summary>
 public class NeuroWindowSystem : IDisposable, IUiService
 {
     private readonly IUiBuilder _uiBuilder;
     private readonly MainWindow _mainWindow;
     private readonly WindowSystem _windowSystem;
 
+    /// <summary>Adds all windows. Dispose has to take them away again.</summary>
     public NeuroWindowSystem(
         WindowSystem windowSystem,
         IUiBuilder uiBuilder,

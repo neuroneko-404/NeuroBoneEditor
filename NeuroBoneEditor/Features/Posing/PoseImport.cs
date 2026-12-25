@@ -19,6 +19,7 @@ public readonly record struct PoseBoneEdit(Vector3 Translation, Vector3 Rotation
 /// <summary>Turns a .pose file of Anamnesis, Brio or Ktisis into the bone edits that put a character in that pose.</summary>
 public static class PoseImport
 {
+    /// <summary>Reads the bones from a pose file. Throws with a simple explanation if it is no pose.</summary>
     public static Dictionary<string, BonePose> Read(string text)
     {
         var bones = new Dictionary<string, BonePose>();
@@ -39,6 +40,7 @@ public static class PoseImport
         return bones;
     }
 
+    /// <summary>Reads numbers with commas in between. Null if there are not as many as there should be.</summary>
     private static float[]? Numbers(JToken? token, int count)
     {
         if (token is not { Type: JTokenType.String })

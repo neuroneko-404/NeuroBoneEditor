@@ -39,6 +39,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
     private bool _refresh;
     private long _lastDrawn = long.MinValue / 2;
 
+    /// <summary>Only remembers what it needs. The lists are asked for when the page is opened.</summary>
     public NeuroLinkTab(ProfileManager profileManager, NeuroPresetStore store, NeuroLinkPlugins plugins, NeuroLinkCamera camera, SculptPresetStore sculpts, NeuroLinkApplier applier, IPlayerState playerState, IObjectTable objectTable, IDalamudPluginInterface pi, Templates.BoneEditorPanel body, LookModels look)
     {
         _body = body;
@@ -63,6 +64,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
     private static float ButtonHeight
         => Im.Style.FrameHeight * 1.4f;
 
+    /// <summary>The page: the list of presets on the left, and the picked one on the right.</summary>
     public void DrawContent()
     {
         // Opening the tab picks up designs and collections made in the meantime.
@@ -100,6 +102,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
     private ulong Character
         => _playerState.IsLoaded ? _playerState.ContentId : 0;
 
+    /// <summary>The search, the quick filters and the presets.</summary>
     private void DrawList()
     {
         Im.Item.SetNextWidthFull();
@@ -128,6 +131,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
             Im.TextWrapped($"{_copied}");
     }
 
+    /// <summary>The presets in their folders. While searching, folders without a result are left out.</summary>
     private void DrawRows()
     {
         var shown = _store.Presets.Select((p, i) => (Preset: p, Index: i))
@@ -180,6 +184,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
         }
     }
 
+    /// <summary>One preset in the list.</summary>
     private void DrawRow(NeuroPreset preset, int index, bool atLogin, int depth)
     {
         var name = string.IsNullOrWhiteSpace(preset.Name) ? "(no name)" : preset.Name;
@@ -223,6 +228,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
             Im.TextWrapped("Dynamic Bridge is still turned on and can change your look again after NeuroLink did. Turn it off in the plugin list, so only one of them does it."u8);
     }
 
+    /// <summary>Everything that is linked in a preset, and the button to put it on.</summary>
     private void DrawPreset(NeuroPreset preset)
     {
         // Fields remember what is typed in them by this ID, so every preset needs its own.
@@ -312,7 +318,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
         // Does the same as no sculpt, so it is only there for presets that already have it.
         if (preset.SculptId == NeuroPreset.NoSculpt)
             sculpts.Insert(0, (NeuroPreset.NoSculpt, "(take the sculpt off)"));
-        if (DrawLink("NeuroSculpt", _sculpts.Settings.WarningAccepted ? "Your skin, from a sculpt" : "Open the NeuroSculpt tab first", NeuroStyle.View,
+        if (DrawLink("NeuroSculpt", "Your skin, from a sculpt", NeuroStyle.View,
                 sculpts, preset.SculptId, out var sculptId, none: "(no sculpt)"))
         {
             preset.SculptId = sculptId;
@@ -444,6 +450,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
         return changed;
     }
 
+    /// <summary>One block of the preset, with a colored line in front that says what kind it is.</summary>
     private static void DrawBar(string title, string source, Vector4 color, Action content)
     {
         var scale = ImGuiHelpers.GlobalScale;
@@ -468,6 +475,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
         Im.Line.Spacing();
     }
 
+    /// <summary>A list to pick one thing from. Something that is not there any more keeps its saved name. True if another one was picked.</summary>
     private bool PickFrom(ReadOnlySpan<byte> label, IReadOnlyList<(Guid Id, string Name)> items, Guid current, out Guid picked, string? savedName, string none = NotPicked)
     {
         picked = current;
@@ -511,6 +519,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
         return changed;
     }
 
+    /// <summary>Asks all other plugins again what there is.</summary>
     private void RefreshLists()
     {
         _status = string.Empty;

@@ -2,6 +2,7 @@ using NeuroBoneEditor.Core.Data;
 
 namespace NeuroBoneEditor.Templates;
 
+/// <summary>How all bones were at one moment, for undo.</summary>
 internal sealed class TemplateEditorSnapshot : IEquatable<TemplateEditorSnapshot>
 {
     public IReadOnlyDictionary<string, BoneTransformState> Bones { get; }

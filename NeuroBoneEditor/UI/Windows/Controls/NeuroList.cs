@@ -81,6 +81,7 @@ public static class NeuroList
         }
     }
 
+    /// <summary>Keeps room for one row and draws its background. Says whether it was clicked and where it is.</summary>
     private static (bool Clicked, Rectangle Bounds) Space(string id, int depth, bool selected)
     {
         var scale = ImGuiHelpers.GlobalScale;
@@ -98,6 +99,7 @@ public static class NeuroList
         return (clicked, bounds);
     }
 
+    /// <summary>The name on the left and the information on the right. A name that is too long is cut off.</summary>
     public static void Texts(Rectangle bounds, float lead, string name, Vector4 nameColor, string info, Vector4 infoColor, bool selected)
     {
         var scale = ImGuiHelpers.GlobalScale;

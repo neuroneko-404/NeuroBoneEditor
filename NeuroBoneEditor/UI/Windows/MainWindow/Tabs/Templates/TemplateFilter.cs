@@ -4,6 +4,7 @@ using NeuroBoneEditor.UI.Windows.Controls;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
 
+/// <summary>The search of the list of templates.</summary>
 public sealed class TemplateFilter : TokenizedFilter<TemplateFilterTokenType, TemplateFileSystemCache.TemplateData, TemplateFilterToken>,
     IFileSystemFilter<TemplateFileSystemCache.TemplateData>, IQuickFilter, IUiService
 {

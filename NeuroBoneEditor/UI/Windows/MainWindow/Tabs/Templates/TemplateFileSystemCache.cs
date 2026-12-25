@@ -9,6 +9,7 @@ using Dalamud.Interface.Utility;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
 
+/// <summary>What the list of templates shows in each row.</summary>
 public sealed class TemplateFileSystemCache : NeuroListCache<TemplateFileSystemCache.TemplateData>
 {
     public TemplateFileSystemCache(TemplateFileSystemDrawer parent)

@@ -13,6 +13,7 @@ public sealed class SculptGuide
     private StillPose? _frameOf;
     private VitruvianFrame? _frame;
 
+    /// <summary>Looks for the ground and the top of the head again, but only if the body or what it wears changed.</summary>
     private void Read(SculptMesh mesh)
     {
         if (_of == mesh.Models)

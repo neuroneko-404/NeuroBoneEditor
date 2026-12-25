@@ -12,6 +12,7 @@ using Dalamud.Interface.Utility;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
 
+/// <summary>The bone editor: this file has the whole page, and the question when closing with changes.</summary>
 public partial class BoneEditorPanel
 {
     /// <param name="template">The one that is open.</param>

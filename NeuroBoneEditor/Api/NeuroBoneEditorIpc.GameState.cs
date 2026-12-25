@@ -3,6 +3,7 @@ using ECommonsLite.EzIpcManager;
 
 namespace NeuroBoneEditor.Api;
 
+/// <summary>What other plugins can ask: this file has everything about the state of the game. The names are those of Customize+, so do not change them.</summary>
 public partial class NeuroBoneEditorIpc
 {
     /// <summary>

@@ -141,6 +141,7 @@ public sealed class PoseGizmo
         return -1;
     }
 
+    /// <summary>Which handle of the gizmo is under the mouse, and along which line on the screen it is dragged.</summary>
     private int HandleAt(Vector2 mouse, out Vector2 tangent)
     {
         var scale = ImGuiHelpers.GlobalScale;
@@ -177,6 +178,7 @@ public sealed class PoseGizmo
         return best;
     }
 
+    /// <summary>Draws the gizmo over the picture, with the handle under the mouse lit up.</summary>
     public void Draw(Vector2 mouse, bool hovered, bool usable)
     {
         var dl = Im.Window.DrawList;

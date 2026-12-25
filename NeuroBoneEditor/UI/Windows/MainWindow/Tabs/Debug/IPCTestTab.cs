@@ -15,6 +15,7 @@ using Penumbra.GameData.Structs;
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Debug;
 
 //todo: buttons for Profile.EnableTemplateByUniqueId, Profile.DisableTemplateByUniqueId, Profile.SetPriorityByUniqueId
+/// <summary>For developers: tries what other plugins can ask.</summary>
 public class IPCTestTab : ITab<MainTabType> //: IDisposable
 {
     private const string _ownedTesProfile = "{\"Bones\":{\"n_root\":{\"Translation\":{\"X\":0.0,\"Y\":0.0,\"Z\":0.0},\"Rotation\":{\"X\":0.0,\"Y\":0.0,\"Z\":0.0},\"Scaling\":{\"X\":2.0,\"Y\":2.0,\"Z\":2.0}}}}";

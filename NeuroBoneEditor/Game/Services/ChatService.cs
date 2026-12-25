@@ -3,6 +3,7 @@ using Dalamud.Plugin.Services;
 
 namespace NeuroBoneEditor.Game.Services;
 
+/// <summary>Writes in the chat, only for the user.</summary>
 public class ChatService
 {
     private readonly IChatGui _chatGui;

@@ -128,6 +128,7 @@ public sealed class PosedPicture<TMarks>(string name) : IDisposable where TMarks
         canvas.Behind = null;
     }
 
+    /// <summary>Poses and draws all models. Runs in the background, so it only uses the copies in the scene.</summary>
     private void Draw(ITextureProvider textures, Scene scene, Canvas canvas, bool fine)
     {
         // First, as both use the same models.
@@ -149,6 +150,7 @@ public sealed class PosedPicture<TMarks>(string name) : IDisposable where TMarks
         }
     }
 
+    /// <summary>Poses all models and draws them. Runs in the background, so it only uses the copies in the scene.</summary>
     private void Pose(Scene scene, Dictionary<string, Matrix4x4> skins)
     {
         _drawn.Clear();
@@ -178,6 +180,7 @@ public sealed class PosedPicture<TMarks>(string name) : IDisposable where TMarks
         Parallel.ForEach(_looks.Distinct(), part => part.UpdateShades());
     }
 
+    /// <summary>Waits until the picture that is being drawn is done, before its memory is given back.</summary>
     public void Dispose()
     {
         try

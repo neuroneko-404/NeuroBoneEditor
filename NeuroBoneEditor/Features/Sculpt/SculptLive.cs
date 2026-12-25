@@ -61,6 +61,7 @@ public sealed class SculptLive : IDisposable
     public bool IsShown
         => _active;
 
+    /// <summary>Only remembers what it needs. Nothing is put on until it is asked for.</summary>
     public SculptLive(IDalamudPluginInterface pi, IDataManager data, IObjectTable objects, IFramework framework, SculptPresetStore store, Logger logger)
     {
         _pi = pi;
@@ -386,6 +387,7 @@ public sealed class SculptLive : IDisposable
         Refresh();
     }
 
+    /// <summary>Writes the changed models into the folder of the plugin, in the background. Gives back the file for each game path.</summary>
     private Dictionary<string, string> WriteModels(Sources sources, List<SculptPoint> points, bool clothes, out List<string> problems)
     {
         problems = new List<string>();
@@ -455,6 +457,7 @@ public sealed class SculptLive : IDisposable
         return paths;
     }
 
+    /// <summary>The folder for the changed models. In the folder of Penumbra if that is possible, so sync plugins can find the files.</summary>
     private string FolderIn(string mods)
     {
         try
@@ -533,6 +536,7 @@ public sealed class SculptLive : IDisposable
 
     private const SculptGroup Head = SculptGroup.Face | SculptGroup.Ear;
 
+    /// <summary>Which part of a sculpt a model follows, and whether it is clothing that has to be fitted.</summary>
     private static (SculptGroup Group, bool Clothes) KindOf(string gamePath)
     {
         var lower = gamePath.ToLowerInvariant();
@@ -556,6 +560,7 @@ public sealed class SculptLive : IDisposable
             : (SculptGroup.None, false);
     }
 
+    /// <summary>Asks Penumbra to use the written files, on the main thread. Does nothing if something newer was started in the meantime.</summary>
     private void PutOn(int run, Sources sources, Dictionary<string, string> paths, List<string> problems)
     {
         // Switched off, or the plugin closed, while the files were being written.
@@ -605,6 +610,7 @@ public sealed class SculptLive : IDisposable
         }
     }
 
+    /// <summary>Asks Penumbra to stop using the files, so the character looks like before.</summary>
     private void TakeOff(bool redraw)
     {
         _active = false;
@@ -626,6 +632,7 @@ public sealed class SculptLive : IDisposable
             TidyLiveFolder();
     }
 
+    /// <summary>Lets the game load the character of the player again, which is when it takes other files.</summary>
     private void Redraw()
     {
         // The plugin can be closed on another thread, where the game may not be touched.

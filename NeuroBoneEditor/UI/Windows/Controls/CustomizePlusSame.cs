@@ -24,6 +24,7 @@ public static class CustomizePlusSame
         below(() => DrawBelow(directory));
     }
 
+    /// <summary>Turns keeping both the same on or off. If things differ, it asks first which one to keep.</summary>
     private static void Switch(string directory, bool on)
     {
         _asking = null;
@@ -44,6 +45,7 @@ public static class CustomizePlusSame
             _state = CustomizePlusImport.TurnSyncOn(directory, CustomizePlusImport.Keep.Newest);
     }
 
+    /// <summary>What there is to say below the switch: problems, the question, or when it was last done.</summary>
     private static void DrawBelow(string directory)
     {
         var state = _state!;
@@ -89,6 +91,7 @@ public static class CustomizePlusSame
         NeuroStyle.TipNote("Puts back what was replaced the last time, and turns this off. If you changed those again since then, that version goes in the backup folder.");
     }
 
+    /// <summary>Asks which to keep of the ones that are different in both plugins.</summary>
     private static void DrawQuestion(string directory, List<CustomizePlusImport.Difference> found)
     {
         var newerHere = found.Count(d => d.NewerHere);
@@ -137,6 +140,7 @@ public static class CustomizePlusSame
     private static Vector2 Size
         => new(280f * ImGuiHelpers.GlobalScale, 0);
 
+    /// <summary>Does something with files, and shows it here when that goes wrong.</summary>
     private static void Try(Action action)
     {
         try

@@ -12,6 +12,7 @@ using Dalamud.Interface.Utility;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
 
+/// <summary>The bone editor: this file has the classic table. It works like Customize+, so nothing is renamed or removed here.</summary>
 public partial class BoneEditorPanel
 {
     private bool DrawBoneTable()

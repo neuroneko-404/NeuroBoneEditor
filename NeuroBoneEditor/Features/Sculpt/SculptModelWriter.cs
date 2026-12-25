@@ -42,6 +42,7 @@ public static partial class ModelMeshLoader
         return touched == 0 ? null : bytes;
     }
 
+    /// <summary>Changes one mesh inside the bytes of a model. The size of the file stays the same: values are only written over.</summary>
     private static int ReshapeMesh(MdlFile mdl, int meshIndex, int lod, byte[] bytes, int start, Sculpt.SculptField field,
         List<RacialDeformer>? deformers, IReadOnlyDictionary<string, string> boneParents, bool clothes)
     {

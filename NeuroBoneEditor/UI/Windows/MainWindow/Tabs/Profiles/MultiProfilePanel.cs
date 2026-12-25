@@ -4,6 +4,7 @@ using NeuroBoneEditor.Profiles.Data;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Profiles;
 
+/// <summary>What is shown when several profiles are selected.</summary>
 public sealed class MultiProfilePanel(
     ProfileFileSystem fileSystem,
     ProfileManager profileManager,

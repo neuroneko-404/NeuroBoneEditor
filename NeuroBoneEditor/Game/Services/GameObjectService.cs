@@ -8,6 +8,7 @@ using DalamudGameObject = Dalamud.Game.ClientState.Objects.Types.IGameObject;
 
 namespace NeuroBoneEditor.Game.Services;
 
+/// <summary>Finds characters in the game by name or number.</summary>
 public class GameObjectService
 {
     private readonly ActorManager _actorManager;

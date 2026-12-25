@@ -198,10 +198,6 @@ public sealed class NeuroLinkApplier(
                 _sculptLive.HideSculpt();
                 results.Add("NeuroSculpt: taken off");
             }
-            else if (!_sculpts.Settings.WarningAccepted)
-            {
-                results.Add("NeuroSculpt: skipped, read the warning in the NeuroSculpt tab first");
-            }
             else if (_sculpts.Find(preset.SculptId) is { } sculpt)
             {
                 _sculptLive.Show(sculpt);

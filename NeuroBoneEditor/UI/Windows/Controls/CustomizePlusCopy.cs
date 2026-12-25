@@ -11,6 +11,7 @@ public static class CustomizePlusCopy
     private static bool? _exists;
     private static string? _problem;
 
+    /// <summary>The settings to copy from Customize+ again.</summary>
     public static void Draw(string directory)
     {
         _exists ??= CustomizePlusImport.Exists(directory);
@@ -48,6 +49,7 @@ public static class CustomizePlusCopy
             NeuroStyle.Problem(problem);
     }
 
+    /// <summary>Remembers what to copy at the next start. It can not be done now, as the templates are in use.</summary>
     private static void Ask(string directory, CustomizePlusImport.Again again)
     {
         try

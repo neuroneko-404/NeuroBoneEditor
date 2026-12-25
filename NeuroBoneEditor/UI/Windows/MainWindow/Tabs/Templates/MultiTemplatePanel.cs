@@ -4,6 +4,7 @@ using NeuroBoneEditor.Templates.Data;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
 
+/// <summary>What is shown when several templates are selected.</summary>
 public sealed class MultiTemplatePanel(
     TemplateFileSystem fileSystem,
     TemplateManager templateManager,

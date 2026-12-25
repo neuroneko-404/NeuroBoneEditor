@@ -26,6 +26,7 @@ public sealed class NeuroLinkCamera : IDisposable
     public List<(Guid Id, string Name)> Presets { get; } = new();
     public string Note { get; private set; } = string.Empty;
 
+    /// <summary>Only listens to the game. The preset is picked by Apply.</summary>
     public NeuroLinkCamera(IDalamudPluginInterface pi, ICommandManager commands, ICondition condition, IClientState clientState, IObjectTable objects,
         IFramework framework, Logger logger)
     {
@@ -54,6 +55,7 @@ public sealed class NeuroLinkCamera : IDisposable
     public static Guid IdOf(string name)
         => NeuroLinkPlugins.TitleId(name);
 
+    /// <summary>Reads which presets Cammy has.</summary>
     public void Refresh()
     {
         Presets.Clear();
@@ -96,6 +98,7 @@ public sealed class NeuroLinkCamera : IDisposable
             .Where(n => n.Length > 0 && n == n.Trim()).Distinct().ToList();
     }
 
+    /// <summary>Lets Cammy use a preset. Returns what went wrong, or an empty text.</summary>
     public string Apply(string name)
     {
         if (Cammy == null)
@@ -118,6 +121,7 @@ public sealed class NeuroLinkCamera : IDisposable
     private void OnLogout(int type, int code)
         => (_picked, _wasLoading) = (string.Empty, false);
 
+    /// <summary>Picks the preset again after a loading screen, as the camera is a new one then.</summary>
     private void OnUpdate(IFramework framework)
     {
         if (_picked.Length == 0)

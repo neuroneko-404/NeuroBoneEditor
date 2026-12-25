@@ -4,6 +4,7 @@ using Dalamud.Interface.ImGuiNotification;
 
 namespace NeuroBoneEditor.Templates;
 
+/// <summary>The folders of the list of templates.</summary>
 public sealed class TemplateFileSystem : BaseFileSystem, IDisposable, IRequiredService
 {
     private readonly TemplateFileSystemSaver _saver;

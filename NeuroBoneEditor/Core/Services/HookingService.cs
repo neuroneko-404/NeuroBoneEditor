@@ -10,6 +10,7 @@ using System.Runtime.InteropServices;
 
 namespace NeuroBoneEditor.Core.Services;
 
+/// <summary>Hooks into the game, so bones can be changed right before every frame is drawn.</summary>
 public class HookingService : IDisposable
 {
     private readonly PluginConfiguration _configuration;

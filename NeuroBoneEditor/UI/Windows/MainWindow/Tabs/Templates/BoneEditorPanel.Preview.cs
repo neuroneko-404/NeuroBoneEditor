@@ -93,6 +93,7 @@ public partial class BoneEditorPanel
     public void ShowLookFront()
         => _frontAsked = true;
 
+    /// <summary>The view of NeuroLink and of the templates: the body with these templates, without anything to edit.</summary>
     private bool DrawPreviewView(IEnumerable<Template> templates, string below, Action<Vector2, Vector2>? over)
     {
         var address = GetOwnAddress();
@@ -279,6 +280,7 @@ public partial class BoneEditorPanel
         BodyGuide.DrawFrame(frame, point => ViewProject(point, origin));
     }
 
+    /// <summary>Turns, moves and zooms the view with the mouse.</summary>
     private void MoveCamera(Vector2 delta, bool hovered, bool activated)
     {
         if (activated)

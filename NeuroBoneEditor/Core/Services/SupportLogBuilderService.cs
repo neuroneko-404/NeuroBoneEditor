@@ -11,6 +11,7 @@ using System.Text;
 namespace NeuroBoneEditor.Core.Services;
 
 //Based on Penumbra's support log
+/// <summary>Makes the text with settings and plugins to send when asking for help.</summary>
 public class SupportLogBuilderService
 {
     private readonly PluginConfiguration _configuration;

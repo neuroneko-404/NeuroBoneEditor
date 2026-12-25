@@ -17,6 +17,7 @@ public readonly record struct BoneNode(string Name, int Parent, Vector3 Position
 
 public static unsafe class BoneSkeletonReader
 {
+    /// <summary>Copies the bones of a character out of the memory of the game. Only on the main thread. False if the character is not loaded (yet).</summary>
     public static bool Read(nint address, List<BoneNode> nodes)
     {
         nodes.Clear();

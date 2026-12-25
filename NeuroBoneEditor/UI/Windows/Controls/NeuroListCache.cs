@@ -48,6 +48,7 @@ public abstract class NeuroListCache<TData>(FileSystemDrawer<TData> parent) : Fi
 
     protected abstract void DrawTooltip(TData data);
 
+    /// <summary>Draws the list: the quick filters and the rows.</summary>
     public override void Draw()
     {
         if (UpdateTreeList())
@@ -87,6 +88,7 @@ public abstract class NeuroListCache<TData>(FileSystemDrawer<TData> parent) : Fi
         }
     }
 
+    /// <summary>Remembers which rows can be seen, and how deep in folders they are.</summary>
     private void UpdateRows()
     {
         var nodes = AllNodes.Keys.ToDictionary(n => (int)n.Identifier.Value);
@@ -127,6 +129,7 @@ public abstract class NeuroListCache<TData>(FileSystemDrawer<TData> parent) : Fi
         JumpToNode.SetTarget(null!);
     }
 
+    /// <summary>One row, with its click, drag and right click menu.</summary>
     private void DrawRow(IFileSystemNode node, IFileSystemNodeCache data, int depth, float height, float gap)
     {
         var scale = ImGuiHelpers.GlobalScale;
@@ -198,6 +201,7 @@ public abstract class NeuroListCache<TData>(FileSystemDrawer<TData> parent) : Fi
         IFileSystemNodeCache.DragDrop(this, node);
     }
 
+    /// <summary>The look of a folder: open or closed, its color and its name.</summary>
     private void DrawFolder(IFileSystemFolder folder, FileSystemFolderCache data, Rectangle bounds)
     {
         var scale = ImGuiHelpers.GlobalScale;
@@ -222,6 +226,7 @@ public abstract class NeuroListCache<TData>(FileSystemDrawer<TData> parent) : Fi
     protected static Rgba32 Paint(Vector4 color, float alpha = 1f)
         => NeuroList.Paint(color, alpha);
 
+    /// <summary>The look of a separator line.</summary>
     private void DrawSeparator(IFileSystemNode node, Vector2 cursor, float left, float width, float height)
     {
         Im.Cursor.Position = cursor + new Vector2(left, (height - Im.Style.TextHeight) * 0.5f);
@@ -241,6 +246,7 @@ public abstract class NeuroListCache<TData>(FileSystemDrawer<TData> parent) : Fi
         IFileSystemNodeCache.DragDrop(this, node);
     }
 
+    /// <summary>The menu of a right click.</summary>
     private static void DrawMenu<T>(ButtonList<T> buttons, T node)
     {
         if (buttons.Count == 0)

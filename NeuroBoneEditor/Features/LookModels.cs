@@ -25,6 +25,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
     public void Dispose()
         => _settingChanged?.Dispose();
 
+    /// <summary>The mods of a collection with their options. Remembered for a moment, as asking for all of them is slow.</summary>
     private List<ModChoice>? ModsOf(Guid collection)
     {
         _settingChanged ??= global::Penumbra.Api.IpcSubscribers.ModSettingChanged.Subscriber(pi, (_, _, _, _) => _modsChanged = true);
@@ -136,6 +137,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
         }
     }
 
+    /// <summary>Asks Glamourer and Penumbra everything that is needed for a preset. Only on the main thread; Answer does the rest in the background.</summary>
     private Question Ask(NeuroPreset preset, nint address, ushort race)
     {
         var index = BoneSkeletonReader.ObjectIndex(address);
@@ -168,6 +170,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
             BoneSkeletonReader.ShownParts(address));
     }
 
+    /// <summary>Works out which models the preset would show, and loads them. Runs in the background.</summary>
     private void Answer(Question question)
     {
         try
@@ -458,6 +461,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
     private (ushort Set, byte Variant)? GlassesOf(ulong item)
         => (ushort)item is > 0 and var id && data.GetExcelSheet<Lumina.Excel.Sheets.Glasses>().GetRowOrDefault(id) is { Model: > 0 } row ? ((ushort)row.Model, (byte)(row.Model >> 16)) : null;
 
+    /// <summary>Which parts of an item the game shows for a color, one bit for each. Null if the game does not say.</summary>
     private ushort? AttributesOf(string path, int part, int variant)
     {
         try

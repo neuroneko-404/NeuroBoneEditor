@@ -50,6 +50,7 @@ public static partial class CustomizePlusImport
         public DateTime? LastTime { get; set; }
     }
 
+    /// <summary>How both plugins were kept the same until now. New if there is nothing or it can not be read.</summary>
     public static SyncState LoadSync(string ownDirectory)
     {
         try
@@ -308,6 +309,7 @@ public static partial class CustomizePlusImport
     private static string ForUs(JObject theirs, JObject ours, bool isProfile)
         => KeepOwn(theirs, ours, isProfile).ToString(Formatting.Indented);
 
+    /// <summary>What to write in Customize+ for one of ours. What only Customize+ knows stays as it is there.</summary>
     private static string ForThem(JObject ours, JObject? theirs, bool isProfile)
     {
         var data = (JObject)ours.DeepClone();

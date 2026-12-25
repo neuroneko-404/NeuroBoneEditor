@@ -4,6 +4,7 @@ using FFXIVClientStructs.Havok.Common.Base.Math.Vector;
 
 namespace NeuroBoneEditor.Core.Data;
 
+/// <summary>Numbers and names that are used all over the plugin.</summary>
 internal static class Constants
 {
     /// <summary>

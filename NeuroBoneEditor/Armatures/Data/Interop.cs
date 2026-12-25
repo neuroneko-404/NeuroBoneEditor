@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 
 namespace NeuroBoneEditor.Armatures.Data;
 
+/// <summary>A small piece of memory to turn the bones of the game into matrices and back.</summary>
 internal static class InteropAlloc
 {
     // Allocations

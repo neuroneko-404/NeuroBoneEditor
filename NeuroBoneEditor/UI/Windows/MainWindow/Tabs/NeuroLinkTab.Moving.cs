@@ -37,6 +37,7 @@ public partial class NeuroLinkTab
         return target.Success && target.IsDropping("NeuroLinkMove"u8);
     }
 
+    /// <summary>Makes the row of a preset something to drag, and to drop others on. The move itself is done after the list was drawn.</summary>
     private void DragPreset(NeuroPreset preset, string name)
     {
         // On another preset: it goes above that one, in the same folder.
@@ -58,6 +59,7 @@ public partial class NeuroLinkTab
         Im.Text($"Moving {name}");
     }
 
+    /// <summary>The same for a folder: presets go into it, and folders go into or next to it.</summary>
     private void DragFolder(string folder)
     {
         if (Dropped())
@@ -175,6 +177,7 @@ public partial class NeuroLinkTab
         CtrlHelper.AddHoverText("Delete the preset that is open: click twice, or Ctrl+click.\nWhat it links to, such as templates and Glamourer designs, stays.");
     }
 
+    /// <summary>The delete button. It asks once more, and forgets that after four seconds.</summary>
     private void DrawDelete(NeuroPreset preset, Vector2 size, string question = "Sure?")
     {
         var now = Environment.TickCount64;
@@ -189,6 +192,7 @@ public partial class NeuroLinkTab
         CtrlHelper.AddHoverText("Deletes this preset: click twice, or Ctrl+click.\nWhat it links to, such as templates and Glamourer designs, stays.");
     }
 
+    /// <summary>The menu of a right click on a preset.</summary>
     private void DrawPresetMenu(NeuroPreset preset)
     {
         using var popup = Im.Popup.BeginContextItem();
@@ -215,6 +219,7 @@ public partial class NeuroLinkTab
         DrawDelete(preset, new Vector2(140f * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale, 0));
     }
 
+    /// <summary>The menu of a right click on a folder.</summary>
     private void DrawFolderMenu(string folder, int count)
     {
         using var popup = Im.Popup.BeginContextItem();

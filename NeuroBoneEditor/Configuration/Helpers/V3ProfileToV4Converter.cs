@@ -5,6 +5,7 @@ using NeuroBoneEditor.Templates.Data;
 
 namespace NeuroBoneEditor.Configuration.Helpers;
 
+/// <summary>Turns profiles of the third version of Customize+ into those of the fourth.</summary>
 internal static class V3ProfileToV4Converter
 {
     public static (Profile, Template) Convert(Version3Profile v3Profile)

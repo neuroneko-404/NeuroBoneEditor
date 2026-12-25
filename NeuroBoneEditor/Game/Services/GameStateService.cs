@@ -3,6 +3,7 @@ using NeuroBoneEditor.Game.Services.GPose.ExternalTools;
 
 namespace NeuroBoneEditor.Game.Services;
 
+/// <summary>Whether the game is in a state for posing, in which bones may not be changed.</summary>
 public class GameStateService
 {
     private readonly GPoseService _gposeService;

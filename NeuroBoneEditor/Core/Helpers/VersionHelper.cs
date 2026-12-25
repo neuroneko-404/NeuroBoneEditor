@@ -6,6 +6,7 @@ using Dalamud.Plugin;
 
 namespace NeuroBoneEditor.Core.Helpers;
 
+/// <summary>Which version this is, and where it was installed from.</summary>
 internal static class VersionHelper
 {
     //for the love of god don't be an asshole and never change this.

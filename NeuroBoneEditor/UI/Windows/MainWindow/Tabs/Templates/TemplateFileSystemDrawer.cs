@@ -12,6 +12,7 @@ using Dalamud.Interface.ImGuiFileDialog;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
 
+/// <summary>The list of templates with its buttons.</summary>
 public sealed class TemplateFileSystemDrawer : FileSystemDrawer<TemplateFileSystemCache.TemplateData>, IDisposable
 {
     internal readonly TemplateChanged TemplateChanged;

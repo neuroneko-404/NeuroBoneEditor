@@ -12,6 +12,7 @@ using Dalamud.Interface.Utility;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Templates;
 
+/// <summary>The bone editor: this file has the buttons and sliders of a bone.</summary>
 public partial class BoneEditorPanel
 {
     private bool ResetBoneButton(BoneEditRow bone)

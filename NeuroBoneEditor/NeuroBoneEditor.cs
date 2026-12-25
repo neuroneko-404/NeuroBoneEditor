@@ -11,6 +11,7 @@ using Penumbra.GameData.Actors;
 
 namespace NeuroBoneEditor;
 
+/// <summary>The start of the plugin.</summary>
 public sealed class NeuroBoneEditor : IDalamudPlugin
 {
     private readonly ServiceManager _services;
@@ -18,6 +19,7 @@ public sealed class NeuroBoneEditor : IDalamudPlugin
     public static readonly MainLogger Logger = new("NeuroBoneEditor"); //for loggin in static classes/methods
     public static MessageService Messager { get; private set; } = null!;
 
+    /// <summary>The start. Old data is moved and copied first, before anything reads templates or profiles.</summary>
     public NeuroBoneEditor(IDalamudPluginInterface pluginInterface)
     {
         try
@@ -77,6 +79,7 @@ public sealed class NeuroBoneEditor : IDalamudPlugin
         }
     }
 
+    /// <summary>Copies templates and profiles from Customize+, the first time or when that was asked for. Nothing changes there.</summary>
     private static void ImportFromCustomizePlus(IDalamudPluginInterface pluginInterface)
     {
         var directory = pluginInterface.ConfigDirectory.FullName;

@@ -152,6 +152,7 @@ public partial class BoneEditorPanel
     private bool CanUseGizmo()
         => _isUnlocked && !string.IsNullOrEmpty(_viewSelected) && FindEditRow(_viewSelected) != null;
 
+    /// <summary>Changes the picked bone with the gizmo.</summary>
     private void DragGizmo(Vector2 delta)
     {
         if (!_isUnlocked || string.IsNullOrEmpty(_viewSelected) || FindEditRow(_viewSelected) is not { } bone)
@@ -207,6 +208,7 @@ public partial class BoneEditorPanel
         ApplyBoneTransform(bone, transform);
     }
 
+    /// <summary>Draws the gizmo over the view, with the handle under the mouse lit up.</summary>
     private void DrawGizmo(Vector2 mouse, bool hovered)
     {
         var dl = Im.Window.DrawList;
@@ -293,6 +295,7 @@ public partial class BoneEditorPanel
         return new Rgba32((byte)color.X, (byte)color.Y, (byte)color.Z, (byte)(behind ? 70 : usable ? 255 : 150));
     }
 
+    /// <summary>What the part of the gizmo under the mouse does.</summary>
     private string GizmoHint(Vector2 mouse)
     {
         if (GizmoToggleAt(mouse) >= 0)

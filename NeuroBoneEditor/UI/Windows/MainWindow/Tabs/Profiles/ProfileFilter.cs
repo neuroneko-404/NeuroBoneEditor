@@ -3,6 +3,7 @@ using NeuroBoneEditor.UI.Windows.Controls;
 
 namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs.Profiles;
 
+/// <summary>The search of the list of profiles.</summary>
 public sealed class ProfileFilter : TokenizedFilter<ProfileFilterTokenType, ProfileFileSystemCache.ProfileData, ProfileFilterToken>,
     IFileSystemFilter<ProfileFileSystemCache.ProfileData>, IQuickFilter, IUiService
 {
