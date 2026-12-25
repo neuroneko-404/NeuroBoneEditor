@@ -215,16 +215,10 @@ public partial class BoneEditorPanel
     }
 
     /// <summary>The clothes to show or hide in the picture of NeuroLink. It is in the settings, so the picture has all the room.</summary>
-    public void DrawLookClothes(LookModels look)
+    public void DrawLookClothes(LookModels look, float width)
     {
-        if (look.Parts.Count == 0)
-        {
-            NeuroStyle.Note("Open a preset in NeuroLink first. Then you can hide pieces of its clothes here.");
-            return;
-        }
-
         look.Keep();
-        _lookMenu.Draw(_configuration, look.Parts, MathF.Min(Im.ContentRegion.Available.X, NeuroStyle.RoomFor(22, 200f)));
+        _lookMenu.Draw(_configuration, look.Parts, width);
         // There is no picture here in which it could light up.
         _lookMenu.Unlight();
     }

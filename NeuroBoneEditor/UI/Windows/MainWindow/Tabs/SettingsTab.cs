@@ -17,6 +17,8 @@ namespace NeuroBoneEditor.UI.Windows.MainWindow.Tabs;
 public enum SettingsPage
 {
     General,
+    Window,
+    Preview,
     Where,
     Editing,
     Plugins,
@@ -87,6 +89,8 @@ public class SettingsTab : ITab<MainTabType>
 
         switch (Page)
         {
+            case SettingsPage.Window: DrawWindow(); break;
+            case SettingsPage.Preview: DrawLookPreview(); break;
             case SettingsPage.Where: DrawWhereProfilesShow(); break;
             case SettingsPage.Editing: DrawEditing(); break;
             case SettingsPage.Plugins: DrawOtherPlugins(); break;
@@ -94,8 +98,6 @@ public class SettingsTab : ITab<MainTabType>
             default:
                 DrawPower();
                 DrawFeet();
-                DrawLookPreview();
-                DrawWindow();
                 DrawUpdateHistory();
                 break;
         }
@@ -112,6 +114,33 @@ public class SettingsTab : ITab<MainTabType>
         }
 
         return changed;
+    }
+
+    /// <summary>A setting with more than two choices: its explanation, and the list at the right end. The list is as wide as its longest choice.</summary>
+    /// <param name="choices">Every choice with its name, and what to say when it is pointed at.</param>
+    private void Pick<T>(string name, string explanation, IReadOnlyList<(T Choice, string Name, string Help)> choices, T now, Action<T> set, bool isNew = false)
+    {
+        var same = EqualityComparer<T>.Default;
+        var width = choices.Max(c => Im.Font.CalculateSize(c.Name).X) + Im.Style.FrameHeight + 4f * Im.Style.FramePadding.X;
+        NeuroStyle.Row(name, explanation, width, () =>
+        {
+            Im.Item.SetNextWidth(width);
+            using var combo = Im.Combo.Begin("##pick"u8, $"{choices.Where(c => same.Equals(c.Choice, now)).Select(c => c.Name).FirstOrDefault() ?? choices[0].Name}");
+            if (!combo)
+                return;
+
+            foreach (var (choice, label, help) in choices)
+            {
+                if (Im.Selectable($"{label}", same.Equals(choice, now)))
+                {
+                    set(choice);
+                    _configuration.Save();
+                }
+
+                if (help.Length > 0)
+                    CtrlHelper.AddHoverText(help);
+            }
+        }, isNew);
     }
 
     /// <summary>Right below the name of a tick, and not below the box in front of it.</summary>
@@ -155,19 +184,29 @@ public class SettingsTab : ITab<MainTabType>
             NeuroStyle.Note(_feet.Status);
     }
 
+    /// <summary>How NeuroLink shows a preset: its colors, the way it stands and its clothes.</summary>
     private void DrawLookPreview()
     {
-        NeuroStyle.Section("NeuroLink preview", string.Empty, NeuroStyle.View);
         var editor = _configuration.EditorConfiguration;
-        Setting("Show it in full color", "The real textures of your mods, with your skin, hair, eyes, dyes and advanced dyes. Off: a grey body, which loads quicker and takes less memory.",
+        NeuroStyle.Note("The body next to your presets in NeuroLink. Nothing here changes how you look in the game.");
+        NeuroStyle.Section("Colors", string.Empty, NeuroStyle.View);
+        Setting("Show it in full color", "The real textures of your mods, with your skin, hair, eyes and dyes. Off: a grey body, which loads quicker.",
             editor.LookInColor, on => editor.LookInColor = on, NeuroNews.IsNew(NeuroNews.LookInColor));
         NeuroNews.Seen(_configuration, NeuroNews.LookInColor);
         if (editor.LookInColor)
-            Setting("Full detail", "Textures as large as they are in the mod, so small prints and skin stay sharp when you zoom in. It loads slower and can take 2 GB of memory while you look at it.",
+            Setting("Full detail", "Small prints and skin stay sharp when you zoom in. Loads slower, and can take 2 GB of memory while you look at it.",
                 editor.LookInFullDetail, on => editor.LookInFullDetail = on);
-        DrawStance(editor);
-        Setting("Circle and square", "The two shapes of the Vitruvian Man behind the body. Off: only the body, a little larger.", editor.LookCircle, on => editor.LookCircle = on);
-        _body.DrawLookClothes(_look);
+
+        NeuroStyle.Section("Pose", string.Empty, NeuroStyle.View);
+        Pick("How the body stands", "Pick \"Their idle\" to see every preset in its own idle.", Stances, editor.LookStance, stance => editor.LookStance = stance, NeuroNews.IsNew(NeuroNews.LookPose));
+        NeuroNews.Seen(_configuration, NeuroNews.LookPose);
+        Setting("Circle and square", "The two shapes behind the body. Off: only the body, a little larger.", editor.LookCircle, on => editor.LookCircle = on);
+
+        NeuroStyle.Section("Clothes", string.Empty, NeuroStyle.View);
+        var width = NeuroStyle.RoomFor(24, 200f);
+        var any = _look.Parts.Count > 0;
+        NeuroStyle.Row("Show or hide clothes", any ? "Only in the picture of the preset you have open." : "Open a preset in NeuroLink first. Then you can hide pieces of its clothes here.",
+            width, any ? () => _body.DrawLookClothes(_look, width) : null);
     }
 
     private static readonly (LookStance Stance, string Name, string Help)[] Stances =
@@ -181,27 +220,6 @@ public class SettingsTab : ITab<MainTabType>
         (LookStance.Star, ViewerPose.Star.Name, ViewerPose.Star.Help),
         (LookStance.Together, ViewerPose.Together.Name, ViewerPose.Together.Help),
     ];
-
-    /// <summary>The list with ways to stand in the preview of NeuroLink.</summary>
-    private void DrawStance(PluginConfiguration.EditorConfigurationEntries editor)
-    {
-        NeuroStyle.Note("How the body stands");
-        Im.Item.SetNextWidth(NeuroStyle.RoomFor(30, 220f));
-        using var combo = Im.Combo.Begin("##lookStance"u8, $"{Stances.FirstOrDefault(s => s.Stance == editor.LookStance).Name ?? Stances[0].Name}");
-        if (!combo)
-            return;
-
-        foreach (var (stance, name, help) in Stances)
-        {
-            if (Im.Selectable($"{name}", stance == editor.LookStance))
-            {
-                editor.LookStance = stance;
-                _configuration.Save();
-            }
-
-            CtrlHelper.AddHoverText(help);
-        }
-    }
 
     private void DrawWhereProfilesShow()
     {
@@ -226,59 +244,16 @@ public class SettingsTab : ITab<MainTabType>
 
     private void DrawWindow()
     {
-        NeuroStyle.Section("This window", string.Empty, NeuroStyle.Choice);
+        NeuroStyle.Section("Opening", string.Empty, NeuroStyle.Choice);
         var ui = _configuration.UISettings;
         var builder = _pluginInterface.UiBuilder;
         Setting("Open when the game starts", "You can always open it with /neuro, /neurobone or /nbe.", ui.OpenWindowAtStart, on => ui.OpenWindowAtStart = on);
-        DrawStartPage(ui);
-        DrawRulerUnit();
+        Pick("Start page", "The page this window opens on.", MainWindow.StartPages.Select(p => (p.Page, p.Name, string.Empty)).ToList(), ui.StartPage, page => ui.StartPage = page);
         NeuroStyle.Section("Hide this window", string.Empty, NeuroStyle.Choice);
         Hide("In cutscenes", ui.HideWindowInCutscene, on => (ui.HideWindowInCutscene, builder.DisableCutsceneUiHide) = (on, !on));
         Hide("In GPose", ui.HideWindowInGPose, on => (ui.HideWindowInGPose, builder.DisableGposeUiHide) = (on, !on));
         Hide("When I hide the game's own windows", ui.HideWindowWhenUiHidden, on => (ui.HideWindowWhenUiHidden, builder.DisableUserUiHide) = (on, !on));
         Im.Line.Spacing();
-    }
-
-    /// <summary>Centimeters, or feet and inches.</summary>
-    private void DrawRulerUnit()
-    {
-        const string Cm = "Centimeters";
-        const string Inches = "Feet and inches";
-        var editor = _configuration.EditorConfiguration;
-        NeuroStyle.Note("The ruler next to the body counts in");
-        Im.Item.SetNextWidth(NeuroStyle.RoomFor(26, 180f));
-        using var combo = Im.Combo.Begin("##rulerUnit"u8, editor.RulerInInches ? Inches : Cm);
-        if (!combo)
-            return;
-
-        foreach (var inches in new[] { false, true })
-        {
-            if (!Im.Selectable(inches ? Inches : Cm, inches == editor.RulerInInches))
-                continue;
-
-            BodyGuide.Imperial = editor.RulerInInches = inches;
-            _configuration.Save();
-        }
-    }
-
-    /// <summary>Which page the window opens on.</summary>
-    private void DrawStartPage(PluginConfiguration.UISettingsEntries ui)
-    {
-        NeuroStyle.Note("The page this window opens on");
-        var now = MainWindow.StartPages.FirstOrDefault(x => x.Page == ui.StartPage).Name ?? MainWindow.StartPages[0].Name;
-        Im.Item.SetNextWidth(NeuroStyle.RoomFor(26, 180f));
-        using var combo = Im.Combo.Begin("##startPage"u8, $"{now}");
-        if (!combo)
-            return;
-
-        foreach (var (page, name) in MainWindow.StartPages)
-        {
-            if (!Im.Selectable($"{name}", page == ui.StartPage))
-                continue;
-
-            ui.StartPage = page;
-            _configuration.Save();
-        }
     }
 
     private void Hide(string name, bool on, Action<bool> set)
@@ -290,11 +265,14 @@ public class SettingsTab : ITab<MainTabType>
         _configuration.Save();
     }
 
+    private static readonly (bool Inches, string Name, string Help)[] RulerUnits = [(false, "Centimeters", string.Empty), (true, "Feet and inches", string.Empty)];
+
     private void DrawEditing()
     {
         var ui = _configuration.UISettings;
         var editor = _configuration.EditorConfiguration;
         Setting("Always start editing on my own character", "Off: bone editing starts on the last character you picked.", editor.PreviewOnCurrentCharacter, on => editor.PreviewOnCurrentCharacter = on);
+        Pick("Ruler", "What the ruler next to the body counts in.", RulerUnits, editor.RulerInInches, inches => BodyGuide.Imperial = editor.RulerInInches = inches);
         Setting("Folders start open", "In the lists of templates and profiles.", ui.FoldersDefaultOpen, on => ui.FoldersDefaultOpen = on);
         Setting("Say it in chat when a command worked", "For the chat commands of this plugin.", _configuration.CommandSettings.PrintSuccessMessages, on => _configuration.CommandSettings.PrintSuccessMessages = on);
         Setting("I'm not a dummy: delete without asking", "Delete buttons work on the first click, everywhere in this plugin. What is deleted cannot be brought back.", ui.DeleteWithoutAsking, on => ui.DeleteWithoutAsking = on);

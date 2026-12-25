@@ -14,10 +14,13 @@ public static class NeuroNews
 
     public const string LookInColor = "look_in_color";
 
+    public const string LookPose = "look_pose";
+
     private static readonly (string Id, MainTabType Page, SettingsPage Part)[] All =
     [
         (FeetOnGround, MainTabType.Settings, SettingsPage.General),
-        (LookInColor, MainTabType.Settings, SettingsPage.General),
+        (LookInColor, MainTabType.Settings, SettingsPage.Preview),
+        (LookPose, MainTabType.Settings, SettingsPage.Preview),
     ];
 
     public static bool IsNew(string id)

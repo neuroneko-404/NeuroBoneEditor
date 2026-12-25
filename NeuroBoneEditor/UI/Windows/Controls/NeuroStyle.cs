@@ -209,6 +209,47 @@ public static class NeuroStyle
         return changed;
     }
 
+    /// <summary>A setting that is not on or off. It looks like a <see cref="Switch"/>, with a list or button at the right end.</summary>
+    /// <param name="room">How wide what is drawn at the right end is.</param>
+    /// <param name="control">Draws it, or null for only the text.</param>
+    public static void Row(string name, string explanation, float room, Action? control, bool isNew = false)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var start = Im.Cursor.ScreenPosition;
+        var width = MathF.Max(1f, Im.ContentRegion.Available.X);
+        var pad = 7f * scale;
+        // In a narrow window the list goes below the text.
+        var beside = control != null && width - room > 160f * scale;
+        var text = MathF.Max(60f * scale, width - 34f * scale - (beside ? room : 0f));
+        var line = Im.Font.CalculateSize("X"u8).Y;
+        var written = line + (explanation.Length > 0 ? Im.Font.CalculateSize(explanation, true, text).Y + 3f * scale : 0f);
+        var frame = Im.Style.FrameHeight;
+        var height = (control == null ? written : beside ? MathF.Max(frame, written) : written + pad + frame) + 2f * pad;
+
+        var dl = Im.Window.DrawList;
+        byte Fade(float alpha)
+            => (byte)(Math.Clamp(alpha * Im.Style.Alpha, 0f, 1f) * 255f);
+        Rgba32 Paint(Vector4 c)
+            => new((byte)(c.X * 255), (byte)(c.Y * 255), (byte)(c.Z * 255), Fade(1f));
+        dl.Shape.RectangleFilled(start, start + new Vector2(width, height + Im.Style.ItemSpacing.Y), new Rgba32(0, 0, 0, Fade(0.16f)));
+        dl.Text(start + new Vector2(12f * scale, pad), Paint(Bright), name);
+        if (isNew)
+            dl.Text(start + new Vector2(22f * scale + Im.Font.CalculateSize(name).X, pad), Paint(Peach), "NEW");
+        if (explanation.Length > 0)
+            dl.Text(Im.Font.Current, Im.Font.CurrentSize, start + new Vector2(12f * scale, pad + line + 3f * scale), Paint(new Vector4(0.62f, 0.60f, 0.70f, 1f)), explanation, text);
+        dl.Shape.Line(start + new Vector2(0f, height), start + new Vector2(width, height), new Rgba32(255, 255, 255, Fade(0.08f)), MathF.Max(1f, scale));
+
+        if (control != null)
+        {
+            Im.Cursor.ScreenPosition = start + (beside ? new Vector2(width - room - 10f * scale, MathF.Round((height - frame) * 0.5f)) : new Vector2(12f * scale, pad + written + pad));
+            using (Im.Id.Push(name))
+                control();
+            Im.Cursor.ScreenPosition = start;
+        }
+
+        Im.Dummy(new Vector2(width, height));
+    }
+
     /// <summary>From the settings: delete buttons work on the first click.</summary>
     public static bool DeleteWithoutAsking { get; set; }
 
