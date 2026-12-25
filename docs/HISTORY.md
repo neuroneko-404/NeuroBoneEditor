@@ -66,6 +66,9 @@ Look here first before building one of these again.
 | NeuroFit (fit clothes to a body by itself) | Clothes went to Neuro Stitch, without the fitting. The last version with it is `5e85bd8` | `03db620` |
 | Saved refits in the plugin | Cluttered. They are saved in the mod | `8a8f795` |
 
+## 1.0: the full color preview
+The 3D views can show the real colors and textures (`BodyColors.cs`, `LookPainter.cs`, `Paint.cs`), in full detail if wanted, and can be drawn on the graphics card (`GpuRasterizer.cs`). All of it is off at first. The Cotton candy background and, in the Bone Editor, the "Pieces of clothes" row stay in the dev build.
+
 ## Lessons that cost time
 - **Measure in the real game first.** NeuroSculpt was slow because open clothes were laid on the sculpt again in every frame (`d70c21d`). Tests outside the game could not show that.
 - **Time the drawing zoomed in too.** The 3D view was only timed with the whole body in view, and got rough close up.

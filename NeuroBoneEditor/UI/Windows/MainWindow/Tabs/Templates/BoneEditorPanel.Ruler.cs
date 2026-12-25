@@ -29,12 +29,9 @@ public partial class BoneEditorPanel
         _configuration.Save();
     }
 
-    /// <summary>The button for the box behind the body. Only in the dev build, like the boxes.</summary>
+    /// <summary>The button for the box behind the body.</summary>
     private void DrawStudioButton(float right)
     {
-        if (!Core.Helpers.VersionHelper.IsDev)
-            return;
-
         if (Im.Item.Bounds.Maximum.X + Im.Style.ItemSpacing.X + 30f * ImGuiHelpers.GlobalScale <= right)
             Im.Line.Same();
         if (BodyGuide.StudioButton(_configuration.EditorConfiguration.StudioNow, BarHeight) is not { } studio)

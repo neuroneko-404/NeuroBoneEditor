@@ -7,11 +7,14 @@ public class NeuroChangeLog
 {
     public const int LastChangelogVersion = 0;
 
-    /// <summary>The number that was saved for "seen everything" while every small version still had its own entry.</summary>
-    private const int OldLastVersion = 43;
+    /// <summary>
+    /// Added to the number of seen entries that is saved, since 1.0. A smaller number is from before, when small versions still had
+    /// entries of their own, and says nothing about this list.
+    /// </summary>
+    private const int Since1_0 = 100;
 
-    /// <summary>How many of the entries below that number stood for.</summary>
-    private const int SeenWithOld = 3;
+    /// <summary>How many entries of this list someone with such an older number has seen at most: 0.1, 0.2 and 0.3.</summary>
+    private const int SeenBefore1_0 = 3;
 
     /// <summary>
     /// How many entries there were at the last BIG version, itself included. Only for that one the window opens by itself, once.
@@ -20,7 +23,7 @@ public class NeuroChangeLog
 
     // Oldest first, new ones at the end. A small version only gets an entry for a new function, and that one stays until the next big version.
     // Then its lines go into the entry of the big version, so only big version numbers are left.
-    private static readonly Action<Changelog>[] Versions = { Add0_1_0_0, Add0_2_0_0, Add0_3_0_0, Add0_3_1_2, Add0_3_1_11 };
+    private static readonly Action<Changelog>[] Versions = { Add0_1_0_0, Add0_2_0_0, Add0_3_0_0, Add1_0_0_0 };
 
     private readonly PluginConfiguration _configuration;
     public readonly Changelog Changelog;
@@ -35,16 +38,14 @@ public class NeuroChangeLog
 
     private (int, ChangeLogDisplayType) ConfigData()
     {
-        var seen = _configuration.ChangelogSettings.LastSeenVersion;
-        // A higher number is from before the list was tidied. Who had seen it all then only gets what came after.
-        if (seen > Versions.Length)
-            seen = seen == OldLastVersion ? SeenWithOld : 0;
+        var saved = _configuration.ChangelogSettings.LastSeenVersion;
+        var seen = saved >= Since1_0 ? saved - Since1_0 : Math.Min(saved, SeenBefore1_0);
         return (seen < LastBigVersion ? seen : Versions.Length, _configuration.ChangelogSettings.ChangeLogDisplayType);
     }
 
     private void Save(int version, ChangeLogDisplayType type)
     {
-        _configuration.ChangelogSettings.LastSeenVersion = version;
+        _configuration.ChangelogSettings.LastSeenVersion = Since1_0 + version;
         _configuration.ChangelogSettings.ChangeLogDisplayType = type;
         _configuration.Save();
     }
@@ -75,18 +76,17 @@ public class NeuroChangeLog
             .RegisterEntry("Customize+: keep your templates and profiles the same in both plugins. It makes a backup first. (0.3.0.0)"u8)
             .RegisterEntry("The ruler can also count in feet and inches. (0.3.0.6)"u8)
             .RegisterEntry("NeuroLink: camera presets of Cammy. (0.3.0.8)"u8)
+            .RegisterEntry("Feet always on the ground (Settings, Your feet): measures your shoes and sets your height. Needs Simple Heels. (0.3.1.1)"u8)
+            .RegisterEntry("NeuroLink: pick which idle you stand in, and click a design to open it in Glamourer. (0.3.1.11)"u8)
+            .RegisterEntry("NeuroLink: show your presets with or without their clothes. (0.3.1.11)"u8)
             .RegisterEntry("Whipped since the start: 47 neuros, 847 min in total (about 14 hours)."u8);
 
-    private static void Add0_3_1_11(Changelog log)
-        => log.NextVersion("Version 0.3.1 - NeuroLink: pick an idle"u8)
-            .RegisterHighlight("NeuroLink: pick which idle you stand in when you put on a preset. (0.3.1.11)"u8)
-            .RegisterEntry("NeuroLink: click a design to open it in Glamourer. (0.3.1.11)"u8)
-            .RegisterEntry("Settings, Preview: show your presets with or without their clothes. (0.3.1.11)"u8);
-
-    private static void Add0_3_1_2(Changelog log)
-        => log.NextVersion("Version 0.3.1 - Please test: feet on the ground"u8)
-            .RegisterHighlight("Feet always on the ground (Settings, Your feet): measures your shoes and sets your height by itself. Needs Simple Heels. (0.3.1.1)"u8)
-            .RegisterEntry("It is off until you turn it on. Your saved heights in Simple Heels are not changed."u8)
-            .RegisterEntry("Please try heels, flats, bare feet, dancing and sitting, and ask a synced friend if your feet touch the ground for them too."u8)
-            .RegisterEntry("A shoe floats or sinks? Tell me which one, and the number below the switch."u8);
+    private static void Add1_0_0_0(Changelog log)
+        => log.NextVersion("Version 1.0 - In full color"u8)
+            .RegisterHighlight("The 3D views can show your real colors and textures: skin, hair, eyes and dyes. Off at first: Settings, Preview. (1.0.0.0)"u8)
+            .RegisterHighlight("NeuroLink: pick how the body stands, with a ruler and the circle and square. (1.0.0.0)"u8)
+            .RegisterEntry("A faster 3D view. It can also be drawn on your graphics card: Settings, Preview. (1.0.0.0)"u8)
+            .RegisterEntry("New backgrounds: the palette button next to the 3D view. (1.0.0.0)"u8)
+            .RegisterEntry("NeuroSculpt: the brush strength goes from blue to pink, and shows on black too. (1.0.0.0)"u8)
+            .RegisterEntry("Fixed: a modded idle could give a long neck in the 3D view. (1.0.0.0)"u8);
 }

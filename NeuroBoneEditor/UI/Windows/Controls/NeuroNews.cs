@@ -15,19 +15,12 @@ public static class NeuroNews
 
     public const string LookClothes = "look_clothes";
 
-    /// <summary>Only in the dev build, so nobody else gets a dot for it.</summary>
     public const string LookInColor = "look_in_color";
 
-    /// <summary>Only in the dev build, so nobody else gets a dot for it.</summary>
     public const string LookPose = "look_pose";
 
-    private static readonly (string Id, MainTabType Page, SettingsPage Part)[] All =
-    [
-        (FeetOnGround, MainTabType.Settings, SettingsPage.General),
-        (LookClothes, MainTabType.Settings, SettingsPage.Preview),
-        (LookInColor, MainTabType.Settings, SettingsPage.Preview),
-        (LookPose, MainTabType.Settings, SettingsPage.Preview),
-    ];
+    // Empty since 1.0: a big version has no NEW marks. The next new function goes in here.
+    private static readonly (string Id, MainTabType Page, SettingsPage Part)[] All = [];
 
     public static bool IsNew(string id)
         => All.Any(n => n.Id == id);
@@ -35,7 +28,7 @@ public static class NeuroNews
     /// <summary>Whether there is something new on this page that was not on the screen yet.</summary>
     /// <param name="part">Which part of the settings, or null for all of them.</param>
     public static bool HasDot(PluginConfiguration configuration, MainTabType page, SettingsPage? part = null)
-        => All.Any(n => n.Page == page && (n.Id is not (LookPose or LookInColor) || VersionHelper.IsDev) && (part == null || n.Part == part) && !configuration.UISettings.SeenNews.Contains(n.Id));
+        => All.Any(n => n.Page == page && (part == null || n.Part == part) && !configuration.UISettings.SeenNews.Contains(n.Id));
 
     /// <summary>It is on the screen now, so its dot goes away for good.</summary>
     public static void Seen(PluginConfiguration configuration, string id)

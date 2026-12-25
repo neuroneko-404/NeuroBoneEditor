@@ -56,7 +56,7 @@ public sealed class NeuroBoneEditor : IDalamudPlugin
             VersionHelper.IsDev = pluginInterface.IsDev;
             // Drawing on the graphics card is still only in the dev build.
             GpuRasterizer.Failed = e => Logger.Error($"Drawing on the graphics card stopped, the processor draws again: {e}");
-            GpuRasterizer.Wanted = VersionHelper.IsDev && _services.GetService<PluginConfiguration>().EditorConfiguration.DrawOnCard;
+            GpuRasterizer.Wanted = _services.GetService<PluginConfiguration>().EditorConfiguration.DrawOnCard;
             Logger.Information($"Neuro Bone Editor {VersionHelper.Version} ({ThisAssembly.Git.Commit}+{ThisAssembly.Git.Sha}) [FantasiaPlus] started");
 
             _warmUp = new WarmUp((count, ms) => Logger.Debug($"Made {count} methods ready in {ms:F0} ms."),

@@ -189,48 +189,37 @@ public class SettingsTab : ITab<MainTabType>
     {
         var editor = _configuration.EditorConfiguration;
         NeuroStyle.Note("The 3D body in this plugin. Nothing here changes how you look in the game.");
-        // What is not for everybody yet only shows in the dev build. Everybody else has it the way it starts.
-        if (VersionHelper.IsDev)
-        {
-            NeuroStyle.Section("In every preview", "NeuroLink, NeuroTemplates, NeuroProfiles, bone editing and NeuroSculpt.", NeuroStyle.View);
-            Setting("Show it in full color", "The real textures of your mods, with your skin, hair, eyes and dyes. Off: a grey body, which loads quicker.",
-                editor.LookInColor, on => editor.LookInColor = on, NeuroNews.IsNew(NeuroNews.LookInColor), true);
-            NeuroNews.Seen(_configuration, NeuroNews.LookInColor);
-            Setting("Full detail", "Small prints and skin stay sharp when you zoom in. Needs full color. Loads slower, and can take 2 GB of memory while you look at it.",
-                editor.LookInFullDetail, on => editor.LookInFullDetail = on, NeuroNews.IsNew(NeuroNews.LookInColor), true);
-            Setting("Draw on the graphics card", "A faster 3D view, also in NeuroSculpt. Takes a little of the card while the view moves. Turn it off if anything looks wrong.",
-                editor.DrawOnCard, on =>
-                {
-                    editor.DrawOnCard = on;
-                    Features.GpuRasterizer.Failure = null;
-                    Features.GpuRasterizer.Wanted = on;
-                    if (!on)
-                        Features.GpuRasterizer.Stop();
-                }, NeuroNews.IsNew(NeuroNews.LookInColor), true);
-            if (editor.DrawOnCard && Features.GpuRasterizer.Failure is { } failure)
-                NeuroStyle.Note($"It did not work, so the processor draws: {failure}");
-            Pick("Studio behind the body", "What is behind the body in the previews.", Studios, editor.PreviewStudio,
-                studio => editor.PreviewStudio = studio, NeuroNews.IsNew(NeuroNews.LookInColor), true);
-        }
-
+        NeuroStyle.Section("In every preview", "NeuroLink, NeuroTemplates, NeuroProfiles, bone editing and NeuroSculpt.", NeuroStyle.View);
+        Setting("Show it in full color", "The real textures of your mods, with your skin, hair, eyes and dyes. Off: a grey body, which loads quicker.",
+            editor.LookInColor, on => editor.LookInColor = on);
+        Setting("Full detail", "Small prints and skin stay sharp when you zoom in. Needs full color. Loads slower, and can take 2 GB of memory while you look at it.",
+            editor.LookInFullDetail, on => editor.LookInFullDetail = on);
+        Setting("Draw on the graphics card", "A faster 3D view, also in NeuroSculpt. Takes a little of the card while the view moves. Turn it off if anything looks wrong.",
+            editor.DrawOnCard, on =>
+            {
+                editor.DrawOnCard = on;
+                Features.GpuRasterizer.Failure = null;
+                Features.GpuRasterizer.Wanted = on;
+                if (!on)
+                    Features.GpuRasterizer.Stop();
+            });
+        if (editor.DrawOnCard && Features.GpuRasterizer.Failure is { } failure)
+            NeuroStyle.Note($"It did not work, so the processor draws: {failure}");
+        Pick("Studio behind the body", "What is behind the body in the previews.", Studios.Where(s => VersionHelper.IsDev || s.Studio != 7).ToArray(), editor.StudioNow,
+            studio => editor.PreviewStudio = studio);
         NeuroStyle.Section("Only in NeuroLink", string.Empty, NeuroStyle.View);
         Setting("Show clothes", "Off: every preset without its clothes.", editor.LookClothes, on => editor.LookClothes = on, NeuroNews.IsNew(NeuroNews.LookClothes));
         NeuroNews.Seen(_configuration, NeuroNews.LookClothes);
-        if (!VersionHelper.IsDev)
-            return;
-
-        var isNew = NeuroNews.IsNew(NeuroNews.LookPose);
-        // This one is for the dev build for good: keep it behind the check when the rest here comes out of the dev build.
-        if (editor.LookClothes && _look.Parts.Count > 0)
+        // This one is for the dev build for good.
+        if (VersionHelper.IsDev && editor.LookClothes && _look.Parts.Count > 0)
         {
             var width = NeuroStyle.RoomFor(24, 200f);
-            NeuroStyle.Row("Pieces of clothes", "Of the preset you looked at last. Take off or put back what you want.", width, () => _body.DrawLookClothes(_look, width), isNew, true);
+            NeuroStyle.Row("Pieces of clothes", "Of the preset you looked at last. Take off or put back what you want.", width, () => _body.DrawLookClothes(_look, width), false, true);
         }
 
-        Pick("How the body stands", "Pick \"Their idle\" to see every preset in its own idle.", Stances, editor.LookStance, stance => editor.LookStance = stance, isNew, true);
-        Setting("Circle and square", "The two shapes behind the body. Off: only the body, a little larger.", editor.LookCircle, on => editor.LookCircle = on, isNew, true);
-        Setting("Ruler", "Shows how tall the preset is, with its own height and race.", editor.LookRuler, on => editor.LookRuler = on, isNew, true);
-        NeuroNews.Seen(_configuration, NeuroNews.LookPose);
+        Pick("How the body stands", "Pick \"Their idle\" to see every preset in its own idle.", Stances, editor.LookStance, stance => editor.LookStance = stance);
+        Setting("Circle and square", "The two shapes behind the body. Off: only the body, a little larger.", editor.LookCircle, on => editor.LookCircle = on);
+        Setting("Ruler", "Shows how tall the preset is, with its own height and race.", editor.LookRuler, on => editor.LookRuler = on);
     }
 
     private static readonly (int Studio, string Name, string Help)[] Studios =

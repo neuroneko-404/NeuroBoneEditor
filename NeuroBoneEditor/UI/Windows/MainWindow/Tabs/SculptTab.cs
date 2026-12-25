@@ -1006,20 +1006,20 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             _configuration.EditorConfiguration.ShowRuler = !_configuration.EditorConfiguration.ShowRuler;
             _configuration.Save();
         }
-        if (Core.Helpers.VersionHelper.IsDev)
+        Im.Line.Same();
+        if (BodyGuide.StudioButton(_configuration.EditorConfiguration.StudioNow, 0f) is { } studio)
         {
-            Im.Line.Same();
-            if (BodyGuide.StudioButton(_configuration.EditorConfiguration.StudioNow, 0f) is { } studio)
-            {
-                _configuration.EditorConfiguration.PreviewStudio = studio;
-                _configuration.Save();
-            }
+            _configuration.EditorConfiguration.PreviewStudio = studio;
+            _configuration.Save();
         }
         Im.Line.Same();
         using (Im.Disabled(_painting))
         {
             var picked = PickedTemplate();
             var name = !Settings.ShowTemplates ? "none" : picked == null ? "on me now" : picked.Name is { Length: > 22 } text ? $"{text[..20]}..." : picked.Name;
+            // On the next line when the window is too narrow for it.
+            if (Im.ContentRegion.Available.X < Im.Font.CalculateSize($"Template: {name}").X + 2f * Im.Style.FramePadding.X)
+                Im.Line.New();
             if (NeuroStyle.Button($"Template: {name}", "viewtemplate", Settings.ShowTemplates ? NeuroStyle.Selected : NeuroStyle.View, Vector2.Zero))
             {
                 _templateSearch = string.Empty;
