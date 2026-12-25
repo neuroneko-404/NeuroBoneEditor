@@ -212,7 +212,7 @@ public class SettingsTab : ITab<MainTabType>
         Pick("Studio behind the body", "What is behind the body in the previews.", Studios.Where(s => VersionHelper.IsDev || s.Studio != 7).ToArray(), editor.StudioNow,
             studio => editor.PreviewStudio = studio, NeuroNews.IsNew(NeuroNews.LookInColor));
         NeuroStyle.Section("Only in NeuroSculpt", string.Empty, NeuroStyle.View);
-        Setting("Show the unedited body", "Off: your bone scaling or the picked template is on the body. On: the body as the models were made.",
+        Setting("Show the unedited body", "Off: your bone scaling or the picked template is on the body. On: the body as the models were made. You change that shape in NeuroTemplates.",
             !_sculpt.Settings.ShowTemplates, on =>
             {
                 _sculpt.Settings.ShowTemplates = !on;
