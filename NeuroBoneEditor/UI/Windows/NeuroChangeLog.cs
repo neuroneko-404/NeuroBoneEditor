@@ -10,13 +10,16 @@ public class NeuroChangeLog
     /// <summary>The number that was saved for "seen everything" while every small version still had its own entry.</summary>
     private const int OldLastVersion = 43;
 
+    /// <summary>How many of the entries below that number stood for.</summary>
+    private const int SeenWithOld = 3;
+
     /// <summary>
     /// How many entries there were at the last BIG version, itself included. Only for that one the window opens by itself, once.
     /// </summary>
-    private const int LastBigVersion = 3;
+    private const int LastBigVersion = 4;
 
     // Oldest first. Only big versions get an entry; put new ones at the end.
-    private static readonly Action<Changelog>[] Versions = { Add0_1_0_0, Add0_2_0_0, Add0_3_0_0 };
+    private static readonly Action<Changelog>[] Versions = { Add0_1_0_0, Add0_2_0_0, Add0_3_0_0, Add0_3_1_2 };
 
     private readonly PluginConfiguration _configuration;
     public readonly Changelog Changelog;
@@ -32,9 +35,9 @@ public class NeuroChangeLog
     private (int, ChangeLogDisplayType) ConfigData()
     {
         var seen = _configuration.ChangelogSettings.LastSeenVersion;
-        // A higher number is from before the list was tidied. Who had seen it all then has nothing new to see now.
+        // A higher number is from before the list was tidied. Who had seen it all then only gets what came after.
         if (seen > Versions.Length)
-            seen = seen == OldLastVersion ? Versions.Length : 0;
+            seen = seen == OldLastVersion ? SeenWithOld : 0;
         return (seen < LastBigVersion ? seen : Versions.Length, _configuration.ChangelogSettings.ChangeLogDisplayType);
     }
 
@@ -67,4 +70,11 @@ public class NeuroChangeLog
             .RegisterEntry("NeuroSculpt: Whole part moves, turns or resizes one ear, a horn or the tail. Hold Before to see your body without the sculpt."u8)
             .RegisterEntry("Customize+: keep your templates and profiles the same in both plugins. It makes a backup first."u8)
             .RegisterEntry("Whipped since the start: 47 neuros, 847 min in total (about 14 hours)."u8);
+
+    private static void Add0_3_1_2(Changelog log)
+        => log.NextVersion("Version 0.3.1 - Please test: feet on the ground"u8)
+            .RegisterHighlight("Feet always on the ground (Settings, Your feet): measures your shoes and sets your height by itself. Needs Simple Heels."u8)
+            .RegisterEntry("It is off until you turn it on. Your saved heights in Simple Heels are not changed."u8)
+            .RegisterEntry("Please try heels, flats, bare feet, dancing and sitting, and ask a synced friend if your feet touch the ground for them too."u8)
+            .RegisterEntry("A shoe floats or sinks? Tell me which one, and the number below the switch."u8);
 }
