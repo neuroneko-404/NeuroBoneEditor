@@ -173,7 +173,7 @@ public class SettingsTab : ITab<MainTabType>
         NeuroStyle.Section("This window", string.Empty, NeuroStyle.Choice);
         var ui = _configuration.UISettings;
         var builder = _pluginInterface.UiBuilder;
-        Setting("Open when the game starts", "You can always open it with /neurobone.", ui.OpenWindowAtStart, on => ui.OpenWindowAtStart = on);
+        Setting("Open when the game starts", "You can always open it with /neuro, /neurobone or /nbe.", ui.OpenWindowAtStart, on => ui.OpenWindowAtStart = on);
         DrawStartPage(ui);
         DrawRulerUnit();
         NeuroStyle.Section("Hide this window", string.Empty, NeuroStyle.Choice);

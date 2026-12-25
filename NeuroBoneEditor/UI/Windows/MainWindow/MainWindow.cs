@@ -192,9 +192,12 @@ public partial class MainWindow : LunaWindow, IDisposable
         }, TimeSpan.FromSeconds(10));
 
     public void OpenSettings()
+        => OpenPage(MainTabType.Settings);
+
+    public void OpenPage(MainTabType page)
     {
         IsOpen = true;
-        _switchToTab = MainTabType.Settings;
+        _switchToTab = page;
     }
 
     private void LockWindowClosureIfNeeded()

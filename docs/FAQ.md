@@ -6,7 +6,7 @@ Use the [issues page](https://github.com/neuroneko-404/NeuroBoneEditor/issues) o
 Please do **not** ask the Customize+ team for help. Neuro Bone Editor is a separate plugin and they did not make it.
 
 ### How do I open it?
-Type `/neuro` in the game chat.
+Type `/neuro` or `/nbe` in the game chat.
 
 ### Can I use my Customize+ profiles and templates?
 Yes. The first time it starts, Neuro Bone Editor copies them into a folder called "Customize+", switched off. Your originals are not changed.

@@ -5,7 +5,7 @@ A Dalamud plugin for shaping your Final Fantasy XIV character in a 3D view, in t
 
 Made by OnlyCats. Parts of this plugin were written with the help of AI.
 
-Open it in the game with `/neuro`.
+Open it in the game with `/neuro` or `/nbe`.
 
 ## Install
 1. In the game, type `/xlsettings` and open the **Experimental** tab.

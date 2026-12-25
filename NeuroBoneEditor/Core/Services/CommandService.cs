@@ -24,7 +24,20 @@ public class CommandService : IDisposable
     private readonly MessageService _messageService;
     private readonly PluginConfiguration _pluginConfiguration;
 
-    private static readonly string[] Commands = new[] { "/neuro", "/neurobone" };
+    private static readonly string[] Commands = new[] { "/neuro", "/neurobone", "/nbe" };
+
+    /// <summary>What can be typed behind the command to open a page.</summary>
+    private static readonly (string Word, MainTabType Page)[] Pages =
+    [
+        ("link", MainTabType.NeuroLink),
+        ("templates", MainTabType.Templates),
+        ("profiles", MainTabType.Profiles),
+        ("sculpt", MainTabType.Sculpt),
+        ("settings", MainTabType.Settings),
+    ];
+
+    private const string Help =
+        "Opens or closes Neuro Bone Editor. /neuro link, templates, profiles, sculpt or settings opens that page; /neuro help shows what else you can type.";
 
     public CommandService(
         ProfileManager profileManager,
@@ -49,7 +62,7 @@ public class CommandService : IDisposable
 
         foreach (var command in Commands)
         {
-            _commandManager.AddHandler(command, new CommandInfo(OnMainCommand) { HelpMessage = "Opens or closes Neuro Bone Editor. Use \"/neuro help\" for list of available commands." });
+            _commandManager.AddHandler(command, new CommandInfo(OnMainCommand) { HelpMessage = command == Commands[0] ? Help : $"The same as {Commands[0]}." });
         }
     }
 
@@ -72,8 +85,17 @@ public class CommandService : IDisposable
         var argumentList = arguments.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var argument = argumentList.Length == 2 ? argumentList[1] : string.Empty;
 
-        if (arguments.Length > 0)
+        if (argumentList.Length > 0)
         {
+            foreach (var (word, page) in Pages)
+            {
+                if (!string.Equals(argumentList[0], word, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                _mainWindow.OpenPage(page);
+                return;
+            }
+
             switch (argumentList[0].ToLowerInvariant())
             {
                 case "profile":
@@ -97,6 +119,7 @@ public class CommandService : IDisposable
         else
             _chatService.PrintInChat(new SeStringBuilder().AddText("Valid arguments for /neuro are:").BuiltString);
 
+        _chatService.PrintInChat(new SeStringBuilder().AddCommand("link, templates, profiles, sculpt, settings", "Opens that page.").BuiltString);
         _chatService.PrintInChat(new SeStringBuilder().AddCommand("profile", "Change the state of profiles. Use without arguments for help.")
             .BuiltString);
         return true;
