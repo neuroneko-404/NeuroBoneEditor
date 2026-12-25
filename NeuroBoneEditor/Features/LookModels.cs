@@ -20,13 +20,13 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
     private const int ModsEvery = 30000;
     private global::Luna.EventSubscriber<ModSettingChange, Guid, string, bool>? _settingChanged;
     private volatile bool _modsChanged = true;
-    private (Guid Collection, long At, List<ModChoice>? Mods) _mods;
+    private (Guid Collection, long At, List<(ModChoice Mod, bool IsOn)>? Mods) _mods;
 
     public void Dispose()
         => _settingChanged?.Dispose();
 
-    /// <summary>The mods of a collection with their options. Remembered for a moment, as asking for all of them is slow.</summary>
-    private List<ModChoice>? ModsOf(Guid collection)
+    /// <summary>All mods of a collection with their options, also those that are off. Remembered for a moment, as asking for all of them is slow.</summary>
+    private List<(ModChoice Mod, bool IsOn)>? ModsOf(Guid collection)
     {
         _settingChanged ??= global::Penumbra.Api.IpcSubscribers.ModSettingChanged.Subscriber(pi, (_, _, _, _) => _modsChanged = true);
         var now = Environment.TickCount64;
@@ -36,12 +36,79 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
         _modsChanged = false;
         var (code, settings) = new global::Penumbra.Api.IpcSubscribers.GetAllModSettings(pi).Invoke(collection);
         _mods = (collection, now, code == PenumbraApiEc.Success && settings != null
-            ? settings.Where(s => s.Value.Item1).Select(s => new ModChoice(s.Key, s.Value.Item2, s.Value.Item3)).ToList()
+            ? settings.Select(s => (new ModChoice(s.Key, s.Value.Item2, s.Value.Item3), s.Value.Item1)).ToList()
             : null);
         return _mods.Mods;
     }
 
     /// <summary>The names in a design, how the files of that slot end, and its place in the file that says which parts are on.</summary>
+    /// <summary>Whether Glamourer also uses the mod settings that are saved in a design. That is a choice in its own settings, off for most.</summary>
+    private bool UsesModsOfDesigns()
+    {
+        try
+        {
+            var file = Path.Combine(pi.ConfigFile.DirectoryName!, "Glamourer.json");
+            return File.Exists(file) && JObject.Parse(File.ReadAllText(file)).Value<bool?>("AlwaysApplyAssociatedMods") == true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The mods that are on, after the designs changed some of them. A design can switch a mod on or off, and choose its options.</summary>
+    /// <param name="mods">All mods of the collection, also those that are off.</param>
+    internal static List<ModChoice> WithDesigns(IEnumerable<(ModChoice Mod, bool IsOn)> mods, IEnumerable<JObject?> designs)
+    {
+        var all = new Dictionary<string, (ModChoice Mod, bool IsOn)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var mod in mods)
+            all[mod.Mod.Folder] = mod;
+
+        foreach (var saved in designs.SelectMany(d => (d?["Mods"] as JArray)?.OfType<JObject>() ?? []))
+        {
+            if (saved.Value<string>("Directory") is not { Length: > 0 } folder)
+                continue;
+
+            // Older designs only save whether it is on. Other states, such as "Inherit", leave the mod as it is in the collection.
+            var state = saved.Value<string>("State") ?? (saved.Value<bool?>("Enabled") is { } on ? on ? "Enabled" : "Disabled" : string.Empty);
+            if (state is not ("Enabled" or "Disabled"))
+                continue;
+
+            var before = all.TryGetValue(folder, out var known) ? known.Mod : new ModChoice(folder, 0, new Dictionary<string, List<string>>());
+            var options = before.Options.ToDictionary(o => o.Key, o => o.Value.ToList());
+            if (saved["Settings"] is JArray groups)
+            {
+                foreach (var group in groups.OfType<JObject>())
+                {
+                    if (group.Value<string>("Name") is not { } name)
+                        continue;
+
+                    var names = group.Value<bool?>("DisableAllUnknown") == true ? [] : options.GetValueOrDefault(name) ?? [];
+                    foreach (var option in (group["Options"] as JArray)?.OfType<JObject>() ?? [])
+                    {
+                        if (option.Value<string>("Name") is not { } choice)
+                            continue;
+
+                        names.Remove(choice);
+                        if (option.Value<string>("State") == "Enabled")
+                            names.Add(choice);
+                    }
+
+                    options[name] = names;
+                }
+            }
+            else if (saved["Settings"] is JObject older)
+            {
+                foreach (var group in older.Properties())
+                    options[group.Name] = group.Value is JArray list ? list.Select(o => o.ToString()).ToList() : [group.Value.ToString()];
+            }
+
+            all[folder] = (new ModChoice(folder, saved.Value<int?>("Priority") ?? before.Priority, options), state == "Enabled");
+        }
+
+        return all.Values.Where(m => m.IsOn).Select(m => m.Mod).ToList();
+    }
+
     private static readonly (string Name, string Slot, int Part)[] Slots =
     [
         ("Head", "met", 0), ("Body", "top", 1), ("Hands", "glv", 2), ("Legs", "dwn", 3), ("Feet", "sho", 4),
@@ -100,10 +167,11 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
     /// <summary>Everything that has to be asked on the thread of the game. The rest is worked out next to it.</summary>
     /// <param name="Mods">The mods of the collection that are on, or null if Penumbra did not say.</param>
     private sealed record Question(Guid Preset, IReadOnlyList<(Guid Id, JObject? Design)> Designs, Guid Collection, string ModFolder, List<ModChoice>? Mods, List<string> Worn, ushort Index, ushort Race, ushort RaceNow,
-        Dictionary<string, string> BoneParents, Dictionary<string, uint> ShownNow);
+        Dictionary<string, string> BoneParents, Dictionary<string, uint> ShownNow, ushort FaceParts, bool HasModsOfDesigns);
 
     /// <summary>The models to show, by slot, with the number and version of the item, so its parts can be looked up.</summary>
-    internal sealed record Dressed(SortedDictionary<string, string> Models, Dictionary<string, (string Slot, bool IsAccessory, int Set, int Variant, int Part)> Items, List<string> Notes);
+    /// <param name="FaceParts">Which switchable parts of the face are on, one bit for each.</param>
+    internal sealed record Dressed(SortedDictionary<string, string> Models, Dictionary<string, (string Slot, bool IsAccessory, int Set, int Variant, int Part)> Items, List<string> Notes, ushort FaceParts);
 
     // The mods of a collection, and what they looked like when they were read.
     private (string Key, CollectionFiles Files)? _known;
@@ -156,7 +224,8 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
 
         // Without one in the preset, it is the collection you have now.
         var collection = preset.CollectionId != Guid.Empty ? preset.CollectionId : new global::Penumbra.Api.IpcSubscribers.GetCollectionForObject(pi).Invoke(index).EffectiveCollection.Id;
-        var mods = ModsOf(collection);
+        var fromDesigns = designs.Any(d => d.Design?["Mods"] is JArray { Count: > 0 }) && UsesModsOfDesigns();
+        var mods = ModsOf(collection) is { } all ? WithDesigns(all, fromDesigns ? designs.Select(d => d.Design) : []) : null;
 
         // What the preset leaves as it is, is what you wear now.
         var worn = new global::Penumbra.Api.IpcSubscribers.GetGameObjectResourcePaths(pi).Invoke(index).FirstOrDefault()?.Values
@@ -173,7 +242,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
         var sculpted = preset.SculptId != Guid.Empty && preset.SculptId != NeuroPreset.NoSculpt;
         _sculptNote = sculpted ? "The sculpt is not in this picture." : string.Empty;
         return new Question(preset.Id, designs, collection, new global::Penumbra.Api.IpcSubscribers.GetModDirectory(pi).Invoke(), mods, worn, index, RaceOf(designs.Select(d => d.Design), race), race, parents,
-            BoneSkeletonReader.ShownParts(address));
+            BoneSkeletonReader.ShownParts(address), BoneSkeletonReader.FaceParts(address), fromDesigns);
     }
 
     /// <summary>Works out which models the preset would show, and loads them. Runs in the background.</summary>
@@ -197,11 +266,11 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
                     parents.TryAdd(bone.Name, bones[bone.Parent].Name);
             }
 
-            var look = Dress(question.Designs.Select(d => d.Design), question.Worn, race, Resolve, question.RaceNow);
+            var look = Dress(question.Designs.Select(d => d.Design), question.Worn, race, Resolve, question.RaceNow, question.FaceParts);
 
-            // Where Penumbra knows the answer itself, it has the last word.
+            // Where Penumbra knows the answer itself, it has the last word. It does not know what the designs would change.
             var files = look.Models.Values.Distinct().ToDictionary(p => p, Resolve);
-            foreach (var (path, file) in AskPenumbra(question.Collection, files.Keys.ToList()))
+            foreach (var (path, file) in question.HasModsOfDesigns ? [] : AskPenumbra(question.Collection, files.Keys.ToList()))
             {
                 if (!string.Equals(ModelMeshLoader.FileKey(file), ModelMeshLoader.FileKey(files[path]), StringComparison.Ordinal))
                     logger.Debug($"NeuroLink preview: {path} is {file} in Penumbra, and was {files[path]} here.");
@@ -232,7 +301,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
                 (_bones, _parts, _status, _loaded) = (bones, parts, status, key);
 
             ushort? PartsOf(string path)
-                => look.Items.TryGetValue(path, out var item)
+                => path == look.Models.GetValueOrDefault("face") ? look.FaceParts : look.Items.TryGetValue(path, out var item)
                     ? collection.PartsOn(Slots.First(s => s.Slot == item.Slot).Name, item.IsAccessory, item.Set, item.Variant)
                         ?? AttributesOf($"chara/{(item.IsAccessory ? "accessory/a" : "equipment/e")}{item.Set:D4}/{(item.IsAccessory ? 'a' : 'e')}{item.Set:D4}.imc", item.Part, item.Variant)
                     : null;
@@ -375,7 +444,8 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
     /// <summary>Puts the designs on, over what is worn now.</summary>
     /// <param name="resolve">Turns a game path into the file of the collection.</param>
     /// <param name="now">The race of the character that wears it. If the look is for another race, that one gets a face, hair and tail of its own.</param>
-    internal Dressed Dress(IEnumerable<JObject?> designs, IEnumerable<string> worn, ushort race, Func<string, string> resolve, ushort now = 0)
+    /// <param name="faceParts">Which switchable parts of the face are on now. The designs can change them.</param>
+    internal Dressed Dress(IEnumerable<JObject?> designs, IEnumerable<string> worn, ushort race, Func<string, string> resolve, ushort now = 0, ushort faceParts = 0)
     {
         var isOther = now != 0 && now != race;
         var models = new SortedDictionary<string, string>(StringComparer.Ordinal);
@@ -416,13 +486,31 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
             }
 
             Wear(design["Equipment"] as JObject);
+            SwitchFaceParts(design["Customize"] as JObject);
             if ((design["Bonus"] as JObject)?["Glasses"] is JObject glasses && glasses.Value<bool?>("Apply") == true)
                 Put("glasses", "met", 0, GlassesOf(glasses.Value<ulong?>("BonusId") ?? 0));
             if (!Customize(design["Customize"] as JObject))
                 notes.Add("Its design is for another race or gender. Here you see the clothes on the body you have now.");
         }
 
-        return new Dressed(models, items, notes);
+        // A design can also hide the ears of Viera.
+        var ears = designs.Select(d => (d?["Equipment"] as JObject)?["VieraEars"] as JObject).LastOrDefault(e => e?.Value<bool?>("Apply") == true);
+        if (ears?.Value<bool?>("Show") == false)
+            models.Remove("zear");
+        return new Dressed(models, items, notes, faceParts);
+
+        // Horns, whiskers, tattoos and such. A design saves each of them on its own, and can also leave one as it is.
+        void SwitchFaceParts(JObject? look)
+        {
+            for (var i = 0; i < 7; i++)
+            {
+                if (look?[$"FacialFeature{i + 1}"] is not JObject one || one.Value<bool?>("Apply") != true)
+                    continue;
+
+                var bit = 1 << i;
+                faceParts = (ushort)(one.Value<int?>("Value") is > 0 ? faceParts | bit : faceParts & ~bit);
+            }
+        }
 
         void Wear(JObject? equipment)
         {

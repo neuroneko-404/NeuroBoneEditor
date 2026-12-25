@@ -94,6 +94,15 @@ public static unsafe class BoneSkeletonReader
             : (ushort)0;
     }
 
+    /// <summary>Which switchable parts of the face are on now, such as horns, whiskers and tattoos: one bit for each.</summary>
+    public static ushort FaceParts(nint address)
+    {
+        var characterBase = address == 0 ? null : (CharacterBase*)((Character*)address)->GameObject.DrawObject;
+        return characterBase != null && characterBase->GetModelType() == CharacterBase.ModelType.Human
+            ? ((Human*)characterBase)->Customize.Data[12]
+            : (ushort)0;
+    }
+
     /// <summary>
     /// Which parts of each model the game shows now, by the name of its file: one bit for every attribute in the file.
     /// Hair and ears carry versions of some parts, such as bangs for under a hat, and the game shows only one of them.

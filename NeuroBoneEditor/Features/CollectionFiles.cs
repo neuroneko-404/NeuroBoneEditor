@@ -132,6 +132,9 @@ public sealed class CollectionFiles
         var standard = group.Value<ulong?>("DefaultSettings") ?? 0;
         var picked = options.Select((o, i) => names != null ? names.Contains(o.Value<string>("Name") ?? string.Empty)
             : single ? standard == (ulong)i : i < 64 && (standard >> i & 1) != 0).ToArray();
+        // Settings saved in a design are added behind those of the collection. Only one can be on: the last.
+        if (single && names is { Count: > 1 })
+            picked = options.Select(o => o.Value<string>("Name") == names[^1]).ToArray();
         // One of them is always on.
         if (single && picked.Length > 0 && !picked.Contains(true))
             picked[0] = true;
