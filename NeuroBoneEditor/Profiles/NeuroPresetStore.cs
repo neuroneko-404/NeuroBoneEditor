@@ -44,6 +44,9 @@ public sealed class NeuroPreset
     /// <summary>A Loci preset or a single status.</summary>
     public Guid LociId { get; set; }
 
+    /// <summary>The name of a camera preset of Cammy, or empty for none.</summary>
+    public string CameraPreset { get; set; } = string.Empty;
+
     /// <summary>A preset of the Sculpt tab, or <see cref="NoSculpt"/> to take the sculpt off.</summary>
     public Guid SculptId { get; set; }
 
@@ -63,7 +66,7 @@ public sealed class NeuroPreset
     public int LinkCount
         => new[] { ProfileId, MoodleId, LociId, SculptId }.Count(id => id != Guid.Empty)
             + (CollectionId != Guid.Empty || !string.IsNullOrEmpty(WantedCollection) ? 1 : 0)
-            + (string.IsNullOrEmpty(TitleData) && string.IsNullOrEmpty(WantedTitle) ? 0 : 1) + DesignIds.Count;
+            + (string.IsNullOrEmpty(TitleData) && string.IsNullOrEmpty(WantedTitle) ? 0 : 1) + (string.IsNullOrEmpty(CameraPreset) ? 0 : 1) + DesignIds.Count;
 
     public NeuroPreset Copy()
     {

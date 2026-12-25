@@ -16,6 +16,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
     private readonly ProfileManager _profileManager;
     private readonly NeuroPresetStore _store;
     private readonly NeuroLinkPlugins _plugins;
+    private readonly NeuroLinkCamera _camera;
     private readonly SculptPresetStore _sculpts;
 
     // Delete asks once more, the same as everywhere else: which preset, and until when.
@@ -38,13 +39,14 @@ public partial class NeuroLinkTab : ITab<MainTabType>
     private bool _refresh;
     private long _lastDrawn = long.MinValue / 2;
 
-    public NeuroLinkTab(ProfileManager profileManager, NeuroPresetStore store, NeuroLinkPlugins plugins, SculptPresetStore sculpts, NeuroLinkApplier applier, IPlayerState playerState, IObjectTable objectTable, IDalamudPluginInterface pi, Templates.BoneEditorPanel body, LookModels look)
+    public NeuroLinkTab(ProfileManager profileManager, NeuroPresetStore store, NeuroLinkPlugins plugins, NeuroLinkCamera camera, SculptPresetStore sculpts, NeuroLinkApplier applier, IPlayerState playerState, IObjectTable objectTable, IDalamudPluginInterface pi, Templates.BoneEditorPanel body, LookModels look)
     {
         _body = body;
         _look = look;
         _profileManager = profileManager;
         _store = store;
         _plugins = plugins;
+        _camera = camera;
         _sculpts = sculpts;
         _applier = applier;
         _playerState = playerState;
@@ -300,7 +302,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
     {
         NeuroStyle.Section("Your look", string.Empty, NeuroStyle.Selected);
         var profiles = _profileManager.Profiles.Where(p => !p.IsTemporary).Select(p => (Id: p.UniqueId, Name: p.Name)).OrderBy(p => p.Name).ToList();
-        if (DrawLink("NeuroProfiles", "Your body, from the NeuroProfiles tab", NeuroStyle.Selected, profiles, preset.ProfileId, out var profileId))
+        if (DrawLink("NeuroProfiles", "Your body, from a profile", NeuroStyle.Selected, profiles, preset.ProfileId, out var profileId))
         {
             preset.ProfileId = profileId;
             _store.Save();
@@ -310,7 +312,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
         // Does the same as no sculpt, so it is only there for presets that already have it.
         if (preset.SculptId == NeuroPreset.NoSculpt)
             sculpts.Insert(0, (NeuroPreset.NoSculpt, "(take the sculpt off)"));
-        if (DrawLink("NeuroSculpt", _sculpts.Settings.WarningAccepted ? "Your skin, from the NeuroSculpt tab" : "Open the NeuroSculpt tab first", NeuroStyle.View,
+        if (DrawLink("NeuroSculpt", _sculpts.Settings.WarningAccepted ? "Your skin, from a sculpt" : "Open the NeuroSculpt tab first", NeuroStyle.View,
                 sculpts, preset.SculptId, out var sculptId, none: "(no sculpt)"))
         {
             preset.SculptId = sculptId;
@@ -318,7 +320,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
         }
 
         DrawDesigns(preset);
-        if (DrawLink("Mods", "Penumbra collection", NeuroStyle.Clipboard, _collections, preset.CollectionId, out var collectionId,
+        if (DrawLink("Penumbra", "Your mods, from a collection", NeuroStyle.Clipboard, _collections, preset.CollectionId, out var collectionId,
                 preset.WantedCollection.Length > 0 ? $"{preset.WantedCollection} (not found in Penumbra)" : null))
         {
             preset.WantedCollection = string.Empty;
@@ -335,7 +337,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
         var title = preset.TitleData ?? string.Empty;
         if (_plugins.TitleNote == NeuroLinkPlugins.NotLoaded && title.Length == 0 && preset.WantedTitle.Length == 0)
             off.Add("Honorific (titles)");
-        else if (DrawLink("Title", Source("Honorific title", _plugins.TitleNote), TitleColor, _plugins.Titles, NeuroLinkPlugins.TitleId(title), out var titleId,
+        else if (DrawLink("Honorific", Source("Your title", _plugins.TitleNote), TitleColor, _plugins.Titles, NeuroLinkPlugins.TitleId(title), out var titleId,
                 preset.WantedTitle.Length > 0 ? $"{preset.WantedTitle} (not found in Honorific)" : NeuroLinkPlugins.TitleName(title)))
         {
             preset.WantedTitle = string.Empty;
@@ -345,7 +347,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
 
         if (_plugins.MoodleNote == NeuroLinkPlugins.NotLoaded && preset.MoodleId == Guid.Empty)
             off.Add("Moodles");
-        else if (DrawLink("Moodles", Source("Moodles preset or moodle", _plugins.MoodleNote), MoodleColor, _plugins.Moodles, preset.MoodleId, out var moodleId))
+        else if (DrawLink("Moodles", Source("Your moodles, from a preset or one moodle", _plugins.MoodleNote), MoodleColor, _plugins.Moodles, preset.MoodleId, out var moodleId))
         {
             preset.MoodleId = moodleId;
             _store.Save();
@@ -353,14 +355,24 @@ public partial class NeuroLinkTab : ITab<MainTabType>
 
         if (_plugins.LociNote == NeuroLinkPlugins.NotLoaded && preset.LociId == Guid.Empty)
             off.Add("Loci");
-        else if (DrawLink("Loci", Source("Loci preset or status", _plugins.LociNote), NeuroStyle.View, _plugins.Loci, preset.LociId, out var lociId))
+        else if (DrawLink("Loci", Source("Your statuses, from a preset or one status", _plugins.LociNote), NeuroStyle.View, _plugins.Loci, preset.LociId, out var lociId))
         {
             preset.LociId = lociId;
             _store.Save();
         }
 
+        var camera = preset.CameraPreset ?? string.Empty;
+        if (_camera.Note == NeuroLinkPlugins.NotLoaded && camera.Length == 0)
+            off.Add("Cammy (camera)");
+        else if (DrawLink("Cammy", Source("Your camera, from a preset", _camera.Note), CameraColor, _camera.Presets, NeuroLinkCamera.IdOf(camera), out var cameraId,
+                camera.Length > 0 ? $"{camera} (not found in Cammy)" : null))
+        {
+            preset.CameraPreset = _camera.Presets.FirstOrDefault(p => p.Id == cameraId).Name ?? string.Empty;
+            _store.Save();
+        }
+
         if (off.Count > 0)
-            NeuroStyle.Note($"{(off.Count == 3 ? "Turn on one of these plugins to use it here" : "Also possible, if you turn that plugin on")}: {string.Join(", ", off)}.");
+            NeuroStyle.Note($"{(off.Count == 4 ? "Turn on one of these plugins to use it here" : "Also possible, if you turn that plugin on")}: {string.Join(", ", off)}.");
     }
 
     /// <summary>The designs in the order they are put on, and a list below them to add one more.</summary>
@@ -368,7 +380,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
     {
         var ids = preset.DesignIds;
         List<Guid>? changed = null;
-        DrawBar("Outfit", "Glamourer designs", NeuroStyle.Choice, () =>
+        DrawBar("Glamourer", "Your outfit, from your designs", NeuroStyle.Choice, () =>
         {
             for (var i = 0; i < ids.Count; i++)
             {
@@ -414,6 +426,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
 
     private static readonly Vector4 TitleColor = new(1.00f, 0.88f, 0.58f, 1f);
     private static readonly Vector4 MoodleColor = new(1.00f, 0.74f, 0.60f, 1f);
+    private static readonly Vector4 CameraColor = new(0.56f, 0.90f, 0.90f, 1f);
 
     // What it means for the look, and not only that it is empty.
     private const string NotPicked = "(leave as it is)";
@@ -502,6 +515,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
     {
         _status = string.Empty;
         _plugins.Refresh(_objectTable.LocalPlayer);
+        _camera.Refresh();
         _applier.FindWanted(_store.Presets);
         _bridgeRuns = _pi.InstalledPlugins.Any(p => p.InternalName == "DynamicBridge" && p.IsLoaded);
         try

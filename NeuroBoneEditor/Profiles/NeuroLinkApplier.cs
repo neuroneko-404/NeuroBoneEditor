@@ -10,6 +10,7 @@ public sealed class NeuroLinkApplier(
     ProfileManager _profileManager,
     NeuroPresetStore _store,
     NeuroLinkPlugins _plugins,
+    NeuroLinkCamera _camera,
     SculptPresetStore _sculpts,
     SculptLive _sculptLive,
     ActorManager _actors,
@@ -234,6 +235,8 @@ public sealed class NeuroLinkApplier(
             _store.Presets.Select(p => p.MoodleId).Where(id => id != Guid.Empty && id != NeuroPreset.NoMoodle && id != preset.MoodleId).Distinct()));
         Step("Loci", preset.LociId != Guid.Empty, () => _plugins.ApplyLoci(preset.LociId,
             _store.Presets.Select(p => p.LociId).Where(id => id != Guid.Empty && id != preset.LociId).Distinct()));
+
+        Step("Cammy", !string.IsNullOrEmpty(preset.CameraPreset), () => _camera.Apply(preset.CameraPreset));
 
         if (results.Count > 0)
             LastApplied = preset;
