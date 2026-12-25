@@ -150,7 +150,7 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
         /// <summary>Those use the largest textures there are, which takes a lot of memory.</summary>
         public bool LookInFullDetail { get; set; }
 
-        // The next four are only for the dev build until about 1.0. Everybody else has them the way they start here: see StanceNow and below.
+        // The next three are only for the dev build until about 1.0. Everybody else has them the way they start here: see StanceNow and below.
 
         /// <summary>How the body stands in the preview of NeuroLink.</summary>
         public LookStance LookStance { get; set; } = LookStance.TakeTurns;
@@ -176,9 +176,6 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
         public bool RulerNow
             => Core.Helpers.VersionHelper.IsDev && LookRuler;
 
-        [JsonIgnore]
-        public bool ClothesNow
-            => !Core.Helpers.VersionHelper.IsDev || LookClothes;
 
         /// <summary>The soles of the player's own character always touch the ground, through Simple Heels.</summary>
         public bool FeetOnGround { get; set; }

@@ -110,7 +110,7 @@ public partial class BoneEditorPanel
             _lookCrown = CrownOf(_look.Parts);
         }
 
-        _lookMenu.ClothesShown = _configuration.EditorConfiguration.ClothesNow;
+        _lookMenu.ClothesShown = _configuration.EditorConfiguration.LookClothes;
         TurnToPage(_look != null ? 2 : _rulerAlways ? 1 : 0);
         if (PoseChanged())
             ResetView();

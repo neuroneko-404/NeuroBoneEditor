@@ -196,22 +196,24 @@ public class SettingsTab : ITab<MainTabType>
         Setting("Full detail", "Small prints and skin stay sharp when you zoom in. Needs full color. Loads slower, and can take 2 GB of memory while you look at it.",
             editor.LookInFullDetail, on => editor.LookInFullDetail = on, NeuroNews.IsNew(NeuroNews.LookInColor));
 
+        NeuroStyle.Section("Only in NeuroLink", string.Empty, NeuroStyle.View);
+        Setting("Show clothes", "Off: every preset without its clothes.", editor.LookClothes, on => editor.LookClothes = on, NeuroNews.IsNew(NeuroNews.LookInColor));
+
         // Not for everybody yet. Without the dev build these stay as they are at first.
         if (!VersionHelper.IsDev)
             return;
 
         var isNew = NeuroNews.IsNew(NeuroNews.LookPose);
-        NeuroStyle.Section("Only in NeuroLink", string.Empty, NeuroStyle.View);
+        if (editor.LookClothes && _look.Parts.Count > 0)
+        {
+            var width = NeuroStyle.RoomFor(24, 200f);
+            NeuroStyle.Row("Pieces of clothes", "Of the preset you looked at last. Take off or put back what you want.", width, () => _body.DrawLookClothes(_look, width), isNew, true);
+        }
+
         Pick("How the body stands", "Pick \"Their idle\" to see every preset in its own idle.", Stances, editor.LookStance, stance => editor.LookStance = stance, isNew, true);
         Setting("Circle and square", "The two shapes behind the body. Off: only the body, a little larger.", editor.LookCircle, on => editor.LookCircle = on, isNew, true);
         Setting("Ruler", "Shows how tall the preset is, with its own height and race.", editor.LookRuler, on => editor.LookRuler = on, isNew, true);
-        Setting("Show clothes", "Off: every preset without its clothes.", editor.LookClothes, on => editor.LookClothes = on, isNew, true);
         NeuroNews.Seen(_configuration, NeuroNews.LookPose);
-        if (!editor.LookClothes || _look.Parts.Count == 0)
-            return;
-
-        var width = NeuroStyle.RoomFor(24, 200f);
-        NeuroStyle.Row("Pieces of clothes", "Of the preset you looked at last. Take off or put back what you want.", width, () => _body.DrawLookClothes(_look, width), isNew, true);
     }
 
     private static readonly (LookStance Stance, string Name, string Help)[] Stances =
