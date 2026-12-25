@@ -103,6 +103,7 @@ public static class RaceSkeleton
         private readonly List<string> _texts = ["string", string.Empty];
         private readonly List<Dictionary<string, object?>?> _things = [null];
 
+        /// <summary>Reads a whole file: first the list of kinds of things, then the things themselves.</summary>
         public TagFile(byte[] file, int at)
         {
             (_file, _at) = (file, at);
@@ -163,6 +164,7 @@ public static class RaceSkeleton
         private static Matrix4x4 Place(float[] n)
             => Matrix4x4.CreateScale(n[8], n[9], n[10]) * Matrix4x4.CreateFromQuaternion(new Quaternion(n[4], n[5], n[6], n[7])) * Matrix4x4.CreateTranslation(n[0], n[1], n[2]);
 
+        /// <summary>Reads a whole number. Small ones take fewer bytes: every byte tells whether another one follows.</summary>
         private int Number()
         {
             int part = _file[_at++];
@@ -179,6 +181,7 @@ public static class RaceSkeleton
         private int Count()
             => Number() is >= 0 and <= MostItems and var count ? count : throw new InvalidDataException("Too many things in a skeleton file");
 
+        /// <summary>Reads a text. One that was used before is only saved as its number.</summary>
         private string Text()
         {
             var length = Number();
@@ -217,6 +220,7 @@ public static class RaceSkeleton
             return bits;
         }
 
+        /// <summary>Reads one thing with all its values. Things can point to each other.</summary>
         private Dictionary<string, object?> Thing(Class of)
         {
             var fields = FieldsOf(of);
@@ -231,6 +235,7 @@ public static class RaceSkeleton
             return thing;
         }
 
+        /// <summary>Reads one value, in the way its kind is saved.</summary>
         private object? Value(Field field)
         {
             if ((field.Kind & IsList) != 0)
