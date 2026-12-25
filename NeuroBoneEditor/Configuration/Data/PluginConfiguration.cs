@@ -144,10 +144,10 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
         /// <summary>The ruler counts in feet and inches in place of centimeters.</summary>
         public bool RulerInInches { get; set; }
 
-        /// <summary>The preview of NeuroLink shows the real colors and textures, and not a grey body.</summary>
+        /// <summary>NeuroLink, the templates, the profiles and the bone editor show the real colors and textures, and not a grey body.</summary>
         public bool LookInColor { get; set; } = true;
 
-        /// <summary>The preview of NeuroLink uses the largest textures there are, which takes a lot of memory.</summary>
+        /// <summary>Those use the largest textures there are, which takes a lot of memory.</summary>
         public bool LookInFullDetail { get; set; }
 
         /// <summary>How the body stands in the preview of NeuroLink.</summary>

@@ -78,7 +78,8 @@ public partial class BoneEditorPanel
         IObjectTable objectTable,
         IGameGui gameGui,
         IDalamudPluginInterface pi,
-        IServiceProvider services)
+        IServiceProvider services,
+        BodyColors bodyColors)
     {
         //   _templateFileSystemSelector = templateFileSystemSelector;
         _fileSystem = fileSystem;
@@ -90,6 +91,7 @@ public partial class BoneEditorPanel
         _logger = logger;
         _modelPi = pi;
         _modelServices = services;
+        _bodyColors = bodyColors;
         _highlightManager = new BulletproofHighlightManager(objectTable, gameGui, pi, m => _logger.Error(m), GetEditedCharacterAddress);
 
         _isShowLiveBones = configuration.EditorConfiguration.ShowLiveBones;

@@ -18,6 +18,7 @@ public partial class BoneEditorPanel
 {
     private IDalamudPluginInterface? _modelPi;
     private IServiceProvider? _modelServices;
+    private readonly BodyColors _bodyColors;
     private volatile List<ViewerModelPart> _modelParts = new();
     // With where every dot is on the picture, and behind those the points the bones turn around.
     private readonly PosedPicture<Vector2[]> _meshPicture = new("BoneEditorViewer");
@@ -40,6 +41,10 @@ public partial class BoneEditorPanel
     /// <summary>Loads the models in the background when the character changed. Can be called every frame.</summary>
     private void LoadModelsIfNeeded(nint address)
     {
+        var editor = _configuration.EditorConfiguration;
+        if (_showMeshes)
+            _bodyColors.Update(_modelParts, address, editor.LookInColor && _configuration.UISettings.PolygonLook == 0, editor.LookInFullDetail);
+
         if (_modelsFailed)
         {
             _modelsFailed = false;

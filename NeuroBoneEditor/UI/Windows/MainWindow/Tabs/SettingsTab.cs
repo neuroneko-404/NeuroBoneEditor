@@ -184,12 +184,12 @@ public class SettingsTab : ITab<MainTabType>
             NeuroStyle.Note(_feet.Status);
     }
 
-    /// <summary>How NeuroLink shows a preset: its colors, the way it stands and its clothes.</summary>
+    /// <summary>How the 3D body looks: its colors everywhere, and for NeuroLink the way it stands and its clothes.</summary>
     private void DrawLookPreview()
     {
         var editor = _configuration.EditorConfiguration;
-        NeuroStyle.Note("The body next to your presets in NeuroLink. Nothing here changes how you look in the game.");
-        NeuroStyle.Section("Colors", string.Empty, NeuroStyle.View);
+        NeuroStyle.Note("The 3D body in this plugin. Nothing here changes how you look in the game.");
+        NeuroStyle.Section("In every preview", "NeuroLink, NeuroTemplates, NeuroProfiles and bone editing. NeuroSculpt stays grey, so you see the shape well.", NeuroStyle.View);
         Setting("Show it in full color", "The real textures of your mods, with your skin, hair, eyes and dyes. Off: a grey body, which loads quicker.",
             editor.LookInColor, on => editor.LookInColor = on, NeuroNews.IsNew(NeuroNews.LookInColor));
         NeuroNews.Seen(_configuration, NeuroNews.LookInColor);
@@ -197,13 +197,12 @@ public class SettingsTab : ITab<MainTabType>
             Setting("Full detail", "Small prints and skin stay sharp when you zoom in. Loads slower, and can take 2 GB of memory while you look at it.",
                 editor.LookInFullDetail, on => editor.LookInFullDetail = on);
 
-        NeuroStyle.Section("Pose and size", string.Empty, NeuroStyle.View);
+        NeuroStyle.Section("Only in NeuroLink", string.Empty, NeuroStyle.View);
         Pick("How the body stands", "Pick \"Their idle\" to see every preset in its own idle.", Stances, editor.LookStance, stance => editor.LookStance = stance, NeuroNews.IsNew(NeuroNews.LookPose));
         NeuroNews.Seen(_configuration, NeuroNews.LookPose);
         Setting("Circle and square", "The two shapes behind the body. Off: only the body, a little larger.", editor.LookCircle, on => editor.LookCircle = on);
         Setting("Ruler", "Shows how tall the preset is, with its own height and race.", editor.LookRuler, on => editor.LookRuler = on);
 
-        NeuroStyle.Section("Clothes", string.Empty, NeuroStyle.View);
         var width = NeuroStyle.RoomFor(24, 200f);
         var any = _look.Parts.Count > 0;
         NeuroStyle.Row("Show or hide clothes", any ? "Only in the picture of the preset you have open." : "Open a preset in NeuroLink first. Then you can hide pieces of its clothes here.",

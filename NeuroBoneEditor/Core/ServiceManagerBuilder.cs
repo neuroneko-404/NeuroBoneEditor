@@ -102,6 +102,7 @@ public static class ServiceManagerBuilder
             .AddSingleton<NeuroLinkCamera>()
             .AddSingleton<NeuroLinkIdle>()
             .AddSingleton<LookModels>()
+            .AddSingleton<BodyColors>()
             .AddSingleton<NeuroLinkApplier>()
             .AddSingleton<NeuroLinkLogin>()
             .AddSingleton<GroundedFeet>()
