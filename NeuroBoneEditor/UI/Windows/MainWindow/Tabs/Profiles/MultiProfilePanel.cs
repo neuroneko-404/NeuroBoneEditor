@@ -58,7 +58,8 @@ public sealed class MultiProfilePanel(
             table.SetupColumn("profiles"u8, TableColumnFlags.WidthFixed, sizeTemplates);
             table.SetupColumn("path"u8, TableColumnFlags.WidthFixed, sizeFolders);
 
-            foreach (var (index, node) in fileSystem.Selection.OrderedNodes.Index())
+            // A copy, because the button takes one out of the list.
+            foreach (var (index, node) in fileSystem.Selection.OrderedNodes.ToArray().Index())
             {
                 using var id = Im.Id.Push(index);
                 var (icon, text) = node is IFileSystemData<Profile> l

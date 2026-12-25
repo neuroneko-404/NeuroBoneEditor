@@ -349,9 +349,8 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
             if (key == _loaded)
                 return;
 
-            ModelMeshLoader.Shown = question.ShownNow;
             var (parts, status) = ModelMeshLoader.Load(entries.Where(e => !isBody.Contains(e.GamePath)), entries.Where(e => isBody.Contains(e.GamePath)).ToList(), Read,
-                Resolve(ModelMeshLoader.RacialDeformerPath), race, parents, new Dictionary<string, string>(), PartsOf, IsOff);
+                Resolve(ModelMeshLoader.RacialDeformerPath), race, parents, new Dictionary<string, string>(), PartsOf, IsOff, question.ShownNow);
             foreach (var part in parts)
             {
                 SwitchShapes(part, look, collection);

@@ -53,6 +53,12 @@ public sealed class SculptMesh
     private readonly List<(int[] Index, Vector3[] Old, Vector3[] New, bool Protects)> _undo = new();
     private readonly List<(int[] Index, Vector3[] Old, Vector3[] New, bool Protects)> _redo = new();
 
+    // The part of the sculpt for what this body does not have, such as a tail. It can not be seen here, but it has to be saved again.
+    private SculptPoint[] _elsewhere = [];
+
+    // What that part was before a reset, by the step that can be undone.
+    private readonly Dictionary<Vector3[], SculptPoint[]> _resetElsewhere = new();
+
     // How much of every spot is kept safe from brushes, from 0 to 1. Only for while sculpting: it is not saved.
     private readonly float[] _safe;
     private float[]? _safeBefore;
@@ -1125,6 +1131,9 @@ public sealed class SculptMesh
                 {
                     // Along the skin and not into it, so it gets a sharper line and not a hole.
                     var step = Along(center - _current[v], front) * _weights[v] + (mirror ? Along(Flip(center) - _current[v], mirrorFront) * _mirrorWeights[v] : Vector3.Zero);
+                    // In the middle both sides pull at the same skin. Together they pull as hard as one.
+                    if (mirror && _weights[v] + _mirrorWeights[v] > 1f)
+                        step /= _weights[v] + _mirrorWeights[v];
                     step *= amount > 0f ? Math.Min(amount, 1f) * RoomToPinch(v) : Math.Max(amount, -1f);
                     _scratch[v] = Limit(_offsets[v], _offsets[v] + step, limit);
                     AtLimit |= Stopped(_scratch[v], _offsets[v] + step);
@@ -1306,6 +1315,7 @@ public sealed class SculptMesh
         Changed();
     }
 
+    /// <summary>Takes back the last step. A reset also gives back the parts this body does not have.</summary>
     public void Undo()
     {
         if (!CanUndo)
@@ -1314,9 +1324,12 @@ public sealed class SculptMesh
         var step = _undo[^1];
         _undo.RemoveAt(_undo.Count - 1);
         _redo.Add(step);
+        if (_resetElsewhere.TryGetValue(step.Old, out var elsewhere))
+            _elsewhere = elsewhere;
         Put(step.Index, step.Old, step.Protects);
     }
 
+    /// <summary>Does the step again that was taken back last.</summary>
     public void Redo()
     {
         if (!CanRedo)
@@ -1325,6 +1338,8 @@ public sealed class SculptMesh
         var step = _redo[^1];
         _redo.RemoveAt(_redo.Count - 1);
         _undo.Add(step);
+        if (_resetElsewhere.ContainsKey(step.Old))
+            _elsewhere = [];
         Put(step.Index, step.New, step.Protects);
     }
 
@@ -1343,22 +1358,43 @@ public sealed class SculptMesh
         BeginStroke();
         Array.Clear(_offsets);
         Changed();
-        return EndStroke();
+        var changed = EndStroke();
+        if (_elsewhere.Length == 0)
+            return changed;
+
+        // Also when nothing here was sculpted, so it can be undone.
+        if (!changed)
+            Remember(([], [], [], false));
+        _resetElsewhere[_undo[^1].Old] = _elsewhere;
+        _elsewhere = [];
+        return true;
     }
 
     /// <summary>Puts a saved sculpt on these models, also if it was made on a slightly different body.</summary>
     public void Load(IReadOnlyCollection<SculptPoint> points)
-        => TakeLoaded(FindOffsets(points));
+        => TakeLoaded(FindOffsets(points), Elsewhere(points));
 
     /// <summary>The second half of <see cref="Load"/>, with what <see cref="FindOffsets"/> found.</summary>
-    public void TakeLoaded(Vector3[] offsets)
+    /// <param name="elsewhere">What <see cref="Elsewhere"/> found.</param>
+    public void TakeLoaded(Vector3[] offsets, SculptPoint[] elsewhere)
     {
+        _elsewhere = elsewhere;
+        _resetElsewhere.Clear();
         _undo.Clear();
         _redo.Clear();
         (_stroke, _safeBefore) = (false, null);
         Array.Clear(_safe);
         offsets.CopyTo(_offsets, 0);
         Changed();
+    }
+
+    /// <summary>The points of a sculpt for parts that this body does not have at all.</summary>
+    public SculptPoint[] Elsewhere(IReadOnlyCollection<SculptPoint> points)
+    {
+        var here = SculptGroup.Skin;
+        foreach (var group in Groups)
+            here |= group;
+        return points.Where(p => (p.Group & here & SculptGroup.All) == 0).ToArray();
     }
 
     /// <summary>The slow half of <see cref="Load"/>. Changes nothing, so it can be done in the background.</summary>
@@ -1385,13 +1421,13 @@ public sealed class SculptMesh
     /// What to save: everything that moved, plus the unmoved skin around it. Without that, skin nearby would be pulled along.
     /// </summary>
     public List<SculptPoint> ToPoints()
-        => ToPoints(_offsets, _current);
+        => [.. ToPoints(_offsets, _current), .. _elsewhere];
 
     /// <summary>The same as <see cref="ToPoints()"/> for how it is right now, to find in the background while brushes go on.</summary>
     public Func<List<SculptPoint>> ToPointsLater()
     {
-        var (offsets, current) = ((Vector3[])_offsets.Clone(), (Vector3[])_current.Clone());
-        return () => ToPoints(offsets, current);
+        var (offsets, current, elsewhere) = ((Vector3[])_offsets.Clone(), (Vector3[])_current.Clone(), _elsewhere);
+        return () => [.. ToPoints(offsets, current), .. elsewhere];
     }
 
     /// <summary>The sculpt as points to save. Next to what moved, some skin that did not move is saved too, so the change stops there.</summary>

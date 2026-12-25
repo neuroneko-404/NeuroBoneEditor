@@ -104,7 +104,7 @@ public partial class BoneEditorPanel
                 return false;
             }
 
-            ModelMeshLoader.Shown = BoneSkeletonReader.ShownParts(address);
+            var shown = BoneSkeletonReader.ShownParts(address);
 
             var data = _modelServices?.GetService(typeof(Dalamud.Plugin.Services.IDataManager)) as Dalamud.Plugin.Services.IDataManager;
             var race = BoneSkeletonReader.RaceCode(address);
@@ -140,7 +140,7 @@ public partial class BoneEditorPanel
             {
                 try
                 {
-                    var (parts, status) = ModelMeshLoader.Load(entries, baseBody, ReadFile, deformerPath, race, boneParents, files);
+                    var (parts, status) = ModelMeshLoader.Load(entries, baseBody, ReadFile, deformerPath, race, boneParents, files, shown: shown);
                     var dots = ModelMeshLoader.FindFaceDots(parts, boneParents);
                     foreach (var (bone, dot) in ModelMeshLoader.FindChestDots(parts))
                         dots.TryAdd(bone, dot);

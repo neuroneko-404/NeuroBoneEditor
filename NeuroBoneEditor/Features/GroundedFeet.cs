@@ -454,7 +454,7 @@ public sealed class GroundedFeet : IDisposable
         foreach (var node in _nodes.Where(n => n.Parent >= 0))
             parents.TryAdd(node.Name, _nodes[node.Parent].Name);
 
-        ModelMeshLoader.Shown = BoneSkeletonReader.ShownParts(address);
+        var shown = BoneSkeletonReader.ShownParts(address);
         var race = BoneSkeletonReader.RaceCode(address);
         var deformer = new global::Penumbra.Api.IpcSubscribers.ResolveGameObjectPath(_pi).Invoke(ModelMeshLoader.RacialDeformerPath, index);
         (_loading, _measured) = (true, false);
@@ -462,7 +462,7 @@ public sealed class GroundedFeet : IDisposable
         {
             try
             {
-                var (parts, status) = ModelMeshLoader.Load(worn, [], Read, deformer, race, parents);
+                var (parts, status) = ModelMeshLoader.Load(worn, [], Read, deformer, race, parents, shown: shown);
                 _soles = new SolePoints(parts);
                 _newSoles = true;
                 _logger.Debug($"Feet on the ground, new clothes: {status}");

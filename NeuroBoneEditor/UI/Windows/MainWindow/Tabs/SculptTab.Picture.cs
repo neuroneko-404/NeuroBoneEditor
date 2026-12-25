@@ -148,7 +148,7 @@ public sealed partial class SculptTab
         // What was loaded but not looked at is just loaded again.
         if (_loaded != null)
             (_loaded, _loading) = (null, false);
-        if (_opening is { Offsets.IsCompleted: true })
+        if (_opening is { Found.IsCompleted: true })
             (_opening, _loading) = (null, false);
         if (_loading || _drawing is { IsCompleted: false })
             return false;
@@ -163,6 +163,7 @@ public sealed partial class SculptTab
 
         (_mesh, _preparedWith, _still, _shownFrom, _sources) = (null, null, null, null, null);
         LetGo();
+        _guide.Forget();
         (_spot, _litBit, _lit) = (-1, -1, SculptGroup.None);
         (_nextTry, _drawFailed) = (0, false);
         _watch.Reset();

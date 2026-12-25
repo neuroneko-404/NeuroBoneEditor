@@ -285,10 +285,12 @@ public static partial class ModelMeshLoader
     /// <param name="files">Every file the character uses, by game path. With it, lashes and hair are see-through where their texture is.</param>
     /// <param name="attributes">Which switchable parts are on for a model, by game path, for clothes the character does not wear.</param>
     /// <param name="isOff">Whether a part with a name of its own is switched off, by game path and name.</param>
+    /// <param name="shown">Which parts of each model the game shows now, by file, from <see cref="BoneSkeletonReader.ShownParts"/>. Every load has its own, as more can run at once.</param>
     public static (List<ViewerModelPart> Parts, string Status) Load(IEnumerable<(string Resolved, string GamePath)> entries,
         IReadOnlyList<(string Resolved, string GamePath)> baseBody,
         Func<string, string, byte[]?> readFile, string deformerPath, ushort race, IReadOnlyDictionary<string, string> boneParents,
-        IReadOnlyDictionary<string, string>? files = null, Func<string, ushort?>? attributes = null, Func<string, string, bool>? isOff = null)
+        IReadOnlyDictionary<string, string>? files = null, Func<string, ushort?>? attributes = null, Func<string, string, bool>? isOff = null,
+        IReadOnlyDictionary<string, uint>? shown = null)
     {
         var parts = new List<ViewerModelPart>();
         var failures = new List<string>();
@@ -323,7 +325,7 @@ public static partial class ModelMeshLoader
 
                 // The undressed set still wears sandals; leave those out. Its underwear stays, because there is no skin beneath it.
                 var barefoot = bodyPaths.Contains(gamePath) && gamePath.EndsWith("_sho.mdl", StringComparison.OrdinalIgnoreCase);
-                var part = ReadModel(bytes, gamePath, barefoot, attributes: attributes?.Invoke(gamePath), shown: ShownNow(resolved), isOff: isOff == null ? null : name => isOff(gamePath, name));
+                var part = ReadModel(bytes, gamePath, barefoot, attributes: attributes?.Invoke(gamePath), shown: ShownNow(shown, resolved), isOff: isOff == null ? null : name => isOff(gamePath, name));
                 if (part == null)
                 {
                     failures.Add($"{name}: no readable meshes");
@@ -907,17 +909,16 @@ public static partial class ModelMeshLoader
     /// <param name="withoutSkin">Leave out the body that clothes bring along, unless there is nothing else.</param>
     /// <param name="attributes">Which switchable parts are on, one bit each, or null for all.</param>
     /// <param name="strict">With <paramref name="skinOnly"/>: nothing at all if the model has no skin.</param>
-    /// <summary>Which parts of each model the game shows now, by file. Set on the main thread before loading; see <see cref="BoneSkeletonReader.ShownParts"/>.</summary>
-    public static Dictionary<string, uint> Shown = new();
-
     /// <summary>The same for a file on disk and for one in the game.</summary>
     public static string FileKey(string path)
         => path.Replace('\\', '/').TrimStart('/').ToLowerInvariant();
 
     /// <summary>Which parts of a model the game shows now, one bit for each. Null if that is not known.</summary>
-    public static uint? ShownNow(string resolved)
+    public static uint? ShownNow(IReadOnlyDictionary<string, uint>? shown, string resolved)
     {
-        var shown = Shown;
+        if (shown == null)
+            return null;
+
         var key = FileKey(resolved);
         if (shown.TryGetValue(key, out var mask))
             return mask;

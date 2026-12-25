@@ -34,9 +34,13 @@ public partial class NeuroLinkTab
             if (!_title.IsAbove)
                 Line(title, _title.Color, _title.Glow);
 
-            var count = _plugins.IconsOf(preset.MoodleId).Count + _plugins.IconsOf(preset.LociId).Count;
+            var moodles = _plugins.IconsOf(preset.MoodleId).Concat(_plugins.IconsOf(preset.LociId)).ToList();
+            var wide = Math.Min(moodles.Count, MostMoodles) * 36f * scale;
+            // A single one has its name next to it.
+            if (moodles.Count == 1)
+                wide += Im.Font.CalculateSize(moodles[0].Title).X + 8f * scale;
             var titleLeft = middle - MathF.Max(Im.Font.CalculateSize(title).X, Im.Font.CalculateSize(name).X) * 0.5f;
-            if (corner.X + Math.Min(count, MostMoodles) * 36f * scale > titleLeft)
+            if (corner.X + wide > titleLeft)
                 corner.Y = y + 6f * scale;
 
             void Line(string text, Vector4 color, Vector4? glow)

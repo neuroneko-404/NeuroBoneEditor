@@ -162,14 +162,9 @@ public sealed class SculptLive : IDisposable
     public bool ReadSkeleton(List<BoneNode> nodes)
         => _objects.LocalPlayer is { } player && BoneSkeletonReader.Read(player.Address, nodes);
 
-    /// <summary>Main thread only: remembers which parts of each model the game shows now, so the view hides the same ones.</summary>
-    public void ReadShownParts()
-    {
-        if (_objects.LocalPlayer is not { } player)
-            return;
-
-        ModelMeshLoader.Shown = BoneSkeletonReader.ShownParts(player.Address);
-    }
+    /// <summary>Main thread only: which parts of each model the game shows now, so the view hides the same ones.</summary>
+    public Dictionary<string, uint>? ReadShownParts()
+        => _objects.LocalPlayer is { } player ? BoneSkeletonReader.ShownParts(player.Address) : null;
 
     /// <summary>How large the game shows your own character.</summary>
     public float OwnSize

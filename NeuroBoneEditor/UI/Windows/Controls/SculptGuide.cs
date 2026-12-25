@@ -13,6 +13,10 @@ public sealed class SculptGuide
     private StillPose? _frameOf;
     private VitruvianFrame? _frame;
 
+    /// <summary>Lets go of the body, so it does not stay in the memory while the window is closed.</summary>
+    public void Forget()
+        => (_of, _soles, _crown, _frameOf, _frame) = (null, new SolePoints(Array.Empty<ViewerModelPart>()), null, null, null);
+
     /// <summary>Looks for the ground and the top of the head again, but only if the body or what it wears changed.</summary>
     private void Read(SculptMesh mesh)
     {

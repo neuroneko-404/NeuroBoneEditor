@@ -11,6 +11,7 @@ public partial class BoneEditorPanel : System.IDisposable
             return false;
 
         _modelParts = new();
+        (_ownCrownOf, _solesOf, _soles) = (null, null, new Features.SolePoints(System.Array.Empty<Features.ViewerModelPart>()));
         _modelWatch.Reset();
         return true;
     }

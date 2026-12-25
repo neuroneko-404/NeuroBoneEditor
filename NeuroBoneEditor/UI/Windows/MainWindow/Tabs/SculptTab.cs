@@ -686,12 +686,16 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     /// </summary>
     private void CheckModels()
     {
-        if (_mesh == null || _sources is not { } old || _loading || _painting || _gizmo.IsDragging || Im.Mouse.IsDown(MouseButton.Left) || !_watch.ShouldLoad(_live.ModelsKey))
+        if (_mesh == null || _sources is not { } old || _loading || _painting || _gizmo.IsDragging || Im.Mouse.IsDown(MouseButton.Left))
             return;
 
-        _watch.Started();
         try
         {
+            // This asks Penumbra too, and that can be off for a moment.
+            if (!_watch.ShouldLoad(_live.ModelsKey))
+                return;
+
+            _watch.Started();
             if (_live.FindSources(out _) is not { } fresh)
             {
                 _watch.Failed();
@@ -726,7 +730,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
 
         _keepView = keepView;
 
-        _live.ReadShownParts();
+        var shown = _live.ReadShownParts();
 
         _nextTry = Environment.TickCount64 + 3000;
         _loading = true;
@@ -750,7 +754,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             {
                 try
                 {
-                    var (parts, status) = ModelMeshLoader.Load(sources.Worn, sources.Body, _live.ReadFile, sources.Deformer, sources.Race, sources.BoneParents, sources.Files);
+                    var (parts, status) = ModelMeshLoader.Load(sources.Worn, sources.Body, _live.ReadFile, sources.Deformer, sources.Race, sources.BoneParents, sources.Files, shown: shown);
                     var mesh = new SculptMesh(parts);
                     mesh.Prepare();
                     try
@@ -788,7 +792,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
     private (SculptMesh Mesh, Guid Preset)? _preparedWith;
 
     // A sculpt that is being opened in the background. No brush can be used meanwhile, the same as when the body is loading.
-    private (Guid Preset, Task<Vector3[]> Offsets)? _opening;
+    private (Guid Preset, Task<(Vector3[] Offsets, SculptPoint[] Elsewhere)> Found)? _opening;
 
     /// <summary>Puts the picked sculpt on the body in the view. If that was already done in the background, that one is used.</summary>
     private void OpenPreset()
@@ -803,19 +807,24 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         var (mesh, preset) = (_mesh!, _store.Selected);
         _preparedWith = null;
         _loading = true;
-        _opening = (_openPreset, Task.Run(() => mesh.FindOffsets(SculptField.Unpack(preset?.Shape ?? string.Empty))));
+        _opening = (_openPreset, Task.Run(() =>
+        {
+            var points = SculptField.Unpack(preset?.Shape ?? string.Empty);
+            return (mesh.FindOffsets(points), mesh.Elsewhere(points));
+        }));
     }
 
     /// <summary>Puts a sculpt in the view once it was read in the background.</summary>
     private void TakeOpened()
     {
-        if (_opening is not { Offsets.IsCompleted: true } opened)
+        if (_opening is not { Found.IsCompleted: true } opened)
             return;
 
         (_opening, _loading) = (null, false);
         try
         {
-            _mesh!.TakeLoaded(opened.Offsets.GetAwaiter().GetResult());
+            var (offsets, elsewhere) = opened.Found.GetAwaiter().GetResult();
+            _mesh!.TakeLoaded(offsets, elsewhere);
         }
         catch (Exception ex)
         {

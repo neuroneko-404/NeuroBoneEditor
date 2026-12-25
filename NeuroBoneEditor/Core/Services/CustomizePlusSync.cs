@@ -334,7 +334,8 @@ public static partial class CustomizePlusImport
     }
 
     /// <summary>Only the files that get replaced, each side in its own folder.</summary>
-    private static string BackUpBoth(string source, string ownDirectory, IEnumerable<(string Key, bool ToThem)> files)
+    /// <param name="keep">A backup that still has to be put back, so it is never cleaned up.</param>
+    private static string BackUpBoth(string source, string ownDirectory, IEnumerable<(string Key, bool ToThem)> files, string? keep = null)
     {
         var all = Path.Combine(ownDirectory, SyncBackupFolder);
         var name = DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss-fff", CultureInfo.InvariantCulture);
@@ -350,7 +351,7 @@ public static partial class CustomizePlusImport
         }
 
         Directory.CreateDirectory(Path.Combine(all, name));
-        foreach (var old in Directory.GetDirectories(all).OrderDescending(StringComparer.Ordinal).Skip(SyncBackupsKept))
+        foreach (var old in Directory.GetDirectories(all).OrderDescending(StringComparer.Ordinal).Skip(SyncBackupsKept).Where(d => Path.GetFileName(d) != keep))
             Directory.Delete(old, true);
         return name;
     }
@@ -381,7 +382,8 @@ public static partial class CustomizePlusImport
                 if (Directory.Exists(Path.Combine(backup, side)) && !(toThem && customizePlusOn))
                     now.AddRange(Directory.EnumerateFiles(Path.Combine(backup, side), "*.json", SearchOption.AllDirectories)
                         .Select(f => (Path.GetRelativePath(Path.Combine(backup, side), f), toThem)));
-            BackUpBoth(source, ownDirectory, now);
+            if (now.Count > 0)
+                BackUpBoth(source, ownDirectory, now, state.LastBackup);
 
             foreach (var (side, root) in new[] { ("Neuro Bone Editor", ownDirectory), ("Customize+", source) })
             {
