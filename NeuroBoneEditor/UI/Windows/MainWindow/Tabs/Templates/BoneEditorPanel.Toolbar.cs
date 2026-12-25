@@ -48,12 +48,18 @@ public partial class BoneEditorPanel
             CtrlHelper.AddHoverText(pose.Help);
         }
 
-        if (Im.Selectable("Vitruvian Man"u8, ShownPose == ViewerPose.Vitruvian))
+        var editor = _configuration.EditorConfiguration;
+        foreach (var spread in new[] { false, true })
         {
-            _viewPose = ViewerPose.Vitruvian;
-            ResetView();
+            if (Im.Selectable(spread ? "Vitruvian Man, spread" : "Vitruvian Man, straight", ShownPose == ViewerPose.Vitruvian && editor.SpreadInFront == spread))
+            {
+                _viewPose = ViewerPose.Vitruvian;
+                editor.SpreadInFront = spread;
+                _configuration.Save();
+                ResetView();
+            }
+            CtrlHelper.AddHoverText((spread ? "Arms up and feet spread in front, for the circle.\n" : "Arms straight and feet together in front, for the square.\n") + ViewerPose.Vitruvian.Help);
         }
-        CtrlHelper.AddHoverText(ViewerPose.Vitruvian.Help);
 
         using (Im.Disabled(ShownPose != ViewerPose.Vitruvian))
         {

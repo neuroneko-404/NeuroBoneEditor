@@ -50,6 +50,10 @@ public partial class BoneEditorPanel
         if (!RulerShown || VitruvianFrame.Ground(_viewNodes, Soles().Lowest(_viewBones)) is not { } ground)
             return;
 
+        // Spread legs do not reach the ground, and that must not make the body shorter.
+        if (ShownPose == ViewerPose.Vitruvian && _lookFrame is { } frame)
+            ground.Y = frame.SquareLow.Y;
+
         var own = CharacterSize.Of(GetOwnAddress());
         (float, float)? tall = null;
         if (OwnCrown() is { } crown && _viewNodes.FirstOrDefault(n => n.Name == "j_kao") is { HasSkin: true } head)

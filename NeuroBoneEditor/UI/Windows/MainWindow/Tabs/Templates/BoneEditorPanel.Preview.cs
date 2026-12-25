@@ -80,6 +80,13 @@ public partial class BoneEditorPanel
     private float _pressMoved;
     private float _belowHeight;
     private bool _frontAsked;
+    // NeuroLink has no pose menu: there the two figures of the drawing take turns.
+    private bool _lookSpread = true;
+
+    /// <summary>Which figure of the drawing is bright. The arms and legs of the other one are faint behind the body.</summary>
+    private bool SpreadInFront
+        => _look != null ? _lookSpread : _configuration.EditorConfiguration.SpreadInFront;
+
     private (Guid Preset, Guid Outfit) _frontOf;
 
     /// <summary>Turns the look in the picture to the front again, and fits it in the picture.</summary>
@@ -107,6 +114,9 @@ public partial class BoneEditorPanel
         // Another preset or another outfit is looked at from the front again.
         if (_look != null && (_frontAsked || (_lookId, _look.Outfit) != _frontOf))
         {
+            // The outfit is found a moment after the preset. That is not another change.
+            if (_frontAsked || _lookId != _frontOf.Preset || (_look.Outfit != Guid.Empty && _frontOf.Outfit != Guid.Empty))
+                _lookSpread = !_lookSpread;
             (_frontAsked, _frontOf) = (false, (_lookId, _look.Outfit));
             ResetView();
         }
@@ -214,6 +224,7 @@ public partial class BoneEditorPanel
         hash.Add(_look == null);
         hash.Add(_lookId);
         hash.Add(crown);
+        hash.Add(SpreadInFront);
         var soles = Soles();
         hash.Add(soles);
         foreach (var node in _viewNodes)
@@ -237,10 +248,11 @@ public partial class BoneEditorPanel
         if (_lookFrame is not { } frame)
             return;
 
-        var raised = _look != null && VitruvianFrame.RaisedOf(_lookId);
-        _lookPose = frame.Pose(raised, false);
+        // As on the drawing: straight arms go with closed legs in the square, raised arms with spread legs in the circle.
+        var spread = SpreadInFront;
+        _lookPose = frame.Pose(spread, spread);
         var others = _viewNodes.ToList();
-        ViewerTPose.Apply(others, _viewEdits, frame.Pose(!raised, true));
+        ViewerTPose.Apply(others, _viewEdits, frame.Pose(!spread, !spread));
         _otherLimbs = new Dictionary<string, Matrix4x4>();
         foreach (var node in others)
         {

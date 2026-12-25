@@ -23,10 +23,6 @@ public sealed record VitruvianFrame(Vector3 CircleMiddle, float Radius, Vector3 
     private static ViewerPose PoseOf(float arms, bool apart)
         => new("Vitruvian Man", arms, apart ? LegDegrees : ViewerPose.Together.LegDegrees, string.Empty, true);
 
-    /// <summary>A random choice for the arms, but always the same one for the same thing. The feet stay together, as they stand on the square then.</summary>
-    public static bool RaisedOf(Guid id)
-        => (id.ToByteArray()[0] & 1) != 0;
-
     /// <param name="nodes">The skeleton. It is not changed.</param>
     /// <param name="edits">The body shape on it.</param>
     /// <param name="crown">How high the top of the head is while nothing is changed, or null if that is not known.</param>

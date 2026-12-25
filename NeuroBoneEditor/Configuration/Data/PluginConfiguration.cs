@@ -131,6 +131,9 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
         /// <summary>The circle and square behind the Vitruvian Man pose.</summary>
         public bool ShowPerfectFrame { get; set; } = true;
 
+        /// <summary>The Vitruvian Man in the pose menu has the raised arms and spread legs in front, and the straight ones faint behind them.</summary>
+        public bool SpreadInFront { get; set; }
+
         /// <summary>The ruler next to the body in the 3D view.</summary>
         public bool ShowRuler { get; set; }
 
