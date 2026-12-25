@@ -281,7 +281,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
         using var group = Im.Group();
         _look.InColor = _configuration.EditorConfiguration.LookInColor;
         _look.InFullDetail = _look.InColor && _configuration.EditorConfiguration.LookInFullDetail;
-        _look.Idle = _configuration.EditorConfiguration.LookStance == Configuration.Data.LookStance.Idle ? preset.Idle ?? NeuroLinkIdle.Now : null;
+        _look.Idle = _configuration.EditorConfiguration.StanceNow == Configuration.Data.LookStance.Idle ? preset.Idle ?? NeuroLinkIdle.Now : null;
         _look.Update(preset, _objectTable.LocalPlayer?.Address ?? 0);
         var profile = _profileManager.Profiles.FirstOrDefault(p => p.UniqueId == preset.ProfileId);
         var outfit = _look.Outfits.Count > 0 ? $"Outfit: {_designs.FirstOrDefault(d => d.Id == _look.Outfit).Name}. This is {_look.Outfits.ToList().IndexOf(_look.Outfit) + 1} of {_look.Outfits.Count}, click the picture for the next one." : string.Empty;

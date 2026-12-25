@@ -86,7 +86,7 @@ public partial class BoneEditorPanel
 
     /// <summary>Which figure of the drawing is bright. The arms and legs of the other one are faint behind the body.</summary>
     private bool SpreadInFront
-        => _look != null ? _configuration.EditorConfiguration.LookStance switch { LookStance.Straight => false, LookStance.Spread => true, _ => _lookSpread } : _configuration.EditorConfiguration.SpreadInFront;
+        => _look != null ? _configuration.EditorConfiguration.StanceNow switch { LookStance.Straight => false, LookStance.Spread => true, _ => _lookSpread } : _configuration.EditorConfiguration.SpreadInFront;
 
     private (Guid Preset, Guid Outfit) _frontOf;
 
@@ -110,6 +110,7 @@ public partial class BoneEditorPanel
             _lookCrown = CrownOf(_look.Parts);
         }
 
+        _lookMenu.ClothesShown = _configuration.EditorConfiguration.ClothesNow;
         TurnToPage(_look != null ? 2 : _rulerAlways ? 1 : 0);
         if (PoseChanged())
             ResetView();
@@ -214,7 +215,7 @@ public partial class BoneEditorPanel
         return clicked;
     }
 
-    /// <summary>The clothes to show or hide in the picture of NeuroLink. It is in the settings, so the picture has all the room.</summary>
+    /// <summary>The pieces of clothes to show or hide in the picture of NeuroLink. It is in the settings, so the picture has all the room.</summary>
     public void DrawLookClothes(LookModels look, float width)
     {
         look.Keep();
@@ -297,7 +298,7 @@ public partial class BoneEditorPanel
 
     /// <summary>How the look stands, or null for one of the two figures of the drawing.</summary>
     private ViewerPose? LookStanding
-        => _look == null ? null : _configuration.EditorConfiguration.LookStance switch
+        => _look == null ? null : _configuration.EditorConfiguration.StanceNow switch
         {
             LookStance.Idle     => _look.IdlePose ?? ViewerPose.A,
             LookStance.A        => ViewerPose.A,
@@ -309,7 +310,7 @@ public partial class BoneEditorPanel
 
     /// <summary>Whether the circle and square are behind the body. That is a choice for NeuroLink, and a tick at the poses in the bone editor.</summary>
     private bool CircleShown
-        => _look == null || _configuration.EditorConfiguration.LookCircle;
+        => _look == null || _configuration.EditorConfiguration.CircleNow;
 
     /// <summary>Whether your own body stands in the circle and square now.</summary>
     private bool FrameShown

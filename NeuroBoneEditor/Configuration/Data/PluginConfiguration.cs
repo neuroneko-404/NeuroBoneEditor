@@ -145,10 +145,12 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
         public bool RulerInInches { get; set; }
 
         /// <summary>NeuroLink, the templates, the profiles and the bone editor show the real colors and textures, and not a grey body.</summary>
-        public bool LookInColor { get; set; } = true;
+        public bool LookInColor { get; set; }
 
         /// <summary>Those use the largest textures there are, which takes a lot of memory.</summary>
         public bool LookInFullDetail { get; set; }
+
+        // The next four are only for the dev build until about 1.0. Everybody else has them the way they start here: see StanceNow and below.
 
         /// <summary>How the body stands in the preview of NeuroLink.</summary>
         public LookStance LookStance { get; set; } = LookStance.TakeTurns;
@@ -158,6 +160,25 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
 
         /// <summary>Whether the ruler is next to the body in the preview of NeuroLink.</summary>
         public bool LookRuler { get; set; }
+
+        /// <summary>Whether the preview of NeuroLink wears its clothes.</summary>
+        public bool LookClothes { get; set; } = true;
+
+        [JsonIgnore]
+        public LookStance StanceNow
+            => Core.Helpers.VersionHelper.IsDev ? LookStance : LookStance.TakeTurns;
+
+        [JsonIgnore]
+        public bool CircleNow
+            => !Core.Helpers.VersionHelper.IsDev || LookCircle;
+
+        [JsonIgnore]
+        public bool RulerNow
+            => Core.Helpers.VersionHelper.IsDev && LookRuler;
+
+        [JsonIgnore]
+        public bool ClothesNow
+            => !Core.Helpers.VersionHelper.IsDev || LookClothes;
 
         /// <summary>The soles of the player's own character always touch the ground, through Simple Heels.</summary>
         public bool FeetOnGround { get; set; }

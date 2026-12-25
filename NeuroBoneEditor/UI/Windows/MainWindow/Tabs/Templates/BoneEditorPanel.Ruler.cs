@@ -11,7 +11,7 @@ public partial class BoneEditorPanel
     private bool _rulerAlways;
 
     private bool RulerShown
-        => _look == null ? _rulerAlways || _configuration.EditorConfiguration.ShowRuler : _configuration.EditorConfiguration.LookRuler;
+        => _look == null ? _rulerAlways || _configuration.EditorConfiguration.ShowRuler : _configuration.EditorConfiguration.RulerNow;
 
     private void DrawRulerButton(float right)
     {

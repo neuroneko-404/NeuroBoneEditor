@@ -29,7 +29,7 @@ public partial class MainWindow
     [
         (SettingsPage.General, new Entry("General", FontAwesomeIcon.SlidersH, NeuroStyle.Choice, "Turn everything on or off, your feet on the ground, and what is new.")),
         (SettingsPage.Window, new Entry("Window", FontAwesomeIcon.WindowMaximize, NeuroStyle.Choice, "When this window opens and hides.")),
-        (SettingsPage.Preview, new Entry("Preview", FontAwesomeIcon.Portrait, NeuroStyle.View, "How the 3D body looks: colors, pose and clothes.")),
+        (SettingsPage.Preview, new Entry("Preview", FontAwesomeIcon.Portrait, NeuroStyle.View, "How the 3D body looks.")),
         (SettingsPage.Where, new Entry("Where it shows", FontAwesomeIcon.Eye, NeuroStyle.Selected, "In which windows of the game you see your body shape.")),
         (SettingsPage.Editing, new Entry("Editing", FontAwesomeIcon.Edit, NeuroStyle.Clipboard, "Lists, bone editing and deleting.")),
         (SettingsPage.Plugins, new Entry("Other plugins", FontAwesomeIcon.Plug, NeuroStyle.View, "Customize+, Lightless and Penumbra.")),

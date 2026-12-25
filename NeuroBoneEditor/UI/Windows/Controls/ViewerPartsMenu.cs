@@ -45,6 +45,13 @@ public sealed class ViewerPartsMenu
     public int Key
         => HashCode.Combine(_version, _lit);
 
+    /// <summary>All clothes at once.</summary>
+    public bool ClothesShown
+    {
+        get => !_groupsOff.Contains(Clothes);
+        set => SetGroup(Clothes, value);
+    }
+
     public bool HairShown
     {
         get => !_groupsOff.Contains("Hair");
@@ -178,7 +185,7 @@ public sealed class ViewerPartsMenu
         _lit = null;
         var off = CountOff(parts);
         Im.Item.SetNextWidth(width);
-        using var combo = Im.Combo.Begin("##viewerParts"u8, (_onlyClothes ? "Show / hide clothes" : "Show / hide") + (off == 0 ? string.Empty : $" ({off} off)"), ComboFlags.HeightLargest);
+        using var combo = Im.Combo.Begin("##viewerParts"u8, (_onlyClothes ? "Pick pieces" : "Show / hide") + (off == 0 ? string.Empty : $" ({off} off)"), ComboFlags.HeightLargest);
         if (!combo)
         {
             CtrlHelper.AddHoverText(_onlyClothes ? "Take clothes off or put them back on in the NeuroLink preview.\nThese are the clothes of the preset you looked at last.\nNothing changes in the game." : "Hide ears, horns, hair and more, or show your clothes, here in the view.\nPoint at a name and that part lights up pink.\nNothing changes in the game.");
@@ -239,7 +246,9 @@ public sealed class ViewerPartsMenu
             return;
         }
 
-        DrawGroup(Clothes, _onlyClothes ? "All clothes" : "Show my clothes", "Shows the clothes your character wears. Leave this off to see the bare body.\nNothing changes in the game.");
+        // For a whole look, all clothes at once is a switch in the settings.
+        if (!_onlyClothes)
+            DrawGroup(Clothes, "Show my clothes", "Shows the clothes your character wears. Leave this off to see the bare body.\nNothing changes in the game.");
         if (_groupsOff.Contains(Clothes))
             return;
 

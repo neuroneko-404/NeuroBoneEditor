@@ -17,6 +17,9 @@ internal static class VersionHelper
 
     public static bool IsTesting { get; private set; } = false;
 
+    /// <summary>Loaded from a folder of your own and not from a repository. What is not ready for everybody only shows there.</summary>
+    public static bool IsDev { get; set; }
+
     public static bool IsDebug { get; private set; } = false;
 
     public static bool IsValidate { get; private set; } = false;

@@ -51,6 +51,7 @@ public sealed class NeuroBoneEditor : IDalamudPlugin
             _services.GetService<NeuroLinkLogin>();
             _services.GetService<Features.GroundedFeet>();
 
+            VersionHelper.IsDev = pluginInterface.IsDev;
             Logger.Information($"Neuro Bone Editor {VersionHelper.Version} ({ThisAssembly.Git.Commit}+{ThisAssembly.Git.Sha}) [FantasiaPlus] started");
 
             if (!VersionHelper.IsTrustedBuild(pluginInterface)) //for the love of god don't be an asshole and never delete this.

@@ -104,9 +104,9 @@ public class SettingsTab : ITab<MainTabType>
     }
 
     /// <summary>A switch with its explanation, so nobody has to look for it.</summary>
-    private bool Setting(string name, string explanation, bool on, Action<bool> set, bool isNew = false)
+    private bool Setting(string name, string explanation, bool on, Action<bool> set, bool isNew = false, bool isDev = false)
     {
-        var changed = NeuroStyle.Switch(name, explanation, ref on, isNew);
+        var changed = NeuroStyle.Switch(name, explanation, ref on, isNew, isDev);
         if (changed)
         {
             set(on);
@@ -118,7 +118,7 @@ public class SettingsTab : ITab<MainTabType>
 
     /// <summary>A setting with more than two choices: its explanation, and the list at the right end. The list is as wide as its longest choice.</summary>
     /// <param name="choices">Every choice with its name, and what to say when it is pointed at.</param>
-    private void Pick<T>(string name, string explanation, IReadOnlyList<(T Choice, string Name, string Help)> choices, T now, Action<T> set, bool isNew = false)
+    private void Pick<T>(string name, string explanation, IReadOnlyList<(T Choice, string Name, string Help)> choices, T now, Action<T> set, bool isNew = false, bool isDev = false)
     {
         var same = EqualityComparer<T>.Default;
         var width = choices.Max(c => Im.Font.CalculateSize(c.Name).X) + Im.Style.FrameHeight + 4f * Im.Style.FramePadding.X;
@@ -140,7 +140,7 @@ public class SettingsTab : ITab<MainTabType>
                 if (help.Length > 0)
                     CtrlHelper.AddHoverText(help);
             }
-        }, isNew);
+        }, isNew, isDev);
     }
 
     /// <summary>Right below the name of a tick, and not below the box in front of it.</summary>
@@ -193,20 +193,25 @@ public class SettingsTab : ITab<MainTabType>
         Setting("Show it in full color", "The real textures of your mods, with your skin, hair, eyes and dyes. Off: a grey body, which loads quicker.",
             editor.LookInColor, on => editor.LookInColor = on, NeuroNews.IsNew(NeuroNews.LookInColor));
         NeuroNews.Seen(_configuration, NeuroNews.LookInColor);
-        if (editor.LookInColor)
-            Setting("Full detail", "Small prints and skin stay sharp when you zoom in. Loads slower, and can take 2 GB of memory while you look at it.",
-                editor.LookInFullDetail, on => editor.LookInFullDetail = on);
+        Setting("Full detail", "Small prints and skin stay sharp when you zoom in. Needs full color. Loads slower, and can take 2 GB of memory while you look at it.",
+            editor.LookInFullDetail, on => editor.LookInFullDetail = on, NeuroNews.IsNew(NeuroNews.LookInColor));
 
+        // Not for everybody yet. Without the dev build these stay as they are at first.
+        if (!VersionHelper.IsDev)
+            return;
+
+        var isNew = NeuroNews.IsNew(NeuroNews.LookPose);
         NeuroStyle.Section("Only in NeuroLink", string.Empty, NeuroStyle.View);
-        Pick("How the body stands", "Pick \"Their idle\" to see every preset in its own idle.", Stances, editor.LookStance, stance => editor.LookStance = stance, NeuroNews.IsNew(NeuroNews.LookPose));
+        Pick("How the body stands", "Pick \"Their idle\" to see every preset in its own idle.", Stances, editor.LookStance, stance => editor.LookStance = stance, isNew, true);
+        Setting("Circle and square", "The two shapes behind the body. Off: only the body, a little larger.", editor.LookCircle, on => editor.LookCircle = on, isNew, true);
+        Setting("Ruler", "Shows how tall the preset is, with its own height and race.", editor.LookRuler, on => editor.LookRuler = on, isNew, true);
+        Setting("Show clothes", "Off: every preset without its clothes.", editor.LookClothes, on => editor.LookClothes = on, isNew, true);
         NeuroNews.Seen(_configuration, NeuroNews.LookPose);
-        Setting("Circle and square", "The two shapes behind the body. Off: only the body, a little larger.", editor.LookCircle, on => editor.LookCircle = on);
-        Setting("Ruler", "Shows how tall the preset is, with its own height and race.", editor.LookRuler, on => editor.LookRuler = on);
+        if (!editor.LookClothes || _look.Parts.Count == 0)
+            return;
 
         var width = NeuroStyle.RoomFor(24, 200f);
-        var any = _look.Parts.Count > 0;
-        NeuroStyle.Row("Show or hide clothes", any ? "Only in the picture of the preset you have open." : "Open a preset in NeuroLink first. Then you can hide pieces of its clothes here.",
-            width, any ? () => _body.DrawLookClothes(_look, width) : null);
+        NeuroStyle.Row("Pieces of clothes", "Of the preset you looked at last. Take off or put back what you want.", width, () => _body.DrawLookClothes(_look, width), isNew, true);
     }
 
     private static readonly (LookStance Stance, string Name, string Help)[] Stances =

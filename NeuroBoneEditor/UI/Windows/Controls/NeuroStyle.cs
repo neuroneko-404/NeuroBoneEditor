@@ -169,7 +169,7 @@ public static class NeuroStyle
 
     /// <summary>A setting: its name with the explanation below it, and a switch at the right end.</summary>
     /// <returns>Whether it was changed.</returns>
-    public static bool Switch(string name, string explanation, ref bool on, bool isNew = false)
+    public static bool Switch(string name, string explanation, ref bool on, bool isNew = false, bool isDev = false)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var start = Im.Cursor.ScreenPosition;
@@ -195,8 +195,11 @@ public static class NeuroStyle
             dl.Shape.RectangleFilled(start, start + new Vector2(width, height), Paint(Vector4.One, 0.05f), 6f * scale);
 
         dl.Text(start + new Vector2(12f * scale, pad), Paint(Bright, 1f), name);
+        var tag = 22f * scale + Im.Font.CalculateSize(name).X;
         if (isNew)
-            dl.Text(start + new Vector2(22f * scale + Im.Font.CalculateSize(name).X, pad), Paint(Peach, 1f), "NEW");
+            dl.Text(start + new Vector2(tag, pad), Paint(Peach, 1f), "NEW");
+        if (isDev)
+            dl.Text(start + new Vector2(tag + (isNew ? Im.Font.CalculateSize("NEW").X + 10f * scale : 0f), pad), Paint(View, 1f), "DEV");
         var min = start + new Vector2(width - knob.X - 10f * scale, MathF.Round((height - knob.Y) * 0.5f));
         var radius = knob.Y * 0.5f;
         dl.Shape.RectangleFilled(min, min + knob, on ? Paint(Selected, 1f) : new Rgba32(70, 66, 84, Fade(1f)), radius);
@@ -212,7 +215,7 @@ public static class NeuroStyle
     /// <summary>A setting that is not on or off. It looks like a <see cref="Switch"/>, with a list or button at the right end.</summary>
     /// <param name="room">How wide what is drawn at the right end is.</param>
     /// <param name="control">Draws it, or null for only the text.</param>
-    public static void Row(string name, string explanation, float room, Action? control, bool isNew = false)
+    public static void Row(string name, string explanation, float room, Action? control, bool isNew = false, bool isDev = false)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var start = Im.Cursor.ScreenPosition;
@@ -233,8 +236,11 @@ public static class NeuroStyle
             => new((byte)(c.X * 255), (byte)(c.Y * 255), (byte)(c.Z * 255), Fade(1f));
         dl.Shape.RectangleFilled(start, start + new Vector2(width, height + Im.Style.ItemSpacing.Y), new Rgba32(0, 0, 0, Fade(0.16f)));
         dl.Text(start + new Vector2(12f * scale, pad), Paint(Bright), name);
+        var tag = 22f * scale + Im.Font.CalculateSize(name).X;
         if (isNew)
-            dl.Text(start + new Vector2(22f * scale + Im.Font.CalculateSize(name).X, pad), Paint(Peach), "NEW");
+            dl.Text(start + new Vector2(tag, pad), Paint(Peach), "NEW");
+        if (isDev)
+            dl.Text(start + new Vector2(tag + (isNew ? Im.Font.CalculateSize("NEW").X + 10f * scale : 0f), pad), Paint(View), "DEV");
         if (explanation.Length > 0)
             dl.Text(Im.Font.Current, Im.Font.CurrentSize, start + new Vector2(12f * scale, pad + line + 3f * scale), Paint(new Vector4(0.62f, 0.60f, 0.70f, 1f)), explanation, text);
         dl.Shape.Line(start + new Vector2(0f, height), start + new Vector2(width, height), new Rgba32(255, 255, 255, Fade(0.08f)), MathF.Max(1f, scale));
