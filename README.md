@@ -55,6 +55,7 @@ The text below comes from Customize+ and credits the work it is built on.
 * GitHub workflows have been taken from [Glamourer](https://github.com/Ottermandias/Glamourer) project.
 * Customize+ is using code from [ECommons](https://github.com/NightmareXIV/ECommons) library for IPC functionality.
 * Some of the bone manipulation code was taken from [Ktisis](https://github.com/ktisis-tools/Ktisis).
+* How to read an animation file was learned from [VFXEditor](https://github.com/0ceal0t/Dalamud-VFXEditor) (MIT License). This one is for Neuro Bone Editor.
 * Thanks to [Dalamud](https://github.com/goatcorp/Dalamud) team for making plugins possible at all.
 * Special thanks goes to Yuki, Phenrei, Stoia, dendr01d and others for developing and maintaining original (1.0) version of Customize+.
 * Thank you to everyone who contributed new features and bug fixes through pull requests.

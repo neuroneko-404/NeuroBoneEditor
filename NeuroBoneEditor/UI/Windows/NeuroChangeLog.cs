@@ -20,7 +20,7 @@ public class NeuroChangeLog
 
     // Oldest first, new ones at the end. A small version only gets an entry for a new function, and that one stays until the next big version.
     // Then its lines go into the entry of the big version, so only big version numbers are left.
-    private static readonly Action<Changelog>[] Versions = { Add0_1_0_0, Add0_2_0_0, Add0_3_0_0, Add0_3_1_2 };
+    private static readonly Action<Changelog>[] Versions = { Add0_1_0_0, Add0_2_0_0, Add0_3_0_0, Add0_3_1_2, Add0_3_1_11 };
 
     private readonly PluginConfiguration _configuration;
     public readonly Changelog Changelog;
@@ -76,6 +76,12 @@ public class NeuroChangeLog
             .RegisterEntry("The ruler can also count in feet and inches. (0.3.0.6)"u8)
             .RegisterEntry("NeuroLink: camera presets of Cammy. (0.3.0.8)"u8)
             .RegisterEntry("Whipped since the start: 47 neuros, 847 min in total (about 14 hours)."u8);
+
+    private static void Add0_3_1_11(Changelog log)
+        => log.NextVersion("Version 0.3.1 - NeuroLink: pick an idle"u8)
+            .RegisterHighlight("NeuroLink: pick which idle you stand in when you put on a preset. (0.3.1.11)"u8)
+            .RegisterEntry("NeuroLink: click a design to open it in Glamourer. (0.3.1.11)"u8)
+            .RegisterEntry("Settings, Preview: show your presets with or without their clothes. (0.3.1.11)"u8);
 
     private static void Add0_3_1_2(Changelog log)
         => log.NextVersion("Version 0.3.1 - Please test: feet on the ground"u8)
