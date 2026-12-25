@@ -19,6 +19,8 @@ public sealed class CollectionFiles
     private readonly List<(string Name, string? Slot, int? Set, bool On)> _attributes = new();
     private readonly List<(string Name, string? Slot, int? Set, bool On)> _shapes = new();
 
+    private readonly Dictionary<(string Slot, int Race, int Id), int> _skeletons = new();
+
     /// <summary>Mods whose files could not be read.</summary>
     public readonly List<string> Unread = new();
 
@@ -28,6 +30,12 @@ public sealed class CollectionFiles
     /// <summary>The file that is used for a game path, or null if no mod changes it.</summary>
     public string? Find(string gamePath)
         => _files.GetValueOrDefault(gamePath);
+
+    /// <summary>Which extra bones a face or hairstyle gets, or null if no mod says so. 0 is none.</summary>
+    /// <param name="slot">"Face" or "Hair".</param>
+    /// <param name="race">Race code, such as 801.</param>
+    public int? SkeletonOf(string slot, int race, int id)
+        => _skeletons.TryGetValue((slot, race, id), out var skeleton) ? skeleton : null;
 
     /// <summary>Which switchable parts of an item are on, one bit each, or null if no mod says so.</summary>
     /// <param name="slot">As designs call it, such as "Body".</param>
@@ -166,6 +174,9 @@ public sealed class CollectionFiles
                 case "Imc" when what["Entry"] is JObject entry:
                     AddParts(what, what.Value<int?>("Variant") ?? 0, entry.Value<int?>("AttributeMask") ?? 0x3FF);
                     break;
+                case "Est" when what.Value<string>("Slot") is "Face" or "Hair":
+                    AddSkeleton(what);
+                    break;
                 case "Atr":
                     AddNamed(_attributes, what, "Attribute");
                     break;
@@ -175,6 +186,27 @@ public sealed class CollectionFiles
                     break;
             }
         }
+    }
+
+    /// <summary>Remembers which extra bones a mod gives to a face or hairstyle of one race.</summary>
+    private void AddSkeleton(JObject what)
+    {
+        var race = what.Value<string>("Race") switch
+        {
+            "Midlander" => 101,
+            "Highlander" => 301,
+            "Elezen" => 501,
+            "Miqote" => 701,
+            "Roegadyn" => 901,
+            "Lalafell" => 1101,
+            "AuRa" => 1301,
+            "Hrothgar" => 1501,
+            "Viera" => 1701,
+            _ => 0
+        };
+        // The code of a woman is 100 more than that of a man.
+        if (race > 0 && what.Value<string>("Gender") is "Male" or "Female")
+            _skeletons.TryAdd((what.Value<string>("Slot")!, race + (what.Value<string>("Gender") == "Female" ? 100 : 0), what.Value<int?>("SetId") ?? 0), what.Value<int?>("Entry") ?? 0);
     }
 
     private void AddToggles(JObject group, List<JObject> picked)
@@ -213,7 +245,8 @@ public sealed class CollectionFiles
     private static bool IsWanted(string path)
         => path.StartsWith("chara/", StringComparison.OrdinalIgnoreCase)
             && (path.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".mtrl", StringComparison.OrdinalIgnoreCase)
-                || path.EndsWith(".tex", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".pbd", StringComparison.OrdinalIgnoreCase));
+                || path.EndsWith(".tex", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".pbd", StringComparison.OrdinalIgnoreCase)
+                || path.EndsWith(".sklb", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".est", StringComparison.OrdinalIgnoreCase));
 
     private static string Clean(string path)
         => path.Replace('\\', '/').ToLowerInvariant();

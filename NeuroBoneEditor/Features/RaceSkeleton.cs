@@ -14,7 +14,8 @@ public static class RaceSkeleton
 
     /// <summary>The body, face and hair together, standing in the pose the models were made in. Empty if there is no skeleton for this race.</summary>
     /// <param name="read">Reads a file of the game or of a mod, by game path. Null if it is not there.</param>
-    public static List<BoneNode> Nodes(Func<string, byte[]?> read, ushort race, int face, int hair)
+    /// <param name="changed">Which extra bones a mod gives to a "Face" or "Hair" with this number. Null if no mod does.</param>
+    public static List<BoneNode> Nodes(Func<string, byte[]?> read, ushort race, int face, int hair, Func<string, int, int?>? changed = null)
     {
         var nodes = new List<BoneNode>();
         // As in the game: bones that are in more than one of them are where the body has them.
@@ -23,9 +24,9 @@ public static class RaceSkeleton
         if (nodes.Count == 0)
             return nodes;
 
-        if (Extra("chara/xls/charadb/faceskeletontemplate.est", face) is > 0 and var f)
+        if ((changed?.Invoke("Face", face) ?? Extra("chara/xls/charadb/faceskeletontemplate.est", face)) is > 0 and var f)
             Add($"chara/human/c{race:D4}/skeleton/face/f{f:D4}/skl_c{race:D4}f{f:D4}.sklb");
-        if (Extra("chara/xls/charadb/hairskeletontemplate.est", hair) is > 0 and var h)
+        if ((changed?.Invoke("Hair", hair) ?? Extra("chara/xls/charadb/hairskeletontemplate.est", hair)) is > 0 and var h)
             Add($"chara/human/c{race:D4}/skeleton/hair/h{h:D4}/skl_c{race:D4}h{h:D4}.sklb");
         return nodes;
 
@@ -48,6 +49,65 @@ public static class RaceSkeleton
                 nodes.Add(new BoneNode(bones.Names[i], parent >= 0 ? offset + parent : -1, rest[i].Translation, rest[i], Matrix4x4.Identity, true));
             }
         }
+    }
+
+    // What the extra bones of body mods are part of, by a piece of their name. The rest goes by distance.
+    private static readonly (string Piece, string Bone)[] PartOf =
+    [
+        ("_asi_", "j_asi_e"), ("daitai", "j_asi_a"), ("shiri", "j_kosi"), ("koumon", "j_kosi"), ("inshin", "j_kosi"), ("fukubu", "j_sebo_a"), ("mune", "j_mune"), ("nitoukin", "j_ude_a")
+    ];
+
+    /// <summary>
+    /// Clothes can use bones that the skeleton does not have, such as toes or jiggle bones of a mod that is not on.
+    /// Those pieces follow the nearest bone of their side of the body then, and do not stay behind when a leg moves.
+    /// </summary>
+    public static void ReplaceMissing(ViewerModelPart part, IReadOnlyList<BoneNode> nodes)
+    {
+        // Hair and faces follow the head without this.
+        if (part.Group is "Face" or "Hair" or "Ear")
+            return;
+
+        var known = nodes.Select(n => n.Name).ToHashSet();
+        var middles = new Dictionary<int, (Vector3 Sum, float Weight)>();
+        for (var v = 0; v < part.Positions.Length; v++)
+        for (var i = part.InfluenceStart[v]; i < part.InfluenceStart[v + 1]; i++)
+        {
+            var bone = part.InfluenceBones[i];
+            if (known.Contains(part.BoneNames[bone]))
+                continue;
+
+            var (sum, weight) = middles.GetValueOrDefault(bone);
+            middles[bone] = (sum + part.Positions[v] * part.InfluenceWeights[i], weight + part.InfluenceWeights[i]);
+        }
+
+        if (middles.Count == 0)
+            return;
+
+        // Not the places where weapons hang, and not skirts or hair, which do not move with the leg or arm next to them.
+        var body = nodes.Where(n => n.Name.StartsWith(part.Group == "Tail" ? "n_sippo" : "j_", StringComparison.Ordinal)
+            && !((string[])["buki", "j_f_", "j_sk_", "j_ex_", "kami"]).Any(p => n.Name.Contains(p, StringComparison.Ordinal))).ToList();
+        var names = part.BoneNames.ToArray();
+        foreach (var (bone, (sum, weight)) in middles)
+        {
+            var (name, middle) = (names[bone], sum / MathF.Max(weight, 1e-6f));
+            var side = name.EndsWith("_l", StringComparison.Ordinal) ? "_l" : name.EndsWith("_r", StringComparison.Ordinal) ? "_r" : string.Empty;
+            if (name.StartsWith("iv_", StringComparison.Ordinal) || name.StartsWith("ya_", StringComparison.Ordinal))
+            {
+                var bones = PartOf.Where(p => name.Contains(p.Piece, StringComparison.Ordinal)).Select(p => p.Bone).ToList();
+                if (bones.Count > 0 && (known.Contains(bones[0] + side) ? bones[0] + side : known.Contains(bones[0]) ? bones[0] : null) is { } whole)
+                {
+                    names[bone] = whole;
+                    continue;
+                }
+            }
+
+            var other = side switch { "_l" => "_r", "_r" => "_l", _ => null };
+            var near = body.Where(n => other == null || !n.Name.EndsWith(other, StringComparison.Ordinal))
+                .Select(n => (n.Name, Far: Vector3.DistanceSquared(n.Rest.Translation, middle))).DefaultIfEmpty((name, 0f)).MinBy(n => n.Item2);
+            names[bone] = near.Item1;
+        }
+
+        part.BoneNames = names;
     }
 
     /// <summary>Which extra skeleton a face or hairstyle uses, from the table of the game. 0 if it has none.</summary>

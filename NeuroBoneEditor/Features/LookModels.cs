@@ -150,11 +150,12 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
     public List<ViewerModelPart> Parts
         => _parts;
 
-    /// <summary>The bones to stand on if the preset is for another race than yours now, or null to use your own.</summary>
+    /// <summary>The bones of the preset to stand on, or null to use your own, if they could not be read.</summary>
     public IReadOnlyList<BoneNode>? Bones
         => _bones;
 
     private volatile List<BoneNode>? _bones;
+    private ((CollectionFiles, ushort, int, int) Key, List<BoneNode> Bones)? _bonesRead;
 
     /// <summary>What to show while there is no picture.</summary>
     public string Status
@@ -253,9 +254,9 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
             var collection = question.Mods == null ? new CollectionFiles() : ReadCollection(question.ModFolder, question.Mods);
             string Resolve(string path)
                 => collection.Find(path) ?? path;
-            // Another race needs its own bones. Without them, the clothes are shown on the body you have now.
+            // Always its own bones: another race, hairstyle or collection has others than you have now. Without them, the clothes are shown on the body you have now.
             var race = question.Race;
-            var bones = race == question.RaceNow ? null : BonesOf(question, Resolve);
+            List<BoneNode>? bones = BonesOf(question, Resolve, collection);
             if (bones is { Count: 0 })
                 (race, bones) = (question.RaceNow, null);
             var parents = question.BoneParents;
@@ -294,7 +295,11 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
             var (parts, status) = ModelMeshLoader.Load(entries.Where(e => !isBody.Contains(e.GamePath)), entries.Where(e => isBody.Contains(e.GamePath)).ToList(), Read,
                 Resolve(ModelMeshLoader.RacialDeformerPath), race, parents, new Dictionary<string, string>(), PartsOf, IsOff);
             foreach (var part in parts)
+            {
                 SwitchShapes(part, look, collection);
+                if (bones != null)
+                    RaceSkeleton.ReplaceMissing(part, bones);
+            }
 
             // Another preset can be picked in the meantime.
             if (question.Preset == _preset)
@@ -365,10 +370,10 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
     }
 
     /// <summary>The bones of the race of the preset, with those of its face and hair. Mods can bring bones of their own.</summary>
-    private List<BoneNode> BonesOf(Question question, Func<string, string> resolve)
+    private List<BoneNode> BonesOf(Question question, Func<string, string> resolve, CollectionFiles collection)
     {
         var (face, hair) = (1, 1);
-        foreach (var path in Dress(question.Designs.Select(d => d.Design), [], question.Race, resolve, question.RaceNow).Models.Values)
+        foreach (var path in Dress(question.Designs.Select(d => d.Design), question.Worn, question.Race, resolve, question.RaceNow).Models.Values)
         {
             if (FaceRegex().Match(path) is { Success: true } f)
                 face = int.Parse(f.Groups[1].ValueSpan);
@@ -376,14 +381,21 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
                 hair = int.Parse(h.Groups[1].ValueSpan);
         }
 
+        // This is asked every few seconds, and the files are only read when something changed.
+        var key = (collection, question.Race, face, hair);
+        if (_bonesRead is { } read && ReferenceEquals(read.Key.Item1, collection) && read.Key == key)
+            return read.Bones;
+
         // Of a mod if it has one. If that can not be read, the one of the game.
-        return RaceSkeleton.Nodes(path =>
+        var bones = RaceSkeleton.Nodes(path =>
         {
             var file = resolve(path);
             if (Path.IsPathRooted(file) && File.Exists(file) && File.ReadAllBytes(file) is var bytes && (!path.EndsWith(".sklb", StringComparison.Ordinal) || RaceSkeleton.Read(bytes) != null))
                 return bytes;
             return data.FileExists(path) ? data.GetFile(path)?.Data : null;
-        }, question.Race, face, hair);
+        }, question.Race, face, hair, (slot, id) => collection.SkeletonOf(slot, question.Race, id));
+        _bonesRead = (key, bones);
+        return bones;
     }
 
     /// <summary>The mods are only read again if something about them changed.</summary>
