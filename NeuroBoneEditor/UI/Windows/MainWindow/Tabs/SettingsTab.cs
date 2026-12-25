@@ -40,6 +40,7 @@ public class SettingsTab : ITab<MainTabType>
     private readonly PopupSystem _popups;
     private readonly Templates.BoneEditorPanel _body;
     private readonly Features.LookModels _look;
+    private readonly Features.Sculpt.SculptPresetStore _sculpt;
 
     public SettingsTab(
         IDalamudPluginInterface pluginInterface,
@@ -54,8 +55,10 @@ public class SettingsTab : ITab<MainTabType>
         Features.GroundedFeet feet,
         PopupSystem popups,
         Templates.BoneEditorPanel body,
-        Features.LookModels look)
+        Features.LookModels look,
+        Features.Sculpt.SculptPresetStore sculpt)
     {
+        _sculpt = sculpt;
         _pluginInterface = pluginInterface;
         _configuration = configuration;
         _armatureManager = armatureManager;
@@ -191,9 +194,10 @@ public class SettingsTab : ITab<MainTabType>
         NeuroStyle.Note("The 3D body in this plugin. Nothing here changes how you look in the game.");
         NeuroStyle.Section("In every preview", "NeuroLink, NeuroTemplates, NeuroProfiles, bone editing and NeuroSculpt.", NeuroStyle.View);
         Setting("Show it in full color", "The real textures of your mods, with your skin, hair, eyes and dyes. Off: a grey body, which loads quicker.",
-            editor.LookInColor, on => editor.LookInColor = on);
+            editor.LookInColor, on => editor.LookInColor = on, NeuroNews.IsNew(NeuroNews.LookInColor));
+        NeuroNews.Seen(_configuration, NeuroNews.LookInColor);
         Setting("Full detail", "Small prints and skin stay sharp when you zoom in. Needs full color. Loads slower, and can take 2 GB of memory while you look at it.",
-            editor.LookInFullDetail, on => editor.LookInFullDetail = on);
+            editor.LookInFullDetail, on => editor.LookInFullDetail = on, NeuroNews.IsNew(NeuroNews.LookInColor));
         Setting("Draw on the graphics card", "A faster 3D view, also in NeuroSculpt. Takes a little of the card while the view moves. Turn it off if anything looks wrong.",
             editor.DrawOnCard, on =>
             {
@@ -202,11 +206,20 @@ public class SettingsTab : ITab<MainTabType>
                 Features.GpuRasterizer.Wanted = on;
                 if (!on)
                     Features.GpuRasterizer.Stop();
-            });
+            }, NeuroNews.IsNew(NeuroNews.LookInColor));
         if (editor.DrawOnCard && Features.GpuRasterizer.Failure is { } failure)
             NeuroStyle.Note($"It did not work, so the processor draws: {failure}");
         Pick("Studio behind the body", "What is behind the body in the previews.", Studios.Where(s => VersionHelper.IsDev || s.Studio != 7).ToArray(), editor.StudioNow,
-            studio => editor.PreviewStudio = studio);
+            studio => editor.PreviewStudio = studio, NeuroNews.IsNew(NeuroNews.LookInColor));
+        NeuroStyle.Section("Only in NeuroSculpt", string.Empty, NeuroStyle.View);
+        Setting("Show the unedited body", "Off: your bone scaling or the picked template is on the body. On: the body as the models were made.",
+            !_sculpt.Settings.ShowTemplates, on =>
+            {
+                _sculpt.Settings.ShowTemplates = !on;
+                _sculpt.SaveSettings();
+            }, NeuroNews.IsNew(NeuroNews.SculptUnedited));
+        NeuroNews.Seen(_configuration, NeuroNews.SculptUnedited);
+
         NeuroStyle.Section("Only in NeuroLink", string.Empty, NeuroStyle.View);
         Setting("Show clothes", "Off: every preset without its clothes.", editor.LookClothes, on => editor.LookClothes = on, NeuroNews.IsNew(NeuroNews.LookClothes));
         NeuroNews.Seen(_configuration, NeuroNews.LookClothes);
@@ -217,9 +230,10 @@ public class SettingsTab : ITab<MainTabType>
             NeuroStyle.Row("Pieces of clothes", "Of the preset you looked at last. Take off or put back what you want.", width, () => _body.DrawLookClothes(_look, width), false, true);
         }
 
-        Pick("How the body stands", "Pick \"Their idle\" to see every preset in its own idle.", Stances, editor.LookStance, stance => editor.LookStance = stance);
-        Setting("Circle and square", "The two shapes behind the body. Off: only the body, a little larger.", editor.LookCircle, on => editor.LookCircle = on);
-        Setting("Ruler", "Shows how tall the preset is, with its own height and race.", editor.LookRuler, on => editor.LookRuler = on);
+        Pick("How the body stands", "Pick \"Their idle\" to see every preset in its own idle.", Stances, editor.LookStance, stance => editor.LookStance = stance, NeuroNews.IsNew(NeuroNews.LookPose));
+        Setting("Circle and square", "The two shapes behind the body. Off: only the body, a little larger.", editor.LookCircle, on => editor.LookCircle = on, NeuroNews.IsNew(NeuroNews.LookPose));
+        Setting("Ruler", "Shows how tall the preset is, with its own height and race.", editor.LookRuler, on => editor.LookRuler = on, NeuroNews.IsNew(NeuroNews.LookPose));
+        NeuroNews.Seen(_configuration, NeuroNews.LookPose);
     }
 
     private static readonly (int Studio, string Name, string Help)[] Studios =

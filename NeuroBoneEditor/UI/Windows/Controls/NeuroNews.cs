@@ -19,8 +19,15 @@ public static class NeuroNews
 
     public const string LookPose = "look_pose";
 
-    // Empty since 1.0: a big version has no NEW marks. The next new function goes in here.
-    private static readonly (string Id, MainTabType Page, SettingsPage Part)[] All = [];
+    // What is new for everybody since 1.0. Emptied at the next big version.
+    public const string SculptUnedited = "sculpt_unedited";
+
+    private static readonly (string Id, MainTabType Page, SettingsPage Part)[] All =
+    [
+        (LookInColor, MainTabType.Settings, SettingsPage.Preview),
+        (LookPose, MainTabType.Settings, SettingsPage.Preview),
+        (SculptUnedited, MainTabType.Settings, SettingsPage.Preview),
+    ];
 
     public static bool IsNew(string id)
         => All.Any(n => n.Id == id);
