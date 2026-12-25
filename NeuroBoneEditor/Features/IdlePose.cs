@@ -64,10 +64,10 @@ public static unsafe class IdlePose
 
     /// <summary>Lets the game unpack an idle. Only on the main thread.</summary>
     /// <param name="sklb">The skeleton file of the body the idle is shown on.</param>
-    /// <param name="own">The idle was made for this race. If not, the body keeps its own proportions.</param>
+    /// <param name="race">The race of the body. An idle of another race leaves it its own proportions.</param>
     /// <param name="folder">Where two files can be for a moment.</param>
     /// <returns>Where every bone is, seen from the bone it hangs on. Null if this idle can not be shown on this body.</returns>
-    public static Dictionary<string, BonePose>? Read(byte[] pap, byte[] sklb, bool own, string folder)
+    public static Dictionary<string, BonePose>? Read(byte[] pap, byte[] sklb, ushort race, string folder)
     {
         var from = sklb.AsSpan().IndexOf((ReadOnlySpan<byte>)[0x1E, 0x0D, 0xB0, 0xCA, 0xCE, 0xFA, 0x11, 0xD0]);
         if (Find(pap) is not { } place || from < 0 || !IsHavok(sklb.AsSpan(from)))
@@ -82,6 +82,8 @@ public static unsafe class IdlePose
              || place.Number < 0 || place.Number >= animations->Bindings.Length || animations->Bindings[place.Number].ptr == null)
                 return null;
 
+            // The file says itself which race its bones are of. Where it lies does not: mods often give one file to every race.
+            var own = BinaryPrimitives.ReadInt16LittleEndian(pap.AsSpan(10)) == race;
             return Sample(skeletons->Skeletons[0].ptr, animations->Bindings[place.Number].ptr, own);
         }
         finally

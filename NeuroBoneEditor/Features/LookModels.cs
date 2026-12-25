@@ -618,7 +618,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
             {
                 var pap = file == null ? null : Path.IsPathRooted(file) ? File.ReadAllBytes(file) : data.GetFile(file)?.Data;
                 if (pap != null && SkeletonFile(skeleton, resolve) is { } sklb
-                 && framework.RunOnFrameworkThread(() => Features.IdlePose.Read(pap, sklb, from == race, pi.ConfigDirectory.FullName)).GetAwaiter().GetResult() is { } bones)
+                 && framework.RunOnFrameworkThread(() => Features.IdlePose.Read(pap, sklb, race, pi.ConfigDirectory.FullName)).GetAwaiter().GetResult() is { } bones)
                     pose = new ViewerPose(Features.IdlePose.NameOf(idle), 0f, 0f, string.Empty) { Bones = bones };
             }
             catch (Exception ex)
