@@ -15,6 +15,9 @@ public sealed class CollectionFiles
 {
     private const int AllVariants = -1;
 
+    // Instead of a version of the materials: the one the game has for the item.
+    private const int GameVersion = -1;
+
     private readonly Dictionary<string, string> _files = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Slot, bool IsAccessory, int Set, int Variant), ushort> _parts = new();
     private readonly List<(string Name, string? Slot, int? Set, bool On)> _attributes = new();
@@ -50,9 +53,9 @@ public sealed class CollectionFiles
     public ushort? PartsOn(string slot, bool isAccessory, int set, int variant)
         => _parts.TryGetValue((slot, isAccessory, set, variant), out var on) || _parts.TryGetValue((slot, isAccessory, set, AllVariants), out on) ? on : null;
 
-    /// <summary>Which version of its materials an item has, or null if no mod says so.</summary>
+    /// <summary>Which version of its materials an item has, or null if it has the one of the game.</summary>
     public int? MaterialOf(string slot, bool isAccessory, int set, int variant)
-        => _materials.TryGetValue((slot, isAccessory, set, variant), out var id) || _materials.TryGetValue((slot, isAccessory, set, AllVariants), out id) ? id : null;
+        => (_materials.TryGetValue((slot, isAccessory, set, variant), out var id) || _materials.TryGetValue((slot, isAccessory, set, AllVariants), out id)) && id != GameVersion ? id : null;
 
     /// <summary>Whether a part with a name of its own is switched off.</summary>
     public bool IsPartOff(string attribute, string slot, int set)
@@ -232,7 +235,9 @@ public sealed class CollectionFiles
         var mask = (group["DefaultEntry"] as JObject)?.Value<int?>("AttributeMask") ?? 0;
         foreach (var option in picked)
             mask ^= option.Value<int?>("AttributeMask") ?? 0;
-        AddParts(what, group.Value<bool?>("AllVariants") == true ? AllVariants : what.Value<int?>("Variant") ?? 0, mask, (group["DefaultEntry"] as JObject)?.Value<int?>("MaterialId") ?? 0);
+        // Some groups only switch parts. Penumbra then takes the version of the materials from the game, also if another option says something else.
+        var material = group.Value<bool?>("OnlyAttributes") == true ? GameVersion : (group["DefaultEntry"] as JObject)?.Value<int?>("MaterialId") ?? 0;
+        AddParts(what, group.Value<bool?>("AllVariants") == true ? AllVariants : what.Value<int?>("Variant") ?? 0, mask, material);
     }
 
     /// <summary>Remembers which parts of an item are on, and which version of its materials it has.</summary>
@@ -246,7 +251,7 @@ public sealed class CollectionFiles
         // A mod with a higher priority already decided about all of them.
         if (variant == AllVariants || !_parts.ContainsKey((slot, accessory, set, AllVariants)))
             _parts.TryAdd((slot, accessory, set, variant), (ushort)(mask & 0x3FF));
-        if (material > 0 && (variant == AllVariants || !_materials.ContainsKey((slot, accessory, set, AllVariants))))
+        if (material != 0 && (variant == AllVariants || !_materials.ContainsKey((slot, accessory, set, AllVariants))))
             _materials.TryAdd((slot, accessory, set, variant), material);
     }
 
