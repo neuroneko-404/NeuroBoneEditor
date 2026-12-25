@@ -50,6 +50,7 @@ public sealed class PosedPicture<TMarks>(string name) : IDisposable where TMarks
     private readonly List<(Vector3[], int[])> _drawn = new();
     private readonly List<ViewerModelPart> _looks = new();
     private readonly List<Vector3> _tints = new();
+    private readonly ViewerSeams _seams = new();
 
     /// <summary>What belongs to the picture that is shown now. Null while there is none.</summary>
     public TMarks? Marks
@@ -177,7 +178,9 @@ public sealed class PosedPicture<TMarks>(string name) : IDisposable where TMarks
             scene.Choice.AddTo(part, _drawn, _looks, _tints, scene.Look);
         }
 
-        Parallel.ForEach(_looks.Distinct(), part => part.UpdateShades());
+        var parts = _looks.Distinct().ToList();
+        Parallel.ForEach(parts, part => part.UpdateShades());
+        _seams.Join(parts);
     }
 
     /// <summary>Waits until the picture that is being drawn is done, before its memory is given back.</summary>

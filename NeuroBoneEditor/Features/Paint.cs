@@ -75,6 +75,9 @@ public sealed class Paint
     private readonly List<(int Width, int Height, uint[] Colors, uint[] Details)> _sizes = [];
     private readonly List<uint[]> _glows = [];
 
+    /// <summary>Whether this is skin, which has to go on without a line from one piece of the body to the next.</summary>
+    public bool IsSkin { get; init; }
+
     /// <summary>How many bytes it takes.</summary>
     public long Size
         => _sizes.Sum(s => 8L * s.Colors.Length) + _glows.Sum(g => 4L * g.Length);

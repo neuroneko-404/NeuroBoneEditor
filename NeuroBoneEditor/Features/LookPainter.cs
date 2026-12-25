@@ -166,11 +166,11 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
     }
 
     /// <summary>Goes over all places of the largest texture. The others are stretched over it.</summary>
-    private static Paint Bake(Pixels? normal, Pixels? mask, Pixels? diffuse, Func<Vector4, Vector4, Vector4, Paint.Spot> mix)
+    private static Paint Bake(Pixels? normal, Pixels? mask, Pixels? diffuse, Func<Vector4, Vector4, Vector4, Paint.Spot> mix, bool isSkin = false)
     {
         var width = Math.Max(4, Math.Max(normal?.Width ?? 0, Math.Max(mask?.Width ?? 0, diffuse?.Width ?? 0)));
         var height = Math.Max(4, Math.Max(normal?.Height ?? 0, Math.Max(mask?.Height ?? 0, diffuse?.Height ?? 0)));
-        return new Paint(width, height, (u, v) => mix(diffuse?.At(u, v) ?? Vector4.One, normal?.At(u, v) ?? new Vector4(0.5f, 0.5f, 1f, 1f), mask?.At(u, v) ?? new Vector4(0.3f, 0.6f, 1f, 1f)));
+        return new Paint(width, height, (u, v) => mix(diffuse?.At(u, v) ?? Vector4.One, normal?.At(u, v) ?? new Vector4(0.5f, 0.5f, 1f, 1f), mask?.At(u, v) ?? new Vector4(0.3f, 0.6f, 1f, 1f))) { IsSkin = isSkin };
     }
 
     /// <summary>In the textures of the game green goes up, and the places of a texture count down.</summary>
@@ -188,7 +188,7 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
             if (isWet)
                 smooth = MathF.Max(smooth, 0.85f);
             return new Paint.Spot(new Vector4(color, isFace ? d.W : 1f), BumpOf(n), isWet ? MathF.Max(m.X, 0.8f) : m.X * 0.55f, smooth, 0f, default);
-        });
+        }, true);
 
     /// <summary>Hair, fur, brows and lashes: blue of the normal texture is where the highlights go. On a face those have the color of tattoos.</summary>
     private Paint? HairOf(Pixels? normal, Pixels? mask, bool isFace)
