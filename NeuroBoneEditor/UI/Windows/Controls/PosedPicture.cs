@@ -170,10 +170,17 @@ public sealed class PosedPicture<TMarks>(string name) : IDisposable where TMarks
             var fallback = (skins.TryGetValue(part.Group is "Face" or "Hair" or "Ear" ? "j_kao" : "j_kosi", out var main) ? main : Matrix4x4.Identity) * scene.View;
             if (part.Screen.Length != part.Positions.Length)
                 part.Screen = new Vector3[part.Positions.Length];
+            var turns = part.Paints != null && part.Normals.Length == part.Positions.Length;
+            if (turns && part.Facing.Length != part.Positions.Length)
+                part.Facing = new Vector3[part.Positions.Length];
             Parallel.For(0, (part.Positions.Length + 2047) / 2048, block =>
             {
                 for (var v = block * 2048; v < Math.Min(part.Positions.Length, (block + 1) * 2048); v++)
+                {
                     part.Screen[v] = part.Skin(v, palette, available, fallback);
+                    if (turns)
+                        part.Turn(v, palette, available, fallback);
+                }
             });
             scene.Choice.AddTo(part, _drawn, _looks, _tints, scene.Look);
         }

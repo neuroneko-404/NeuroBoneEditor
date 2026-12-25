@@ -170,7 +170,7 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
         if (shader.StartsWith("hair", StringComparison.Ordinal))
             return [Hair(material, normal, mask)];
         if (shader.StartsWith("iris", StringComparison.Ordinal))
-            return diffuse == null ? null : [Iris(diffuse, mask, colors.RightEye), Iris(diffuse, mask, colors.LeftEye)];
+            return diffuse == null ? null : [Iris(diffuse, normal, mask, colors.RightEye), Iris(diffuse, normal, mask, colors.LeftEye)];
         if (shader.StartsWith("charactertattoo", StringComparison.Ordinal))
             return normal == null ? null : [Bake(normal, null, null, (_, n, _) => new Paint.Spot(new Vector4(colors.Feature, n.W), default, 0f, 0.5f, 0f, default))];
         return Cloth(material, diffuse, normal, mask, Texture(ShpkFile.IndexSamplerId), Texture(MovingSampler), slot, number) is { } cloth ? [cloth] : null;
@@ -216,7 +216,7 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
     /// <summary>Hair, fur, brows and lashes: blue of the normal texture is where the highlights go. On a face those have the color of tattoos.</summary>
     private Paint? HairOf(Pixels? normal, Pixels? mask, bool isFace)
         => normal == null ? null : Bake(normal, mask, null, (_, n, m) => new Paint.Spot(
-            new Vector4(Vector3.Lerp(colors.Hair, isFace ? colors.Feature : colors.Highlight, n.Z) * (0.25f + 0.75f * m.W), n.W), BumpOf(n), m.X * 0.6f, 1f - m.Y, 0f, default));
+            new Vector4(Vector3.Lerp(colors.Hair, isFace ? colors.Feature : colors.Highlight, n.Z) * m.W, n.W), BumpOf(n), m.X * 0.6f, 1f - m.Y, 0f, default));
 
     private Paint Hair(MtrlFile material, Pixels? normal, Pixels? mask)
     {
@@ -226,8 +226,8 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
     }
 
     /// <summary>Eyes: blue of the mask is the iris, which gets the eye color.</summary>
-    private static Paint Iris(Pixels diffuse, Pixels? mask, Vector3 eye)
-        => Bake(null, mask, diffuse, (d, _, m) => new Paint.Spot(new Vector4(new Vector3(d.X, d.Y, d.Z) * Vector3.Lerp(Vector3.One, eye, mask == null ? 0f : m.Z), 1f), default, 0.9f, 0.95f, 0f, default));
+    private static Paint Iris(Pixels diffuse, Pixels? normal, Pixels? mask, Vector3 eye)
+        => Bake(normal, mask, diffuse, (d, n, m) => new Paint.Spot(new Vector4(new Vector3(d.X, d.Y, d.Z) * Vector3.Lerp(Vector3.One, eye, mask == null ? 0f : m.Z), 1f), BumpOf(n), 0.9f, 0.95f, 0f, default));
 
     /// <summary>Clothes: a texture says which row of a table of colors every place has. Dyes change those rows.</summary>
     private Paint? Cloth(MtrlFile material, Pixels? diffuse, Pixels? normal, Pixels? mask, Pixels? index, Pixels? moving, int slot, int number)

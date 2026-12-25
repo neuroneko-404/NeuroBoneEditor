@@ -78,11 +78,12 @@ public sealed class ViewerModelPart
 
         if (Shades.Length != Positions.Length)
             Shades = new float[Positions.Length];
-        if (Paints != null)
+        // Only for models that do not say themselves which way they face. See Turn.
+        if (Paints != null && Normals.Length != Positions.Length)
         {
             var facing = Facing.Length == Positions.Length ? Facing : new Vector3[Positions.Length];
             for (var v = 0; v < facing.Length; v++)
-                facing[v] = normals[smooth[v]] is var n && n.Length() is > 1e-9f and var far ? n * ((n.Z < 0f ? -1f : 1f) / far) : Vector3.UnitZ;
+                facing[v] = normals[smooth[v]] is var n && n.Length() is > 1e-9f and var far ? n / far : Vector3.UnitZ;
             Facing = facing;
         }
 
@@ -150,7 +151,7 @@ public sealed class ViewerModelPart
     /// <summary>For every vertex the finished surface with all its colors, or null to draw it grey.</summary>
     public Paint?[]? Paints;
 
-    /// <summary>Which way every corner faces in the viewer image, always towards the viewer. Only filled for models with <see cref="Paints"/>.</summary>
+    /// <summary>Which way every corner faces in the viewer image. Only filled for models with <see cref="Paints"/>.</summary>
     public Vector3[] Facing = Array.Empty<Vector3>();
 
     /// <summary>For every vertex where its texture is see-through, or null if nothing is.</summary>
@@ -189,6 +190,24 @@ public sealed class ViewerModelPart
         }
 
         return total > 1e-4f ? sum / total : Vector3.Transform(position, fallback);
+    }
+
+    /// <summary>
+    /// Turns the directions that are saved in the model along with its bones. The maker smoothed those by hand, mostly on faces and necks,
+    /// and the game uses them too. Worked out from the triangles, the light shows hard shadows there.
+    /// </summary>
+    public void Turn(int vertex, Matrix4x4[] palette, bool[] available, in Matrix4x4 fallback)
+    {
+        var sum = Vector3.Zero;
+        for (var i = InfluenceStart[vertex]; i < InfluenceStart[vertex + 1]; i++)
+        {
+            if (available[InfluenceBones[i]])
+                sum += Vector3.TransformNormal(Normals[vertex], palette[InfluenceBones[i]]) * InfluenceWeights[i];
+        }
+
+        if (!(sum.Length() > 1e-9f))
+            sum = Vector3.TransformNormal(Normals[vertex], fallback);
+        Facing[vertex] = sum.Length() is > 1e-9f and var length && float.IsFinite(length) ? sum / length : Vector3.UnitZ;
     }
 
     /// <summary>The same as the other Skin, for single vertices. Null if the character has none of the vertex's bones.</summary>

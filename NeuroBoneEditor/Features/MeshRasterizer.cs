@@ -230,7 +230,7 @@ public sealed class MeshRasterizer
     private static readonly Vector3 LightFrom = Vector3.Normalize(new Vector3(-0.35f, -0.55f, 1f));
 
     /// <summary>The light in the game is mostly a little pink. In pure white light skin looks yellow next to it.</summary>
-    private static readonly Vector3 LightColor = new(1.02f, 0.955f, 1.02f);
+    private static readonly Vector3 LightColor = new(1f, 0.96f, 1.05f);
     private static readonly Vector3 HalfWay = Vector3.Normalize(LightFrom + Vector3.UnitZ);
 
     /// <summary>Draws one triangle with the real surface on it: color, small bumps, shine and glow.</summary>
@@ -257,6 +257,10 @@ public sealed class MeshRasterizer
         var stepDepth = stepB * (b.Z - a.Z) + stepC * (c.Z - a.Z);
         var (alongB, alongC) = (place.B - place.A, place.C - place.A);
         var size = paint.SizeFor(place.A, place.B, place.C, MathF.Abs(normal.Z));
+
+        // The back of cloth and hair gets light like the front.
+        if (Vector3.Dot(facing.A + facing.B + facing.C, normal) * normal.Z < 0f)
+            facing = (-facing.A, -facing.B, -facing.C);
 
         // Which way the texture runs over the picture, to know where its bumps face.
         var turn = alongB.X * alongC.Y - alongB.Y * alongC.X;
@@ -306,13 +310,15 @@ public sealed class MeshRasterizer
                 face = face.Length() is > 1e-6f and var length ? face / length : Vector3.UnitZ;
 
                 // Soft light, so nothing gets black. Shine is a small bright spot on smooth things, and a wide faint one on others.
-                var lit = 0.52f + 0.68f * MathF.Max(0f, Vector3.Dot(face, LightFrom));
+                var lit = 0.58f + 0.6f * MathF.Max(0f, (Vector3.Dot(face, LightFrom) + 0.4f) / 1.4f);
                 var sharp = 4f + 120f * detail.Smooth * detail.Smooth;
                 var shine = MathF.Pow(MathF.Max(0f, Vector3.Dot(face, HalfWay)), sharp) * detail.Shine * (0.06f + 0.55f * detail.Smooth * detail.Smooth);
                 var color = new Vector3(seen.X, seen.Y, seen.Z);
                 var result = color * (lit * (1f - 0.35f * detail.Metal)) + Vector3.Lerp(Vector3.One, color * 1.6f, detail.Metal) * (shine * (1f + detail.Metal));
-                // Never quite white, so white clothes keep their folds.
-                result = result * LightColor / (Vector3.One + 0.16f * result) + detail.Glow;
+                // Never quite white, so white clothes keep their folds. Then a little darker, dark things the most, as the game does:
+                // this is the color times its fourth root.
+                result = result * LightColor / (Vector3.One + 0.16f * result);
+                result = result * Vector3.SquareRoot(Vector3.SquareRoot(result)) + detail.Glow;
                 _pixels[at] = Pack((tint == default ? result : result * tint) * 255f);
             }
         }
