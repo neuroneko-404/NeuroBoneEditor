@@ -26,6 +26,7 @@ public static unsafe class GpuRasterizer
         public Vector3 Extra;
         public Vector3 Tone;
         public float Light;
+        public Vector3 Mark;
     }
 
     /// <summary>How the triangles of a run get their color. The numbers are used in the program of the card too.</summary>
@@ -40,7 +41,7 @@ public static unsafe class GpuRasterizer
     }
 
     /// <summary>Triangles after each other that are drawn the same way.</summary>
-    public record struct Run(Kind Kind, int Start, int Count, int BaseCorner, Paint? Paint, SeeThrough? Thin, Vector3 Tint, float Dark, bool Round, bool Fur, bool Lines, bool Toned);
+    public record struct Run(Kind Kind, int Start, int Count, int BaseCorner, Paint? Paint, SeeThrough? Thin, Vector3 Tint, float Dark, bool Round, bool Fur, bool Lines, bool Toned, bool Marked = false);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Settings
@@ -53,6 +54,7 @@ public static unsafe class GpuRasterizer
         public int Sizes;
         public int Round;
         public int Fur, Lines, Glows, Toned;
+        public int Marked;
     }
 
     private const int Range = 1 << 17;
@@ -196,21 +198,21 @@ public static unsafe class GpuRasterizer
         ID3DBlob* code = Compile("Corners", "vs_5_0");
         fixed (ID3D11VertexShader** shader = &_vertex)
             Check(_device->CreateVertexShader(code->GetBufferPointer(), code->GetBufferSize(), null, shader), "take the program for corners");
-        var names = new[] { "POSITION", "PLACE", "EXTRA", "TONE", "LIGHT" };
-        var formats = new[] { DXGI_FORMAT.DXGI_FORMAT_R32G32B32_FLOAT, DXGI_FORMAT.DXGI_FORMAT_R32G32_FLOAT, DXGI_FORMAT.DXGI_FORMAT_R32G32B32_FLOAT, DXGI_FORMAT.DXGI_FORMAT_R32G32B32_FLOAT, DXGI_FORMAT.DXGI_FORMAT_R32_FLOAT };
-        var offsets = new uint[] { 0, 12, 20, 32, 44 };
-        var parts = stackalloc D3D11_INPUT_ELEMENT_DESC[5];
-        var texts = new nint[5];
+        var names = new[] { "POSITION", "PLACE", "EXTRA", "TONE", "LIGHT", "MARK" };
+        var formats = new[] { DXGI_FORMAT.DXGI_FORMAT_R32G32B32_FLOAT, DXGI_FORMAT.DXGI_FORMAT_R32G32_FLOAT, DXGI_FORMAT.DXGI_FORMAT_R32G32B32_FLOAT, DXGI_FORMAT.DXGI_FORMAT_R32G32B32_FLOAT, DXGI_FORMAT.DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT.DXGI_FORMAT_R32G32B32_FLOAT };
+        var offsets = new uint[] { 0, 12, 20, 32, 44, 48 };
+        var parts = stackalloc D3D11_INPUT_ELEMENT_DESC[6];
+        var texts = new nint[6];
         try
         {
-            for (var i = 0; i < 5; i++)
+            for (var i = 0; i < 6; i++)
             {
                 texts[i] = Marshal.StringToHGlobalAnsi(names[i]);
                 parts[i] = new D3D11_INPUT_ELEMENT_DESC { SemanticName = (sbyte*)texts[i], Format = formats[i], AlignedByteOffset = offsets[i] };
             }
 
             fixed (ID3D11InputLayout** layout = &_layout)
-                Check(_device->CreateInputLayout(parts, 5, code->GetBufferPointer(), code->GetBufferSize(), layout), "read the corners");
+                Check(_device->CreateInputLayout(parts, 6, code->GetBufferPointer(), code->GetBufferSize(), layout), "read the corners");
         }
         finally
         {
@@ -485,7 +487,7 @@ public static unsafe class GpuRasterizer
             var set = new Settings
             {
                 Width = _width * _fine, Height = _height * _fine, Fine = _fine, Kind = (int)run.Kind, Tint = run.Tint, Dark = run.Dark,
-                Round = run.Round ? 1 : 0, Fur = run.Fur ? 1 : 0, Lines = run.Lines ? 1 : 0, Toned = run.Toned ? 1 : 0,
+                Round = run.Round ? 1 : 0, Fur = run.Fur ? 1 : 0, Lines = run.Lines ? 1 : 0, Toned = run.Toned ? 1 : 0, Marked = run.Marked ? 1 : 0,
             };
             object? source = run.Kind == Kind.Painted ? run.Paint : run.Kind == Kind.Thin ? run.Thin : null;
             if (source != null)
@@ -632,6 +634,7 @@ public static unsafe class GpuRasterizer
             float3 Tint; float Dark;
             float2 TextureSize; int Sizes; int Round;
             int Fur; int Lines; int Glows; int Toned;
+            int Marked;
         };
 
         Texture2D Colors : register(t0);
@@ -645,24 +648,24 @@ public static unsafe class GpuRasterizer
         SamplerState Nearest : register(s1);
         SamplerState Edge : register(s2);
 
-        struct Corner { float3 position : POSITION; float2 place : PLACE; float3 extra : EXTRA; float3 tone : TONE; float light : LIGHT; };
+        struct Corner { float3 position : POSITION; float2 place : PLACE; float3 extra : EXTRA; float3 tone : TONE; float light : LIGHT; float3 mark : MARK; };
         struct Point
         {
-            float4 where : SV_Position; float3 at : AT; float2 place : PLACE; float3 extra : EXTRA; float3 tone : TONE; float light : LIGHT;
+            float4 where : SV_Position; float3 at : AT; float2 place : PLACE; float3 extra : EXTRA; float3 tone : TONE; float light : LIGHT; float3 mark : MARK;
         };
         struct Dot
         {
             float4 where : SV_Position; float2 place : PLACE; float3 extra : EXTRA; float3 tone : TONE; float light : LIGHT;
             float depth : DEPTHAT; float3 weights : WEIGHTS;
             nointerpolation float3 sideways : SIDEWAYS; nointerpolation float3 down : DOWN; nointerpolation float3 tall : TALL;
-            nointerpolation float even : FLAT; nointerpolation int size : SIZE; nointerpolation int lines : LINES;
+            nointerpolation float even : FLAT; nointerpolation int size : SIZE; nointerpolation int lines : LINES; nointerpolation float3 mark : MARK;
         };
 
         Point Corners(Corner c)
         {
             Point p;
             p.where = float4(c.position.x / Size.x * 2 - 1, 1 - c.position.y / Size.y * 2, c.position.z / {{Range * 2}}.0 + 0.5, 1);
-            p.at = c.position; p.place = c.place; p.extra = c.extra; p.tone = c.tone; p.light = c.light;
+            p.at = c.position; p.place = c.place; p.extra = c.extra; p.tone = c.tone; p.light = c.light; p.mark = c.mark;
             return p;
         }
 
@@ -724,7 +727,7 @@ public static unsafe class GpuRasterizer
                 float3 own = Kind == 5 && Lines != 0 ? (t[0].extra + t[1].extra + t[2].extra) / 3 : t[i].extra * turned;
                 o.where = t[i].where; o.place = t[i].place; o.extra = own; o.tone = t[i].tone; o.light = t[i].light;
                 o.depth = t[i].at.z; o.weights = float3(i == 0, i == 1, i == 2);
-                o.sideways = sideways; o.down = down; o.tall = tall; o.even = even; o.size = size; o.lines = lines;
+                o.mark = (t[0].mark + t[1].mark + t[2].mark) / 3; o.sideways = sideways; o.down = down; o.tall = tall; o.even = even; o.size = size; o.lines = lines;
                 into.Append(o);
             }
         }
@@ -774,7 +777,8 @@ public static unsafe class GpuRasterizer
                 float3 result = seen.rgb * (lit * (1 - 0.35 * metal)) + lerp(float3(1, 1, 1), seen.rgb * 1.6, metal) * (shine * (1 + metal));
                 result = result * float3(1, 0.96, 1.05) / (1 + 0.16 * result);
                 result = result * sqrt(sqrt(max(result, 0))) + glow;
-                o.color = Pack((all(Tint == 0) ? result : result * Tint) * 255);
+                float3 mixed = Marked != 0 ? d.mark : Tint;
+                o.color = Pack((all(mixed == 0) ? result : result * mixed) * 255);
                 return o;
             }
 
