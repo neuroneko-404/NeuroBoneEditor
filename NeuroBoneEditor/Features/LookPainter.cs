@@ -39,6 +39,22 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
     private readonly Lazy<StmFile<DyePack>?> _dyes = new(() => Dyes<DyePack>(read(DyePack.DefaultStmPath)));
     private readonly Lazy<StmFile<LegacyDyePack>?> _oldDyes = new(() => Dyes<LegacyDyePack>(read(LegacyDyePack.DefaultStmPath)));
 
+    /// <summary>
+    /// Reads a file. Some textures of the game can not be read here, such as the one with many kinds of shine that Eve skin uses.
+    /// The colors do not need those, so that gives a file that is there but empty, and the rest of the material is still painted.
+    /// </summary>
+    private byte[]? Read(string path)
+    {
+        try
+        {
+            return read(path);
+        }
+        catch (Exception)
+        {
+            return [0];
+        }
+    }
+
     /// <summary>For what should not be seen at all.</summary>
     private static readonly Paint Nothing = new(4, 4, (_, _) => default);
 
@@ -78,7 +94,7 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
         }
 
         foreach (var texture in material.Textures)
-            text.Append('|').Append(read(texture.Path) is { Length: > 0 } bytes ? Hash(bytes) : string.Empty);
+            text.Append('|').Append(Read(texture.Path) is { Length: > 0 } bytes ? Hash(bytes) : string.Empty);
         return text.ToString();
 
         static string Hash(byte[] bytes)
@@ -107,13 +123,13 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
         {
             var (model, mesh, name) = work[i];
             var number = model.Part.MaterialNumbers.GetValueOrDefault(mesh);
-            var path = PathsOf(model, name).FirstOrDefault(p => read(p) is { Length: > 0 });
+            var path = PathsOf(model, name).FirstOrDefault(p => Read(p) is { Length: > 0 });
             if (path == null)
             {
                 // Mods with several choices keep all of them in one model, and only bring the material of the one you picked.
                 // The game does not show the others. Skin always has to be there, and a model without any material is more likely our fault.
                 Missing.Add(name);
-                if (!SkinRegex().IsMatch(name[(name.LastIndexOf('/') + 1)..]) && model.Part.Materials.Values.Any(m => PathsOf(model, m).Any(p => read(p) is { Length: > 0 })))
+                if (!SkinRegex().IsMatch(name[(name.LastIndexOf('/') + 1)..]) && model.Part.Materials.Values.Any(m => PathsOf(model, m).Any(p => Read(p) is { Length: > 0 })))
                     found[i] = [Nothing];
                 return;
             }
@@ -122,7 +138,7 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
             {
                 try
                 {
-                    return Mix(read(path)!, model.Slot, number);
+                    return Mix(Read(path)!, model.Slot, number);
                 }
                 catch (Exception)
                 {
@@ -189,7 +205,7 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
         }
 
         // Asked for beforehand, as several materials are mixed at the same time.
-        var files = material.Textures.Select(t => read(t.Path)).Where(f => f is { Length: > 80 }).ToList();
+        var files = material.Textures.Select(t => Read(t.Path)).Where(f => f is { Length: > 80 }).ToList();
         // How much memory the material takes with textures of at most this size.
         long Needed(int size)
             => 11L * files.Select(f => Math.Min((int)BitConverter.ToUInt16(f!, 8), size)).DefaultIfEmpty(0).Max()
@@ -245,14 +261,14 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
         {
             var at = Array.FindIndex(material.ShaderPackage.Samplers, s => s.SamplerId == sampler);
             return at < 0 || material.ShaderPackage.Samplers[at].TextureIndex >= material.Textures.Length ? null
-                : Pixels.Read(read(material.Textures[material.ShaderPackage.Samplers[at].TextureIndex].Path), most);
+                : Pixels.Read(Read(material.Textures[material.ShaderPackage.Samplers[at].TextureIndex].Path), most);
         }
     }
 
     /// <summary>The first texture a material uses that is not there, neither in a mod nor in the game.</summary>
     private string? LostTexture(MtrlFile material)
         => material.ShaderPackage.Samplers.Where(s => s.TextureIndex < material.Textures.Length).Select(s => material.Textures[s.TextureIndex].Path)
-            .FirstOrDefault(path => path.Contains('/') && read(path) is not { Length: > 0 });
+            .FirstOrDefault(path => path.Contains('/') && Read(path) is not { Length: > 0 });
 
     /// <summary>Goes over all places of the largest texture. The others are stretched over it.</summary>
     private static Paint Bake(Pixels? normal, Pixels? mask, Pixels? diffuse, Func<Vector4, Vector4, Vector4, Paint.Spot> mix, bool isSkin = false)
