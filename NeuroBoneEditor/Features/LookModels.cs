@@ -378,8 +378,17 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
                 try
                 {
                     var colors = LookColors.Of(question.Designs.Select(d => d.Design), question.WornColors, data.GetFile("chara/xls/charamake/human.cmp")?.Data);
-                    var painter = new LookPainter(path => Read(path, path), race, HasOtherBody(question, race), colors, IsWet(question), question.InFullDetail, _mixed);
-                    painter.PaintAll(ModelsToPaint(parts, look, collection, question.RaceNow == race ? question.WornMaterials : []));
+                    var models = ModelsToPaint(parts, look, collection, question.RaceNow == race ? question.WornMaterials : []);
+                    // First with small textures, which shows colors in a moment. Then the sharp ones take their place.
+                    var first = new LookPainter(path => Read(path, path), race, HasOtherBody(question, race), colors, IsWet(question), question.InFullDetail, _mixed, LookPainter.FirstLook);
+                    first.PaintAll(models);
+                    _mixed = first.Made;
+                    if (question.Preset != _preset)
+                        return;
+
+                    (_bones, _parts, _status) = (bones, parts, status);
+                    var painter = new LookPainter(path => Read(path, path), race, HasOtherBody(question, race), colors, IsWet(question), question.InFullDetail, first.Made);
+                    painter.PaintAll(models);
                     _mixed = painter.Made;
                     if (!painter.Missing.IsEmpty)
                         logger.Debug($"NeuroLink preview: no colors for {string.Join(", ", painter.Missing.Distinct())}");

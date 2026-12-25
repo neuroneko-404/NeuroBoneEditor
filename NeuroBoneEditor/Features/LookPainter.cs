@@ -19,8 +19,9 @@ namespace NeuroBoneEditor.Features;
 /// <param name="hasOtherBody">Some clans, such as Xaela, have a skin of their own.</param>
 /// <param name="colors">Skin, hair, eyes and dyes.</param>
 /// <param name="isFull">Textures as large as they are, up to 4096. That can take more than a gigabyte.</param>
+/// <param name="largest">No texture larger than this, for a first quick look.</param>
 public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race, bool hasOtherBody, LookColors colors, bool isWet, bool isFull = false,
-    IReadOnlyDictionary<string, (int Most, Paint[]? Paints)>? before = null)
+    IReadOnlyDictionary<string, (int Most, Paint[]? Paints)>? before = null, int largest = int.MaxValue)
 {
     // How large the textures may be, and until how much memory in total. What comes after that gets the next smaller size.
     private static readonly (int Size, long Limit)[] Normal = [(2048, 450L << 20), (1024, 560L << 20)];
@@ -83,6 +84,9 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
         static string Hash(byte[] bytes)
             => Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(bytes));
     }
+
+    /// <summary>How large the textures of the first look are: there in a moment, and then sharpened.</summary>
+    public const int FirstLook = 512;
 
     /// <summary>One model of the look.</summary>
     /// <param name="Slot">Where it is worn, in the order of the game: 0 to 9 for items, then hair, face and tail, and 16 for glasses. -1 for the body itself.</param>
@@ -203,6 +207,8 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
 
             Interlocked.Add(ref _used, -needed);
         }
+
+        most = Math.Min(most, largest);
 
         // Which material gets the large textures can change from one look to the next. One that was mixed at least as large is
         // taken as it is, and what it holds more than asked for is counted.

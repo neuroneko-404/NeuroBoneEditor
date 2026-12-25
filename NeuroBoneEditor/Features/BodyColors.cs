@@ -122,9 +122,13 @@ public sealed partial class BodyColors(IDalamudPluginInterface pi, IDataManager 
             var isWet = (question.State?["Customize"] as JObject)?["Wetness"] is JObject wet && wet.Value<int?>("Value") is > 0;
             // Xaela have a skin of their own.
             var hasOtherBody = question.Race is 1301 or 1401 && question.Worn.Customize.ElementAtOrDefault(4) == 12;
-            var painter = new LookPainter(Read, question.Race, hasOtherBody, colors, isWet, question.IsFull);
             var materials = question.Files.Keys.Where(p => p.EndsWith(".mtrl", StringComparison.OrdinalIgnoreCase)).ToList();
-            painter.PaintAll(parts.Select(part => ModelOf(part, question, materials)).ToList());
+            var models = parts.Select(part => ModelOf(part, question, materials)).ToList();
+            // First with small textures, which shows colors in a moment. Then the sharp ones take their place.
+            var first = new LookPainter(Read, question.Race, hasOtherBody, colors, isWet, question.IsFull, largest: LookPainter.FirstLook);
+            first.PaintAll(models);
+            var painter = new LookPainter(Read, question.Race, hasOtherBody, colors, isWet, question.IsFull, first.Made);
+            painter.PaintAll(models);
             if (!painter.Missing.IsEmpty)
                 logger.Debug($"Colors of the character: nothing found for {string.Join(", ", painter.Missing.Distinct())}");
         }
