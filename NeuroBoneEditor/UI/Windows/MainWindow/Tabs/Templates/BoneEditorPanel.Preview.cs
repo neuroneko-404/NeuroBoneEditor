@@ -30,6 +30,8 @@ public partial class BoneEditorPanel
     private List<ViewerModelPart>? _ownCrownOf;
     private float? _ownCrown;
     private Vector2 _framedSize;
+    // Whether the ruler was there when the view was framed, as it takes room at the side.
+    private bool _framedRuler;
     private float _framedScale;
 
     /// <summary>The character you are playing, also while nothing is edited.</summary>
@@ -186,7 +188,7 @@ public partial class BoneEditorPanel
                 if (_viewFaceForward)
                     FaceForward();
                 // In a window of another size it has to fit again, unless you moved the view yourself.
-                if (_viewFramedPart != WholeBody || _framedSize != free && _viewScale == _framedScale)
+                if (_viewFramedPart != WholeBody || (_framedSize != free || _framedRuler != RulerShown) && _viewScale == _framedScale)
                     FrameWholeBody(free);
                 var pressed = _viewDragging;
                 _pressMoved = activated ? 0f : _pressMoved + delta.Length();
@@ -412,8 +414,12 @@ public partial class BoneEditorPanel
 
         // With a title above the head.
         var above = _look == null ? 0f : MathF.Min(70f * ImGuiHelpers.GlobalScale, size.Y * 0.2f);
-        _viewScale = MathF.Max(30f, 0.94f * MathF.Min(size.X / MathF.Max(room.X, 0.1f), (size.Y - above) / MathF.Max(room.Y, 0.1f)));
-        _viewPan = new Vector2(0f, above * 0.5f);
+        // Beside the ruler and above it, so it covers none of the circle. The text below may have left room for it already.
+        var beside = RulerRoom;
+        var under = RulerShown && !(_previewing && _belowHeight > 0f) ? BodyGuide.RulerHeight : 0f;
+        _viewScale = MathF.Max(30f, 0.94f * MathF.Min((size.X - beside) / MathF.Max(room.X, 0.1f), (size.Y - above - under) / MathF.Max(room.Y, 0.1f)));
+        _viewPan = new Vector2(beside * 0.5f, (above - under) * 0.5f);
+        _framedRuler = RulerShown;
         _viewFramedPart = WholeBody;
         (_framedSize, _framedScale) = (size, _viewScale);
     }
