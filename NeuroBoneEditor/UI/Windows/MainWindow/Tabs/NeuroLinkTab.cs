@@ -414,8 +414,15 @@ public partial class NeuroLinkTab : ITab<MainTabType>
                 }
 
                 Im.Line.Same();
-                var name = _designs.FirstOrDefault(d => d.Id == ids[i]).Name ?? "(not found any more)";
-                Im.Text($"{i + 1}. {name}");
+                if (_designs.FirstOrDefault(d => d.Id == ids[i]).Name is not { } name)
+                {
+                    Im.Text($"{i + 1}. (not found any more)");
+                    continue;
+                }
+
+                if (Im.Selectable($"{i + 1}. {name}"))
+                    OpenInGlamourer(ids[i]);
+                CtrlHelper.AddHoverText("Click to open this design in Glamourer.");
             }
 
             // The current pick is always empty here: this list only adds.
@@ -432,6 +439,21 @@ public partial class NeuroLinkTab : ITab<MainTabType>
 
         preset.DesignIds = changed;
         _store.Save();
+    }
+
+    /// <summary>Opens the window of Glamourer with this design picked.</summary>
+    private void OpenInGlamourer(Guid design)
+    {
+        try
+        {
+            // Older versions of Glamourer do not have this.
+            _pi.GetIpcSubscriber<Guid, object?>("Glamourer.OpenDesign").InvokeAction(design);
+            _status = string.Empty;
+        }
+        catch (Exception)
+        {
+            _status = "Could not open the design. Is Glamourer loaded and up to date?";
+        }
     }
 
     private static readonly Vector4 TitleColor = new(1.00f, 0.88f, 0.58f, 1f);
