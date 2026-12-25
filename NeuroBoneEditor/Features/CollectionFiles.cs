@@ -227,6 +227,7 @@ public sealed class CollectionFiles
             _skeletons.TryAdd((what.Value<string>("Slot")!, race + (what.Value<string>("Gender") == "Female" ? 100 : 0), what.Value<int?>("SetId") ?? 0), what.Value<int?>("Entry") ?? 0);
     }
 
+    /// <summary>Remembers which parts of an item are on, from a group of a mod that switches them one by one.</summary>
     private void AddToggles(JObject group, List<JObject> picked)
     {
         if (group["Identifier"] is not JObject what || picked.Any(o => o.Value<bool?>("IsDisableSubMod") == true))
