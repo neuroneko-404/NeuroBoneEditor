@@ -430,6 +430,9 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
                 continue;
 
             var slot = place == "glasses" ? 16 : Array.IndexOf(SlotOrder, place == "zear" ? "tail" : place);
+            // Bare skin has the slot of what could be worn there. Its nails take the dyes of the gloves and shoes.
+            if (slot < 0)
+                slot = Array.FindIndex(SlotOrder, s => path.EndsWith($"_{s}.mdl", StringComparison.OrdinalIgnoreCase));
             var version = 1;
             if (look.Items.TryGetValue(path, out var item))
                 version = collection.MaterialOf(Slots.First(s => s.Slot == item.Slot).Name, item.IsAccessory, item.Set, item.Variant)

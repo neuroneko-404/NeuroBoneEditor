@@ -25,6 +25,10 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
 
     // The pattern that moves over a surface, such as on animated lenses.
     private const uint MovingSampler = 0xFEA0F3D2;
+
+    // From how much there has to be something at all, and whether a material can be see-through.
+    private const uint LeastAlpha = 0x29AC0223;
+    private const uint SeeThroughFlag = 0x10;
     private const int SmallSize = 1024;
     private const int SmallestSize = 512;
     private const long MostForLarge = 190L << 20;
@@ -34,7 +38,10 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
     private readonly Lazy<StmFile<DyePack>?> _dyes = new(() => Dyes<DyePack>(read(DyePack.DefaultStmPath)));
     private readonly Lazy<StmFile<LegacyDyePack>?> _oldDyes = new(() => Dyes<LegacyDyePack>(read(LegacyDyePack.DefaultStmPath)));
 
-    /// <summary>Materials that could not be read. Those stay grey.</summary>
+    /// <summary>For what should not be seen at all.</summary>
+    private static readonly Paint Nothing = new(4, 4, (_, _) => default);
+
+    /// <summary>Materials that are not there, or could not be read.</summary>
     public readonly System.Collections.Concurrent.ConcurrentBag<string> Missing = new();
 
     private static StmFile<T>? Dyes<T>(byte[]? file) where T : unmanaged, IDyePack
@@ -62,7 +69,11 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
             var path = PathsOf(model, name).FirstOrDefault(p => read(p) is { Length: > 0 });
             if (path == null)
             {
+                // Mods with several choices keep all of them in one model, and only bring the material of the one you picked.
+                // The game does not show the others. Skin always has to be there, and a model without any material is more likely our fault.
                 Missing.Add(name);
+                if (!SkinRegex().IsMatch(name[(name.LastIndexOf('/') + 1)..]) && model.Part.Materials.Values.Any(m => PathsOf(model, m).Any(p => read(p) is { Length: > 0 })))
+                    found[i] = [Nothing];
                 return;
             }
 
@@ -126,7 +137,7 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
         var shader = material.ShaderPackage.Name;
         // Only shadow, which would be a dark patch here.
         if (shader.Contains("occlusion", StringComparison.Ordinal))
-            return [new Paint(4, 4, (_, _) => default)];
+            return [Nothing];
 
         // Asked for beforehand, as several materials are mixed at the same time.
         var files = material.Textures.Select(t => read(t.Path)).Where(f => f is { Length: > 80 }).ToList();
@@ -241,6 +252,8 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
             }
         }
 
+        var least = LeastAlphaOf(material);
+        var isSeeThrough = (material.ShaderPackage.Flags & SeeThroughFlag) != 0;
         var size = (Width: Math.Max(4, Most(p => p.Width)), Height: Math.Max(4, Most(p => p.Height)));
         // Glass is meant to be looked through, but should still be there.
         var isGlass = material.ShaderPackage.Name.Contains("glass", StringComparison.Ordinal);
@@ -281,12 +294,24 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
             var glow = Vector3.Lerp(a.Glow, b.Glow, blend);
             if (moving?.At(u, v) is { } pattern)
                 glow *= new Vector3(pattern.X, pattern.Y, pattern.Z);
-            return new Paint.Spot(new Vector4(color, isGlass ? MathF.Max(n.Z, 0.3f) : n.Z), BumpOf(n), strength,
+            return new Paint.Spot(new Vector4(color, isGlass ? MathF.Max(n.Z, 0.3f) : n.Z < least ? 0f : isSeeThrough ? n.Z : 1f), BumpOf(n), strength,
                 (a.Smooth + (b.Smooth - a.Smooth) * blend) * (mask != null && !isOld ? 1f - 0.5f * m.Y : 1f), a.Metal + (b.Metal - a.Metal) * blend, glow);
         });
 
         int Most(Func<Pixels, int> of)
             => new[] { diffuse, normal, mask, index }.Max(p => p == null ? 0 : of(p));
+    }
+
+    /// <summary>Below this much, the game leaves a spot out.</summary>
+    private static float LeastAlphaOf(MtrlFile material)
+    {
+        foreach (var constant in material.ShaderPackage.Constants)
+        {
+            if (constant.Id == LeastAlpha && constant.ByteSize >= 4 && constant.ByteOffset + 4 <= material.ShaderPackage.ShaderValues.Length)
+                return BitConverter.ToSingle(material.ShaderPackage.ShaderValues, constant.ByteOffset);
+        }
+
+        return 0f;
     }
 
     private static Vector3 Root(Vector3 light)
