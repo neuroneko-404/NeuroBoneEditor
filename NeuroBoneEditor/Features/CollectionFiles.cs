@@ -33,8 +33,8 @@ public sealed class CollectionFiles
     public string? Find(string gamePath)
         => _files.GetValueOrDefault(gamePath);
 
-    /// <summary>Which extra bones a face or hairstyle gets, or null if no mod says so. 0 is none.</summary>
-    /// <param name="slot">"Face" or "Hair".</param>
+    /// <summary>Which extra bones a face, hairstyle, hat or top gets, or null if no mod says so. 0 is none.</summary>
+    /// <param name="slot">"Face", "Hair", "Head" or "Body".</param>
     /// <param name="race">Race code, such as 801.</param>
     public int? SkeletonOf(string slot, int race, int id)
         => _skeletons.TryGetValue((slot, race, id), out var skeleton) ? skeleton : null;
@@ -186,7 +186,7 @@ public sealed class CollectionFiles
                 case "Imc" when what["Entry"] is JObject entry:
                     AddParts(what, what.Value<int?>("Variant") ?? 0, entry.Value<int?>("AttributeMask") ?? 0x3FF, entry.Value<int?>("MaterialId") ?? 0);
                     break;
-                case "Est" when what.Value<string>("Slot") is "Face" or "Hair":
+                case "Est" when what.Value<string>("Slot") is "Face" or "Hair" or "Head" or "Body":
                     AddSkeleton(what);
                     break;
                 case "Rsp" when what.Value<string>("SubRace") is { } clan && what.Value<string>("Attribute") is { } attribute && what.Value<float?>("Entry") is { } size:

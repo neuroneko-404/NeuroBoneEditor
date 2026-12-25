@@ -204,7 +204,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
             (_loaded, _parts, _nextLook) = (string.Empty, [], 0);
     }
 
-    private ((CollectionFiles, ushort, int, int) Key, List<BoneNode> Bones)? _bonesRead;
+    private ((CollectionFiles, ushort, int, int, int, int) Key, List<BoneNode> Bones)? _bonesRead;
 
     /// <summary>What to show while there is no picture.</summary>
     public string Status
@@ -516,22 +516,24 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
     /// <summary>The bones of the race of the preset, with those of its face and hair. Mods can bring bones of their own.</summary>
     private List<BoneNode> BonesOf(Question question, Func<string, string> resolve, CollectionFiles collection)
     {
-        var (face, hair) = (1, 1);
+        var (face, hair, hat, top) = (1, 1, 0, 0);
         foreach (var path in Dress(question.Designs.Select(d => d.Design), question.Worn, question.Race, resolve, question.RaceNow).Models.Values)
         {
             if (FaceRegex().Match(path) is { Success: true } f)
                 face = int.Parse(f.Groups[1].ValueSpan);
             else if (HairRegex().Match(path) is { Success: true } h)
                 hair = int.Parse(h.Groups[1].ValueSpan);
+            else if (HatOrTopRegex().Match(path) is { Success: true } item && !GlassesRegex().IsMatch(path))
+                (hat, top) = item.Groups[2].Value.Equals("met", StringComparison.OrdinalIgnoreCase) ? (int.Parse(item.Groups[1].ValueSpan), top) : (hat, int.Parse(item.Groups[1].ValueSpan));
         }
 
         // This is asked every few seconds, and the files are only read when something changed.
-        var key = (collection, question.Race, face, hair);
+        var key = (collection, question.Race, face, hair, hat, top);
         if (_bonesRead is { } read && ReferenceEquals(read.Key.Item1, collection) && read.Key == key)
             return read.Bones;
 
         // Of a mod if it has one. If that can not be read, the one of the game.
-        var bones = RaceSkeleton.Nodes(path => SkeletonFile(path, resolve), question.Race, face, hair, (slot, id) => collection.SkeletonOf(slot, question.Race, id));
+        var bones = RaceSkeleton.Nodes(path => SkeletonFile(path, resolve), question.Race, face, hair, (slot, id) => collection.SkeletonOf(slot, question.Race, id), hat, top);
         _bonesRead = (key, bones);
         return bones;
     }
@@ -900,6 +902,9 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
     // These have numbers of their own, and can be worn with a hat.
     [GeneratedRegex(@"/e5[5-9]\d\d_met\.mdl$|/c\d{4}e5[5-9]\d\d_met\.mdl$", RegexOptions.IgnoreCase)]
     private static partial Regex GlassesRegex();
+
+    [GeneratedRegex(@"e(\d{4})_(met|top)\.mdl$", RegexOptions.IgnoreCase)]
+    private static partial Regex HatOrTopRegex();
 
     [GeneratedRegex(@"/obj/(hair|face|tail|zear)/", RegexOptions.IgnoreCase)]
     private static partial Regex KindRegex();

@@ -12,10 +12,10 @@ public static class RaceSkeleton
     /// <summary>The bones of a skeleton file: name, number of the parent or -1, and the place next to the parent.</summary>
     public sealed record Bones(string[] Names, int[] Parents, Matrix4x4[] Places);
 
-    /// <summary>The body, face and hair together, standing in the pose the models were made in. Empty if there is no skeleton for this race.</summary>
+    /// <summary>The body, face, hair and what the hat and top add (such as loose cords) together, standing in the pose the models were made in. Empty if there is no skeleton for this race.</summary>
     /// <param name="read">Reads a file of the game or of a mod, by game path. Null if it is not there.</param>
-    /// <param name="changed">Which extra bones a mod gives to a "Face" or "Hair" with this number. Null if no mod does.</param>
-    public static List<BoneNode> Nodes(Func<string, byte[]?> read, ushort race, int face, int hair, Func<string, int, int?>? changed = null)
+    /// <param name="changed">Which extra bones a mod gives to a "Face", "Hair", "Head" (a hat) or "Body" (a top) with this number. Null if no mod does.</param>
+    public static List<BoneNode> Nodes(Func<string, byte[]?> read, ushort race, int face, int hair, Func<string, int, int?>? changed = null, int hat = 0, int top = 0)
     {
         var nodes = new List<BoneNode>();
         // As in the game: bones that are in more than one of them are where the body has them.
@@ -28,6 +28,10 @@ public static class RaceSkeleton
             Add($"chara/human/c{race:D4}/skeleton/face/f{f:D4}/skl_c{race:D4}f{f:D4}.sklb");
         if ((changed?.Invoke("Hair", hair) ?? Extra("chara/xls/charadb/hairskeletontemplate.est", hair)) is > 0 and var h)
             Add($"chara/human/c{race:D4}/skeleton/hair/h{h:D4}/skl_c{race:D4}h{h:D4}.sklb");
+        if (hat > 0 && (changed?.Invoke("Head", hat) ?? Extra("chara/xls/charadb/extra_met.est", hat)) is > 0 and var m)
+            Add($"chara/human/c{race:D4}/skeleton/met/m{m:D4}/skl_c{race:D4}m{m:D4}.sklb");
+        if (top > 0 && (changed?.Invoke("Body", top) ?? Extra("chara/xls/charadb/extra_top.est", top)) is > 0 and var t)
+            Add($"chara/human/c{race:D4}/skeleton/top/t{t:D4}/skl_c{race:D4}t{t:D4}.sklb");
         return nodes;
 
         int Extra(string table, int id)
@@ -68,6 +72,13 @@ public static class RaceSkeleton
             return;
 
         var known = nodes.Select(n => n.Name).ToHashSet();
+        // What a hat lacks belongs to the head. By distance, its cords would hang on the arms and chest and fly along with those.
+        if (part.Label.EndsWith("_met.mdl", StringComparison.OrdinalIgnoreCase) && known.Contains("j_kao"))
+        {
+            part.BoneNames = part.BoneNames.Select(n => known.Contains(n) ? n : "j_kao").ToArray();
+            return;
+        }
+
         var middles = new Dictionary<int, (Vector3 Sum, float Weight)>();
         for (var v = 0; v < part.Positions.Length; v++)
         for (var i = part.InfluenceStart[v]; i < part.InfluenceStart[v + 1]; i++)

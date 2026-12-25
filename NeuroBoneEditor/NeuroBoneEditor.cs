@@ -15,6 +15,7 @@ namespace NeuroBoneEditor;
 public sealed class NeuroBoneEditor : IDalamudPlugin
 {
     private readonly ServiceManager _services;
+    private readonly WarmUp? _warmUp;
 
     public static readonly MainLogger Logger = new("NeuroBoneEditor"); //for loggin in static classes/methods
     public static MessageService Messager { get; private set; } = null!;
@@ -53,6 +54,9 @@ public sealed class NeuroBoneEditor : IDalamudPlugin
 
             VersionHelper.IsDev = pluginInterface.IsDev;
             Logger.Information($"Neuro Bone Editor {VersionHelper.Version} ({ThisAssembly.Git.Commit}+{ThisAssembly.Git.Sha}) [FantasiaPlus] started");
+
+            _warmUp = new WarmUp((count, ms) => Logger.Debug($"Made {count} methods ready in {ms:F0} ms."),
+                typeof(NeuroBoneEditor).Assembly, typeof(global::ImSharp.Rectangle).Assembly, typeof(Luna.ServiceManager).Assembly);
 
             if (!VersionHelper.IsTrustedBuild(pluginInterface)) //for the love of god don't be an asshole and never delete this.
                 Logger.Warning($"Neuro Bone Editor is a fork, not an official build of Customize+. Please do not ask the makers of Customize+ for help with it. Installed from: {VersionHelper.GetInstallationSource(pluginInterface)}. Internal name: ({pluginInterface.Manifest.InternalName})");
@@ -135,6 +139,7 @@ public sealed class NeuroBoneEditor : IDalamudPlugin
 
     public void Dispose()
     {
+        _warmUp?.Dispose();
         _services?.Dispose();
 
         ECommonsLiteMain.Dispose();
