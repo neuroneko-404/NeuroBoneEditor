@@ -291,10 +291,11 @@ public sealed class NeuroPresetStore
         Open(folder);
     }
 
-    /// <summary>Every folder, also those that are empty or only have folders in them.</summary>
+    /// <summary>Every folder, also those that are empty or only have folders in them. "Cats" and "cats" are two folders, as in the list.</summary>
     public SortedSet<string> AllFolders()
     {
-        var folders = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var folders = new SortedSet<string>(Comparer<string>.Create((a, b)
+            => StringComparer.OrdinalIgnoreCase.Compare(a, b) is var order and not 0 ? order : StringComparer.Ordinal.Compare(a, b)));
         foreach (var group in Presets.Select(p => p.Group).Concat(Settings.Folders).Distinct())
         {
             for (var end = group.Length; end > 0; end = group.LastIndexOf('/', end - 1))
@@ -325,7 +326,7 @@ public sealed class NeuroPresetStore
         try
         {
             if (File.Exists(_savePath) && JsonConvert.DeserializeObject<List<NeuroPreset>>(File.ReadAllText(_savePath)) is { } loaded)
-                Presets.AddRange(loaded);
+                Presets.AddRange(loaded.Where(p => p != null));
         }
         catch (Exception ex)
         {
