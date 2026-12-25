@@ -235,16 +235,23 @@ public partial class BoneEditorPanel
             _ => new Rgba32(22, 18, 28, 255),
         };
 
-    /// <summary>The box behind the body: one color, or a grey that gets darker downwards.</summary>
+    /// <summary>The box behind the body: one color, or a soft change from the top to the bottom.</summary>
     private void DrawStudio(Im.DrawList dl, Vector2 min, Vector2 max, float rounding)
     {
-        if (_configuration.EditorConfiguration.StudioNow != 5)
+        // Black gets a little lighter downwards, white a little darker, and grey clearly darker.
+        (Rgba32 Top, Rgba32 Bottom)? change = _configuration.EditorConfiguration.StudioNow switch
+        {
+            1 => (new Rgba32(0, 0, 0, 255), new Rgba32(40, 40, 44, 255)),
+            2 => (new Rgba32(250, 250, 250, 255), new Rgba32(214, 214, 219, 255)),
+            5 => (new Rgba32(176, 176, 184, 255), new Rgba32(48, 46, 56, 255)),
+            _ => null,
+        };
+        if (change is not var (top, bottom))
         {
             dl.Shape.RectangleFilled(min, max, Studio, rounding);
             return;
         }
 
-        var (top, bottom) = (new Rgba32(176, 176, 184, 255), new Rgba32(48, 46, 56, 255));
         dl.Shape.RectangleMulticolor(min, max, top, top, bottom, bottom);
     }
 
