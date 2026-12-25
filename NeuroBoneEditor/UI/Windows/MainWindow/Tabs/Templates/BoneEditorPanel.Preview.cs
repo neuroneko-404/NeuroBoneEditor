@@ -180,7 +180,7 @@ public partial class BoneEditorPanel
         var dl = Im.Window.DrawList;
         using (dl.PushClipRect(new global::ImSharp.Rectangle(min, max), true))
         {
-            dl.Shape.RectangleFilled(min, max, new Rgba32(22, 18, 28, 255), 4f * scale);
+            dl.Shape.RectangleFilled(min, max, Studio, 4f * scale);
             if (ready)
             {
                 if (_viewFaceForward)
@@ -197,7 +197,7 @@ public partial class BoneEditorPanel
             }
 
             if (!ready || DrawMeshLayer(min, max, []) == null)
-                dl.Text(min + new Vector2(14f, 12f) * scale, NeuroList.Paint(NeuroList.SoftText),
+                dl.Text(min + new Vector2(14f, 12f) * scale, _configuration.EditorConfiguration.StudioNow == 2 ? new Rgba32(60, 50, 75, 255) : NeuroList.Paint(NeuroList.SoftText),
                     !ready ? "Your character is not loaded yet." : _look != null ? _look.Status : _meshImageFailed || !_modelLoading && _modelParts.Count == 0 ? _modelStatus : "Loading your body...");
             else
                 over?.Invoke(min, max);
@@ -223,6 +223,15 @@ public partial class BoneEditorPanel
         // There is no picture here in which it could light up.
         _lookMenu.Unlight();
     }
+
+    /// <summary>The color of the studio box behind the body.</summary>
+    private Rgba32 Studio
+        => _configuration.EditorConfiguration.StudioNow switch
+        {
+            1 => new Rgba32(0, 0, 0, 255),
+            2 => new Rgba32(245, 245, 245, 255),
+            _ => new Rgba32(22, 18, 28, 255),
+        };
 
     /// <summary>How high the top of the head is, without ears, horns and hair.</summary>
     private static float? CrownOf(List<ViewerModelPart> parts)

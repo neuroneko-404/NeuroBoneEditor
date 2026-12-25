@@ -198,6 +198,19 @@ public class SettingsTab : ITab<MainTabType>
             NeuroNews.Seen(_configuration, NeuroNews.LookInColor);
             Setting("Full detail", "Small prints and skin stay sharp when you zoom in. Needs full color. Loads slower, and can take 2 GB of memory while you look at it.",
                 editor.LookInFullDetail, on => editor.LookInFullDetail = on, NeuroNews.IsNew(NeuroNews.LookInColor), true);
+            Setting("Draw on the graphics card", "A faster 3D view, also in NeuroSculpt. Takes a little of the card while the view moves. Turn it off if anything looks wrong.",
+                editor.DrawOnCard, on =>
+                {
+                    editor.DrawOnCard = on;
+                    Features.GpuRasterizer.Failure = null;
+                    Features.GpuRasterizer.Wanted = on;
+                    if (!on)
+                        Features.GpuRasterizer.Stop();
+                }, NeuroNews.IsNew(NeuroNews.LookInColor), true);
+            if (editor.DrawOnCard && Features.GpuRasterizer.Failure is { } failure)
+                NeuroStyle.Note($"It did not work, so the processor draws: {failure}");
+            Pick("Studio behind the body", "White shows dark clothes best, black shows light clothes best.", Studios, editor.PreviewStudio,
+                studio => editor.PreviewStudio = studio, NeuroNews.IsNew(NeuroNews.LookInColor), true);
         }
 
         NeuroStyle.Section("Only in NeuroLink", string.Empty, NeuroStyle.View);
@@ -218,6 +231,13 @@ public class SettingsTab : ITab<MainTabType>
         Setting("Ruler", "Shows how tall the preset is, with its own height and race.", editor.LookRuler, on => editor.LookRuler = on, isNew, true);
         NeuroNews.Seen(_configuration, NeuroNews.LookPose);
     }
+
+    private static readonly (int Studio, string Name, string Help)[] Studios =
+    [
+        (0, "Dark", "The dark of the plugin."),
+        (1, "Black", "A black studio box."),
+        (2, "White", "A white studio box."),
+    ];
 
     private static readonly (LookStance Stance, string Name, string Help)[] Stances =
     [

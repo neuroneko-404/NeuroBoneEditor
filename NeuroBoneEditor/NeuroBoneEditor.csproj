@@ -89,4 +89,15 @@
   <PropertyGroup>
     <GitVersion>false</GitVersion>
   </PropertyGroup>
+
+  <!-- For drawing the 3D view on the graphics card. Dalamud brings it along. -->
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="TerraFX.Interop.Windows">
+      <HintPath>$(DalamudLibPath)TerraFX.Interop.Windows.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
 </Project>

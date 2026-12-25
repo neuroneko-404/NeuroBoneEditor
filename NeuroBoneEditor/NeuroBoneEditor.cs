@@ -4,6 +4,7 @@ using NeuroBoneEditor.Configuration.Data;
 using NeuroBoneEditor.Core;
 using NeuroBoneEditor.Core.Helpers;
 using NeuroBoneEditor.Core.Services;
+using NeuroBoneEditor.Features;
 using NeuroBoneEditor.Profiles;
 using Dalamud.Plugin;
 using ECommonsLite;
@@ -53,6 +54,9 @@ public sealed class NeuroBoneEditor : IDalamudPlugin
             _services.GetService<Features.GroundedFeet>();
 
             VersionHelper.IsDev = pluginInterface.IsDev;
+            // Drawing on the graphics card is still only in the dev build.
+            GpuRasterizer.Failed = e => Logger.Error($"Drawing on the graphics card stopped, the processor draws again: {e}");
+            GpuRasterizer.Wanted = VersionHelper.IsDev && _services.GetService<PluginConfiguration>().EditorConfiguration.DrawOnCard;
             Logger.Information($"Neuro Bone Editor {VersionHelper.Version} ({ThisAssembly.Git.Commit}+{ThisAssembly.Git.Sha}) [FantasiaPlus] started");
 
             _warmUp = new WarmUp((count, ms) => Logger.Debug($"Made {count} methods ready in {ms:F0} ms."),
@@ -141,6 +145,8 @@ public sealed class NeuroBoneEditor : IDalamudPlugin
     {
         _warmUp?.Dispose();
         _services?.Dispose();
+        GpuRasterizer.Wanted = false; // So a picture still being drawn does not open the card again.
+        GpuRasterizer.Stop();
 
         ECommonsLiteMain.Dispose();
     }

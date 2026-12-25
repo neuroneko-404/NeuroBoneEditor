@@ -152,6 +152,16 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
         /// <summary>Those use the largest textures there are, which takes a lot of memory.</summary>
         public bool LookInFullDetail { get; set; }
 
+        /// <summary>The 3D view is drawn on the graphics card, and not by the processor.</summary>
+        public bool DrawOnCard { get; set; }
+
+        /// <summary>The studio box behind the body in the previews: 0 the plugin's dark, 1 black, 2 white.</summary>
+        public int PreviewStudio { get; set; }
+
+        [JsonIgnore]
+        public int StudioNow
+            => Core.Helpers.VersionHelper.IsDev ? PreviewStudio : 0;
+
         /// <summary>How the body stands in the preview of NeuroLink.</summary>
         public LookStance LookStance { get; set; } = LookStance.TakeTurns;
 
