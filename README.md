@@ -11,7 +11,7 @@ Open it in the game with `/neuro`.
 1. In the game, type `/xlsettings` and open the **Experimental** tab.
 2. Under **Custom Plugin Repositories**, paste this link, press the **+** button and save:
    `https://raw.githubusercontent.com/neuroneko-404/NeuroBoneEditor/main/repo.json`
-3. Type `/xlplugins`, search for **Neuro Bone Editor** and install it.
+3. Type `/xlplugins`, search for **Neuro** and install **Neuro Bone Editor**, **Neuro Stitch** or both. This one link has both plugins.
 
 Questions are answered in the [FAQ](docs/FAQ.md).
 
