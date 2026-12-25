@@ -267,8 +267,17 @@ public partial class BoneEditorPanel
         if (_look != null)
             _viewFramedPart = -1;
         (_lookPose, _otherLimbs) = (LookStanding ?? ViewerPose.A, null);
-        if (_lookFrame is not { } frame || LookStanding != null)
+        if (_lookFrame is not { } frame)
             return;
+
+        if (LookStanding != null)
+        {
+            var posed = _viewNodes.ToList();
+            ViewerTPose.Apply(posed, _viewEdits, _lookPose);
+            _lookFrame = frame.Around(posed, crown, soles);
+            _logger.Debug($"NeuroLink preview: {_lookFrame.Side / frame.Side:P1} of the straight height in this pose.");
+            return;
+        }
 
         // As on the drawing: straight arms go with closed legs in the square, raised arms with spread legs in the circle.
         var spread = SpreadInFront;

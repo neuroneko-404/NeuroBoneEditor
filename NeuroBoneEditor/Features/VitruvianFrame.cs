@@ -78,6 +78,32 @@ public sealed record VitruvianFrame(Vector3 CircleMiddle, float Radius, Vector3 
         }
     }
 
+    /// <summary>
+    /// The same circle and square around a body in any pose, such as an idle. They fit how high that body is there: animations can
+    /// bend a body, and those of mods can also make it longer or shorter.
+    /// </summary>
+    /// <param name="posed">The body in that pose.</param>
+    /// <returns>The frame as it was if the height can not be measured.</returns>
+    public VitruvianFrame Around(IReadOnlyList<BoneNode> posed, float? crown, SolePoints? soles)
+    {
+        var body = posed.Where(n => n.HasSkin && n.Name.Length > 0).DistinctBy(n => n.Name).ToDictionary(n => n.Name);
+        if (!body.TryGetValue("j_kao", out var head) || Ground(posed, soles?.Lowest(body.ToDictionary(n => n.Key, n => n.Value.Skin))) is not { } ground)
+            return this;
+
+        var side = Vector3.Transform(new Vector3(0f, crown ?? head.Rest.M42 + 0.2f, head.Rest.M43), head.Skin).Y - ground.Y;
+        if (!float.IsFinite(side) || side is < 0.1f or > 20f)
+            return this;
+
+        var radius = side * 0.608f;
+        return this with
+        {
+            CircleMiddle = new Vector3(ground.X, ground.Y + radius, CircleMiddle.Z),
+            Radius = radius,
+            SquareLow = new Vector3(ground.X - side * 0.5f, ground.Y, SquareLow.Z),
+            Side = side,
+        };
+    }
+
     /// <summary>The end of the longest finger. The last bone sits one joint before it.</summary>
     private static Vector3? Tip(Dictionary<string, BoneNode> body, char side)
         => body.TryGetValue($"j_naka_b_{side}", out var last) && body.TryGetValue($"j_naka_a_{side}", out var before) ? last.Position + (last.Position - before.Position)
