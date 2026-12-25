@@ -18,7 +18,8 @@ public class NeuroChangeLog
     /// </summary>
     private const int LastBigVersion = 4;
 
-    // Oldest first. Only big versions get an entry; put new ones at the end.
+    // Oldest first, new ones at the end. A small version only gets an entry for a new function, and that one stays until the next big version.
+    // Then its lines go into the entry of the big version, so only big version numbers are left.
     private static readonly Action<Changelog>[] Versions = { Add0_1_0_0, Add0_2_0_0, Add0_3_0_0, Add0_3_1_2 };
 
     private readonly PluginConfiguration _configuration;
@@ -48,32 +49,37 @@ public class NeuroChangeLog
         _configuration.Save();
     }
 
+    // Behind every line: the version it came in.
     private static void Add0_1_0_0(Changelog log)
         => log.NextVersion("Version 0.1 - The start"u8)
-            .RegisterEntry("Made from Customize+ 2.2.1.3 by Risa and contributors. It works on its own, without Customize+."u8)
-            .RegisterHighlight("Edit bones in a 3D view of your character: click a dot, then move, turn or resize it."u8)
-            .RegisterEntry("NeuroLink: one preset puts on your profile, Glamourer design, Penumbra collection, title and moodles together."u8);
+            .RegisterEntry("Made from Customize+ 2.2.1.3 by Risa and contributors. It works on its own, without Customize+. (0.1.1.1)"u8)
+            .RegisterHighlight("Edit bones in a 3D view of your character: click a dot, then move, turn or resize it. (0.1.1.1)"u8)
+            .RegisterEntry("NeuroLink: one preset puts on your profile, Glamourer design, Penumbra collection, title and moodles together. (0.1.1.1)"u8)
+            .RegisterHighlight("NeuroSculpt: shape your body, face, ears and tail with brushes. (0.1.1.4)"u8);
 
     private static void Add0_2_0_0(Changelog log)
         => log.NextVersion("Version 0.2 - Shape your body"u8)
-            .RegisterHighlight("NeuroSculpt: shape your body, face, hair, ears and tail with brushes."u8)
-            .RegisterEntry("Import a pose file into a template, and choose which parts to take."u8)
-            .RegisterEntry("Your sculpted shape can be seen by others over Lightless and PlayerSync. The settings show the steps for Lightless."u8)
-            .RegisterEntry("Fitting clothes and stitching mods moved to its own plugin, Neuro Stitch."u8);
+            .RegisterEntry("NeuroSculpt: shape your hair too. (0.2.0.0)"u8)
+            .RegisterEntry("Your sculpted shape can be seen by others over Lightless and PlayerSync. (0.2.0.3) The settings show the steps for Lightless. (0.2.1.2)"u8)
+            .RegisterEntry("Fitting clothes and stitching mods moved to its own plugin, Neuro Stitch. (0.2.1.1)"u8)
+            .RegisterEntry("Import a pose file into a template, and choose which parts to take. (0.2.1.1)"u8)
+            .RegisterHighlight("NeuroSculpt: Whole part moves, turns or resizes one ear, a horn or the tail. (0.2.1.5)"u8)
+            .RegisterEntry("NeuroSculpt: new brushes Pinch, Flatten and Protect, and hold Before to see your body without the sculpt. (0.2.1.8)"u8)
+            .RegisterEntry("NeuroSculpt: new brushes Puff and Crease. (0.2.1.9)"u8);
 
     private static void Add0_3_0_0(Changelog log)
         => log.NextVersion("Version 0.3 - See your whole look"u8)
-            .RegisterHighlight("Your own body in 3D on every page, with the pages in a menu on the left."u8)
-            .RegisterEntry("NeuroLink: see the whole look before you put it on: body, clothes, hair, title and moodles."u8)
-            .RegisterEntry("NeuroTemplates: a ruler next to your body, and the circle and square of the Vitruvian Man to compare sizes."u8)
-            .RegisterEntry("NeuroSculpt: new brushes Puff, Crease, Pinch, Flatten and Protect."u8)
-            .RegisterEntry("NeuroSculpt: Whole part moves, turns or resizes one ear, a horn or the tail. Hold Before to see your body without the sculpt."u8)
-            .RegisterEntry("Customize+: keep your templates and profiles the same in both plugins. It makes a backup first."u8)
+            .RegisterHighlight("Your own body in 3D on every page, with the pages in a menu on the left. (0.3.0.0)"u8)
+            .RegisterEntry("NeuroLink: see the whole look before you put it on: body, clothes, hair, title and moodles. (0.3.0.0)"u8)
+            .RegisterEntry("NeuroTemplates: a ruler next to your body, and the circle and square of the Vitruvian Man to compare sizes. (0.3.0.0)"u8)
+            .RegisterEntry("Customize+: keep your templates and profiles the same in both plugins. It makes a backup first. (0.3.0.0)"u8)
+            .RegisterEntry("The ruler can also count in feet and inches. (0.3.0.6)"u8)
+            .RegisterEntry("NeuroLink: camera presets of Cammy. (0.3.0.8)"u8)
             .RegisterEntry("Whipped since the start: 47 neuros, 847 min in total (about 14 hours)."u8);
 
     private static void Add0_3_1_2(Changelog log)
         => log.NextVersion("Version 0.3.1 - Please test: feet on the ground"u8)
-            .RegisterHighlight("Feet always on the ground (Settings, Your feet): measures your shoes and sets your height by itself. Needs Simple Heels."u8)
+            .RegisterHighlight("Feet always on the ground (Settings, Your feet): measures your shoes and sets your height by itself. Needs Simple Heels. (0.3.1.1)"u8)
             .RegisterEntry("It is off until you turn it on. Your saved heights in Simple Heels are not changed."u8)
             .RegisterEntry("Please try heels, flats, bare feet, dancing and sitting, and ask a synced friend if your feet touch the ground for them too."u8)
             .RegisterEntry("A shoe floats or sinks? Tell me which one, and the number below the switch."u8);
