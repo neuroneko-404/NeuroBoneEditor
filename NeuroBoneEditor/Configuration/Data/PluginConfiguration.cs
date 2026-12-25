@@ -155,7 +155,7 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
         /// <summary>The 3D view is drawn on the graphics card, and not by the processor.</summary>
         public bool DrawOnCard { get; set; }
 
-        /// <summary>The studio box behind the body in the previews: 0 the plugin's dark, 1 black, 2 white.</summary>
+        /// <summary>The studio box behind the body in the previews: 0 the plugin's dark, 1 black, 2 white, 3 blue, 4 pink.</summary>
         public int PreviewStudio { get; set; }
 
         [JsonIgnore]

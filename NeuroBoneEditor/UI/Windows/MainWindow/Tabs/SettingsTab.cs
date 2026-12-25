@@ -237,6 +237,8 @@ public class SettingsTab : ITab<MainTabType>
         (0, "Dark", "The dark of the plugin."),
         (1, "Black", "A black studio box."),
         (2, "White", "A white studio box."),
+        (3, "Blue", "The soft blue of the plugin."),
+        (4, "Pink", "The soft pink of the plugin."),
     ];
 
     private static readonly (LookStance Stance, string Name, string Help)[] Stances =
