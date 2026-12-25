@@ -191,6 +191,9 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
     private volatile string _idleNote = string.Empty;
     private (string Key, ViewerPose? Pose) _idleRead = (string.Empty, null);
 
+    /// <summary>How large the game shows this look, next to the models. 1 is as large as they are.</summary>
+    public float Size { get; private set; } = 1f;
+
     private long _usedAt;
     private Timer? _cleaner;
 
@@ -296,7 +299,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
         _sculptNote = sculpted ? "The sculpt is not in this picture." : string.Empty;
         return new Question(preset.Id, designs, collection, new global::Penumbra.Api.IpcSubscribers.GetModDirectory(pi).Invoke(), mods, worn, index, RaceOf(designs.Select(d => d.Design), race), race, parents,
             BoneSkeletonReader.ShownParts(address), BoneSkeletonReader.FaceParts(address), fromDesigns, materials,
-            InColor ? BoneSkeletonReader.ColorsOf(address) : new WornColors([], []), InColor, InFullDetail, _idle);
+            BoneSkeletonReader.ColorsOf(address), InColor, InFullDetail, _idle);
     }
 
     /// <summary>Works out which models the preset would show, and loads them. Runs in the background.</summary>
@@ -321,6 +324,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
             }
 
             FindIdle(question, race, Resolve);
+            FindSize(question, race, collection);
             var look = Dress(question.Designs.Select(d => d.Design), question.Worn, race, Resolve, question.RaceNow, question.FaceParts);
 
             // Where Penumbra knows the answer itself, it has the last word. It does not know what the designs would change.
@@ -563,6 +567,18 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
         return data.FileExists(path) ? data.GetFile(path)?.Data : null;
     }
 
+    /// <summary>The height from the designs, or else your own, in the race of the look.</summary>
+    private void FindSize(Question question, ushort race, CollectionFiles collection)
+    {
+        var now = question.WornColors.Customize;
+        if (now.Length < 5)
+            return;
+
+        var size = CharacterSize.Of(data.GetFile("chara/xls/charamake/human.cmp")?.Data, (SubRace)CustomizeOf(question, "Clan", now[4]), race / 100 % 2 == 0, CustomizeOf(question, "Height", now[3]), collection.SizeOf);
+        if (question.Preset == _preset)
+            Size = size;
+    }
+
     /// <summary>Reads the idle that is asked for, of a mod in the collection or of the game. Only when it is another one than before.</summary>
     private void FindIdle(Question question, ushort race, Func<string, string> resolve)
     {
@@ -572,7 +588,10 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
             return;
         }
 
-        var (from, path, file) = Features.IdlePose.Paths(race, idle).Select(p => (p.Race, p.Path, File: resolve(p.Path)))
+        // Penumbra knows best which mod wins, unless the designs change the mods.
+        var paths = Features.IdlePose.Paths(race, idle).ToList();
+        var known = question.HasModsOfDesigns ? [] : AskPenumbra(question.Collection, paths.Select(p => p.Path).ToList());
+        var (from, _, file) = paths.Select(p => (p.Race, p.Path, File: known.GetValueOrDefault(p.Path) ?? resolve(p.Path)))
             .FirstOrDefault(p => Path.IsPathRooted(p.File) ? File.Exists(p.File) : data.FileExists(p.File));
         var skeleton = $"chara/human/c{race:D4}/skeleton/base/b0001/skl_c{race:D4}b0001.sklb";
         var key = $"{file}|{(Path.IsPathRooted(file ?? string.Empty) ? File.GetLastWriteTimeUtc(file!).Ticks : 0)}|{race}|{resolve(skeleton)}";
@@ -591,7 +610,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
                 logger.Error($"Reading idle {idle} for a NeuroLink preset failed: {ex}");
             }
 
-            logger.Information($"NeuroLink preview: idle {idle} of c{from:D4} for c{race:D4} {(pose == null ? "can not be shown" : "is shown")}, from {(Path.IsPathRooted(file ?? string.Empty) ? "a mod" : "the game")}.");
+            logger.Information($"NeuroLink preview: idle {idle} of c{from:D4} for c{race:D4} {(pose == null ? "can not be shown" : "is shown")}, from {(Path.IsPathRooted(file ?? string.Empty) ? Path.GetRelativePath(question.ModFolder, file!) : "the game")}.");
             _idleRead = (key, pose);
         }
 

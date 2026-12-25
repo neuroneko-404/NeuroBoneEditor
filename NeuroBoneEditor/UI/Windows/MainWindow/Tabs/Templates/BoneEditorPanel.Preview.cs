@@ -166,7 +166,7 @@ public partial class BoneEditorPanel
         var size = new Vector2(width, MathF.Max(260f * scale, available.Y));
         var pad = 10f * scale;
         var textLeft = RulerShown ? BodyGuide.RulerWidth : 0f;
-        _belowHeight = below.Length == 0 ? 0f : Im.Font.CalculateSize(below, true, width - textLeft - 2f * pad).Y + 1.5f * pad + (RulerShown ? BodyGuide.RulerHeight : 0f);
+        _belowHeight = below.Length == 0 ? _look != null && RulerShown ? BodyGuide.RulerHeight : 0f : Im.Font.CalculateSize(below, true, width - textLeft - 2f * pad).Y + 1.5f * pad + (RulerShown ? BodyGuide.RulerHeight : 0f);
         var free = FreeViewSize(size);
         Im.InvisibleButton("##bodyPreview"u8, size);
         var (hovered, activated) = (Im.Item.Hovered(), Im.Item.Activated);

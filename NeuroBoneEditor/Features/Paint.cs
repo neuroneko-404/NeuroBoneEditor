@@ -78,6 +78,9 @@ public sealed class Paint
     /// <summary>Whether this is skin, which has to go on without a line from one piece of the body to the next.</summary>
     public bool IsSkin { get; init; }
 
+    /// <summary>Whether nothing of it is see-through, or so little that it is never left out.</summary>
+    public bool IsSolid { get; }
+
     /// <summary>How many bytes it takes.</summary>
     public long Size
         => _sizes.Sum(s => 8L * s.Colors.Length) + _glows.Sum(g => 4L * g.Length);
@@ -104,6 +107,7 @@ public sealed class Paint
                 Volatile.Write(ref glowing, true);
         });
 
+        IsSolid = colors.All(c => c >> 24 >= 210);
         _sizes.Add((width, height, colors, details));
         if (glowing)
             _glows.Add(glows);
@@ -176,6 +180,23 @@ public sealed class Paint
         (left, up) = (left < 0 ? width - 1 : Math.Min(left, width - 1), (up < 0 ? height - 1 : Math.Min(up, height - 1)) * width);
         var above = Vector4.Lerp(Unpack(colors[up + left]), Unpack(colors[up + right]), across);
         return Vector4.Lerp(above, Vector4.Lerp(Unpack(colors[below + left]), Unpack(colors[below + right]), across), down);
+    }
+
+    /// <summary>Only how solid it is there, which is quicker. The same as the last number of <see cref="ColorAt"/>.</summary>
+    public float AlphaAt(int size, float u, float v)
+    {
+        var (width, height, colors, _) = _sizes[size];
+        var (x, y) = ((u - MathF.Floor(u)) * width - 0.5f, (v - MathF.Floor(v)) * height - 0.5f);
+        var (left, up) = ((int)MathF.Floor(x), (int)MathF.Floor(y));
+        var (across, down) = (x - left, y - up);
+        var (right, below) = (left + 1 >= width ? 0 : left + 1, (up + 1 >= height ? 0 : up + 1) * width);
+        (left, up) = (left < 0 ? width - 1 : Math.Min(left, width - 1), (up < 0 ? height - 1 : Math.Min(up, height - 1)) * width);
+        var (a, b, c, d) = (colors[up + left] >> 24, colors[up + right] >> 24, colors[below + left] >> 24, colors[below + right] >> 24);
+        if (a == b && c == d && a == c)
+            return a * (1f / 255f);
+
+        var above = a + ((float)b - a) * across;
+        return (above + (c + ((float)d - c) * across - above) * down) * (1f / 255f);
     }
 
     /// <summary>Bumps, shine, smoothness, metal and glow at a place of the texture.</summary>

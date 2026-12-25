@@ -1,5 +1,6 @@
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using Penumbra.GameData.Enums;
 
 namespace NeuroBoneEditor.Features;
 
@@ -37,6 +38,12 @@ public sealed class CollectionFiles
     /// <param name="race">Race code, such as 801.</param>
     public int? SkeletonOf(string slot, int race, int id)
         => _skeletons.TryGetValue((slot, race, id), out var skeleton) ? skeleton : null;
+
+    private readonly Dictionary<(string Clan, string Attribute), float> _sizes = new();
+
+    /// <summary>A size of a clan, or null if no mod changes it.</summary>
+    public float? SizeOf(SubRace clan, RspAttribute attribute)
+        => _sizes.TryGetValue((clan.ToString(), attribute.ToString()), out var size) ? size : null;
 
     /// <summary>Which switchable parts of an item are on, one bit each, or null if no mod says so.</summary>
     /// <param name="slot">As designs call it, such as "Body".</param>
@@ -182,6 +189,9 @@ public sealed class CollectionFiles
                 case "Est" when what.Value<string>("Slot") is "Face" or "Hair":
                     AddSkeleton(what);
                     break;
+                case "Rsp" when what.Value<string>("SubRace") is { } clan && what.Value<string>("Attribute") is { } attribute && what.Value<float?>("Entry") is { } size:
+                    _sizes.TryAdd((clan, attribute), size);
+                    break;
                 case "Atr":
                     AddNamed(_attributes, what, "Attribute");
                     break;
@@ -254,7 +264,9 @@ public sealed class CollectionFiles
         => path.StartsWith("chara/", StringComparison.OrdinalIgnoreCase)
             && (path.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".mtrl", StringComparison.OrdinalIgnoreCase)
                 || path.EndsWith(".tex", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".pbd", StringComparison.OrdinalIgnoreCase)
-                || path.EndsWith(".sklb", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".est", StringComparison.OrdinalIgnoreCase));
+                || path.EndsWith(".sklb", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".est", StringComparison.OrdinalIgnoreCase)
+                // Idles, for the way a preset stands.
+                || path.EndsWith(".pap", StringComparison.OrdinalIgnoreCase));
 
     private static string Clean(string path)
         => path.Replace('\\', '/').ToLowerInvariant();

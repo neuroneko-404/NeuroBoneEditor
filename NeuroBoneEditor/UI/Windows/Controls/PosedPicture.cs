@@ -84,10 +84,13 @@ public sealed class PosedPicture<TMarks>(string name) : IDisposable where TMarks
 
         var (wanted, canvas) = (scene(), _next);
         // Turning the view has to feel quick. When only the character moves, or nothing at all, there is more time.
-        var fine = _askedFine = key == _askedKey || MeshRasterizer.FineFits(wanted.View == _askedView ? 60 : 18);
+        // Real colors have a quicker way that looks nearly the same, so those do not get rough while they turn.
+        var quick = key != _askedKey && wanted.Look == 0 && wanted.Parts.Any(p => p.Paints != null);
+        var fine = quick ? MeshRasterizer.QuickFits(45) : key == _askedKey || MeshRasterizer.FineFits(wanted.View == _askedView ? 60 : 18);
+        _askedFine = fine && !quick;
         _askedView = wanted.View;
         (_askedKey, _askedAt) = (key, Stopwatch.GetTimestamp());
-        _drawing = Task.Run(() => Draw(textures, wanted, canvas, fine));
+        _drawing = Task.Run(() => Draw(textures, wanted, canvas, fine, quick));
     }
 
     public void Show(Vector2 min)
@@ -130,23 +133,24 @@ public sealed class PosedPicture<TMarks>(string name) : IDisposable where TMarks
     }
 
     /// <summary>Poses and draws all models. Runs in the background, so it only uses the copies in the scene.</summary>
-    private void Draw(ITextureProvider textures, Scene scene, Canvas canvas, bool fine)
+    private void Draw(ITextureProvider textures, Scene scene, Canvas canvas, bool fine, bool quick)
     {
         // First, as both use the same models.
         if (scene.Behind is { } behind)
         {
             Pose(scene, behind);
             canvas.BehindRasterizer ??= new MeshRasterizer();
-            canvas.Behind = Paint(canvas.BehindRasterizer);
+            // So faint that nobody sees it is a little rougher while it turns.
+            canvas.Behind = Paint(canvas.BehindRasterizer, fine && !quick);
         }
 
         Pose(scene, scene.Skins);
-        canvas.Image = Paint(canvas.Rasterizer);
+        canvas.Image = Paint(canvas.Rasterizer, fine);
         canvas.Marks = scene.Marks;
 
-        IDalamudTextureWrap Paint(MeshRasterizer rasterizer)
+        IDalamudTextureWrap Paint(MeshRasterizer rasterizer, bool smooth)
         {
-            rasterizer.Render(scene.Width, scene.Height, _drawn, null, _looks, _tints, scene.Look > 0, fine);
+            rasterizer.Render(scene.Width, scene.Height, _drawn, null, _looks, _tints, scene.Look > 0, smooth, quick);
             return textures.CreateFromRaw(RawImageSpecification.Rgba32(scene.Width, scene.Height), rasterizer.Pixels, name);
         }
     }
@@ -186,7 +190,12 @@ public sealed class PosedPicture<TMarks>(string name) : IDisposable where TMarks
         }
 
         var parts = _looks.Distinct().ToList();
-        Parallel.ForEach(parts, part => part.UpdateShades());
+        // Those are for grey models. With real colors everywhere they are not looked at.
+        Parallel.ForEach(parts, part =>
+        {
+            if (scene.Look > 0 || part.Paints == null || part.Normals.Length != part.Positions.Length || Array.IndexOf(part.Paints, null) >= 0)
+                part.UpdateShades();
+        });
         _seams.Join(parts);
     }
 

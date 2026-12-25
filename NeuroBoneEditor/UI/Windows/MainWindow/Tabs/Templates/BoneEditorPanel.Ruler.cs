@@ -11,7 +11,7 @@ public partial class BoneEditorPanel
     private bool _rulerAlways;
 
     private bool RulerShown
-        => _look == null && (_rulerAlways || _configuration.EditorConfiguration.ShowRuler);
+        => _look == null ? _rulerAlways || _configuration.EditorConfiguration.ShowRuler : _configuration.EditorConfiguration.LookRuler;
 
     private void DrawRulerButton(float right)
     {
@@ -52,12 +52,12 @@ public partial class BoneEditorPanel
             return;
 
         // Spread legs do not reach the ground, and that must not make the body shorter.
-        if (ShownPose == ViewerPose.Vitruvian && _lookFrame is { } frame)
+        if ((_look == null ? ShownPose == ViewerPose.Vitruvian : LookStanding == null) && _lookFrame is { } frame)
             ground.Y = frame.SquareLow.Y;
 
-        var own = CharacterSize.Of(GetOwnAddress());
+        var own = _look?.Size ?? CharacterSize.Of(GetOwnAddress());
         (float, float)? tall = null;
-        if (OwnCrown() is { } crown && _viewNodes.FirstOrDefault(n => n.Name == "j_kao") is { HasSkin: true } head)
+        if ((_look == null ? OwnCrown() : _lookCrown) is { } crown && _viewNodes.FirstOrDefault(n => n.Name == "j_kao") is { HasSkin: true } head)
         {
             var top = Vector3.Transform(new Vector3(0f, crown, head.Rest.M43), head.Skin);
             tall = (ViewProject(top with { X = ground.X, Z = ground.Z }, origin).Y, (top.Y - ground.Y) * 100f * own);

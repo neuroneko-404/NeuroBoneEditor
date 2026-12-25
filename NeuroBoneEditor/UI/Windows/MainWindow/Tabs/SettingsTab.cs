@@ -197,10 +197,11 @@ public class SettingsTab : ITab<MainTabType>
             Setting("Full detail", "Small prints and skin stay sharp when you zoom in. Loads slower, and can take 2 GB of memory while you look at it.",
                 editor.LookInFullDetail, on => editor.LookInFullDetail = on);
 
-        NeuroStyle.Section("Pose", string.Empty, NeuroStyle.View);
+        NeuroStyle.Section("Pose and size", string.Empty, NeuroStyle.View);
         Pick("How the body stands", "Pick \"Their idle\" to see every preset in its own idle.", Stances, editor.LookStance, stance => editor.LookStance = stance, NeuroNews.IsNew(NeuroNews.LookPose));
         NeuroNews.Seen(_configuration, NeuroNews.LookPose);
         Setting("Circle and square", "The two shapes behind the body. Off: only the body, a little larger.", editor.LookCircle, on => editor.LookCircle = on);
+        Setting("Ruler", "Shows how tall the preset is, with its own height and race.", editor.LookRuler, on => editor.LookRuler = on);
 
         NeuroStyle.Section("Clothes", string.Empty, NeuroStyle.View);
         var width = NeuroStyle.RoomFor(24, 200f);

@@ -156,6 +156,9 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
         /// <summary>Whether the circle and square are behind the body in the preview of NeuroLink.</summary>
         public bool LookCircle { get; set; } = true;
 
+        /// <summary>Whether the ruler is next to the body in the preview of NeuroLink.</summary>
+        public bool LookRuler { get; set; }
+
         /// <summary>The soles of the player's own character always touch the ground, through Simple Heels.</summary>
         public bool FeetOnGround { get; set; }
     }
