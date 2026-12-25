@@ -206,6 +206,7 @@ public partial class BoneEditorPanel
         {
             var shown = menu.IsShown(part, parts);
             hash.Add(part.GetHashCode());
+            hash.Add(part.Paints);
             hash.Add(shown);
             any |= shown;
         }

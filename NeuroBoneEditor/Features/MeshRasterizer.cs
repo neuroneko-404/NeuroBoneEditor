@@ -80,6 +80,7 @@ public sealed class MeshRasterizer
                 var (thin, places) = (facets ? null : part?.SeeThrough, part?.Texture);
                 // Strands of fur stand every way, also sideways to the view. Full light and shadow would turn short fur into dark speckles.
                 var fur = part?.Kind is "Ear" or "Tail";
+                var paints = !facets && part?.Paints is { } all && all.Length == corners.Length && part.Facing.Length == corners.Length ? all : null;
                 var shades = !facets && part != null && part.Shades.Length == corners.Length ? part.Shades : null;
                 for (var t = 0; t + 2 < indices.Length; t += 3)
                 {
@@ -87,6 +88,12 @@ public sealed class MeshRasterizer
                         continue;
 
                     var (a, b, c) = (indices[t], indices[t + 1], indices[t + 2]);
+                    if (paints?[a] is { } paint && places![a].X + places[b].X + places[c].X is var spot && float.IsFinite(spot))
+                    {
+                        DrawPainted(corners[a], corners[b], corners[c], (places[a], places[b], places[c]), (part!.Facing[a], part.Facing[b], part.Facing[c]), paint, tint, top, bottom);
+                        continue;
+                    }
+
                     var light = shades == null ? default : new Vector3(shades[a], shades[b], shades[c]);
                     if (eye != null && eye[a].X + eye[b].X + eye[c].X is var known && !float.IsNaN(known))
                         DrawTriangle(corners[a], corners[b], corners[c], top, bottom, false, new Vector3(eye[a], 0f), new Vector3(eye[b], 0f), new Vector3(eye[c], 0f), true, light: light, tint: tint, lines: facets, toneA: tones?[a] ?? default, toneB: tones?[b] ?? default, toneC: tones?[c] ?? default);
@@ -214,6 +221,96 @@ public sealed class MeshRasterizer
             last = MathF.Min(last, MathF.Ceiling(value / -step) + 1f);
         else if (value < 0f)
             last = -1f;
+    }
+
+    // How much there has to be of something see-through for each of the four dots of a pixel, so thin things look half there.
+    private static readonly float[] LeastSeen = [0.2f, 0.6f, 0.8f, 0.4f];
+
+    // Where the light comes from: from the viewer, and a little from above and the left.
+    private static readonly Vector3 LightFrom = Vector3.Normalize(new Vector3(-0.35f, -0.55f, 1f));
+    private static readonly Vector3 HalfWay = Vector3.Normalize(LightFrom + Vector3.UnitZ);
+
+    /// <summary>Draws one triangle with the real surface on it: color, small bumps, shine and glow.</summary>
+    private void DrawPainted(Vector3 a, Vector3 b, Vector3 c, (Vector2 A, Vector2 B, Vector2 C) place, (Vector3 A, Vector3 B, Vector3 C) facing, Paint paint, Vector3 tint, int top, int bottom)
+    {
+        (a, b, c) = (a * _fine, b * _fine, c * _fine);
+        var low = Vector3.Min(a, Vector3.Min(b, c));
+        var high = Vector3.Max(a, Vector3.Max(b, c));
+        // Written so that broken (NaN) corners are skipped too.
+        if (!(high.X >= 0f && low.X <= _wide && high.Y >= top && low.Y <= bottom))
+            return;
+
+        var normal = Vector3.Cross(b - a, c - a);
+        if (!(MathF.Abs(normal.Z) > 1e-6f))
+            return;
+
+        var minX = (int)MathF.Max(0f, MathF.Ceiling(low.X - 0.5f));
+        var maxX = (int)MathF.Min(_wide - 1f, MathF.Floor(high.X - 0.5f));
+        var minY = (int)MathF.Max(top, MathF.Ceiling(low.Y - 0.5f));
+        var maxY = (int)MathF.Min(bottom - 1f, MathF.Floor(high.Y - 0.5f));
+        var inverse = 1f / normal.Z;
+        var stepB = (c.Y - a.Y) * inverse;
+        var stepC = -(b.Y - a.Y) * inverse;
+        var stepDepth = stepB * (b.Z - a.Z) + stepC * (c.Z - a.Z);
+        var (alongB, alongC) = (place.B - place.A, place.C - place.A);
+        var size = paint.SizeFor(place.A, place.B, place.C, MathF.Abs(normal.Z));
+
+        // Which way the texture runs over the picture, to know where its bumps face.
+        var turn = alongB.X * alongC.Y - alongB.Y * alongC.X;
+        var (sideways, down) = (Vector3.Zero, Vector3.Zero);
+        if (MathF.Abs(turn) > 1e-12f)
+        {
+            var sign = MathF.Sign(turn);
+            sideways = (alongC.Y * (b - a) - alongB.Y * (c - a)) * sign;
+            down = (alongB.X * (c - a) - alongC.X * (b - a)) * sign;
+            sideways = sideways.Length() is > 1e-9f and var across ? sideways / across : Vector3.Zero;
+            down = down.Length() is > 1e-9f and var far ? down / far : Vector3.Zero;
+        }
+
+        const float edge = -1e-4f;
+        for (var y = minY; y <= maxY; y++)
+        {
+            var dx = minX + 0.5f - a.X;
+            var dy = y + 0.5f - a.Y;
+            var weightB = (dx * (c.Y - a.Y) - dy * (c.X - a.X)) * inverse;
+            var weightC = (dy * (b.X - a.X) - dx * (b.Y - a.Y)) * inverse;
+            var depth = a.Z + weightB * (b.Z - a.Z) + weightC * (c.Z - a.Z);
+            var (first, last) = (0f, (float)(maxX - minX));
+            Narrow(weightB - edge, stepB, ref first, ref last);
+            Narrow(weightC - edge, stepC, ref first, ref last);
+            Narrow(1f - edge - weightB - weightC, -(stepB + stepC), ref first, ref last);
+            if (!(first <= last))
+                continue;
+
+            var (skip, end) = ((int)first, minX + (int)last);
+            weightB += stepB * skip;
+            weightC += stepC * skip;
+            depth += stepDepth * skip;
+            var at = y * _wide + minX + skip;
+            for (var x = minX + skip; x <= end; x++, at++, weightB += stepB, weightC += stepC, depth += stepDepth)
+            {
+                if (!(weightB >= edge && weightC >= edge && weightB + weightC <= 1f - edge && depth > _depths[at]))
+                    continue;
+
+                var spot = place.A + alongB * weightB + alongC * weightC;
+                var seen = paint.ColorAt(size, spot.X, spot.Y);
+                if (seen.W < (_fine > 1 ? LeastSeen[(y & 1) * 2 + (x & 1)] : 0.5f))
+                    continue;
+
+                _depths[at] = depth;
+                var detail = paint.DetailAt(size, spot.X, spot.Y);
+                var face = facing.A + (facing.B - facing.A) * weightB + (facing.C - facing.A) * weightC + sideways * detail.Bump.X + down * detail.Bump.Y;
+                face = face.Length() is > 1e-6f and var length ? face / length : Vector3.UnitZ;
+
+                // Soft light, so nothing gets black. Shine is a small bright spot on smooth things, and a wide faint one on others.
+                var lit = 0.52f + 0.68f * MathF.Max(0f, Vector3.Dot(face, LightFrom));
+                var sharp = 4f + 120f * detail.Smooth * detail.Smooth;
+                var shine = MathF.Pow(MathF.Max(0f, Vector3.Dot(face, HalfWay)), sharp) * detail.Shine * (0.06f + 0.55f * detail.Smooth * detail.Smooth);
+                var color = new Vector3(seen.X, seen.Y, seen.Z);
+                var result = color * (lit * (1f - 0.35f * detail.Metal)) + Vector3.Lerp(Vector3.One, color * 1.6f, detail.Metal) * (shine * (1f + detail.Metal)) + detail.Glow;
+                _pixels[at] = Pack((tint == default ? result : result * tint) * 255f);
+            }
+        }
     }
 
     /// <summary>Draws one triangle, only in the rows from top to bottom. A pixel only changes when this is closer than what is there.</summary>

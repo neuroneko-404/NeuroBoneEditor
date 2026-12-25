@@ -87,6 +87,7 @@ public class SettingsTab : ITab<MainTabType>
             default:
                 DrawPower();
                 DrawFeet();
+                DrawLookPreview();
                 DrawWindow();
                 DrawUpdateHistory();
                 break;
@@ -145,6 +146,15 @@ public class SettingsTab : ITab<MainTabType>
             _popups.ShowPopup(PopupSystem.Messages.FeetOnGround);
         if (_feet.Status.Length > 0)
             NeuroStyle.Note(_feet.Status);
+    }
+
+    private void DrawLookPreview()
+    {
+        NeuroStyle.Section("NeuroLink preview", string.Empty, NeuroStyle.View);
+        var editor = _configuration.EditorConfiguration;
+        Setting("Show it in full color", "The real textures of your mods, with your skin, hair, eyes, dyes and advanced dyes. Off: a grey body, which loads quicker and takes less memory.",
+            editor.LookInColor, on => editor.LookInColor = on, NeuroNews.IsNew(NeuroNews.LookInColor));
+        NeuroNews.Seen(_configuration, NeuroNews.LookInColor);
     }
 
     private void DrawWhereProfilesShow()

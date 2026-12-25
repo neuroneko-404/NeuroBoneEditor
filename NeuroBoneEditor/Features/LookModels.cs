@@ -7,6 +7,7 @@ using Penumbra.GameData.Data;
 using Penumbra.GameData.Enums;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace NeuroBoneEditor.Features;
@@ -23,7 +24,10 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
     private (Guid Collection, long At, List<(ModChoice Mod, bool IsOn)>? Mods) _mods;
 
     public void Dispose()
-        => _settingChanged?.Dispose();
+    {
+        _settingChanged?.Dispose();
+        _cleaner?.Dispose();
+    }
 
     /// <summary>All mods of a collection with their options, also those that are off. Remembered for a moment, as asking for all of them is slow.</summary>
     private List<(ModChoice Mod, bool IsOn)>? ModsOf(Guid collection)
@@ -155,6 +159,20 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
         => _bones;
 
     private volatile List<BoneNode>? _bones;
+
+    /// <summary>Whether to show the look with its real colors and textures, or grey.</summary>
+    public bool InColor { get; set; }
+
+    private long _usedAt;
+    private Timer? _cleaner;
+
+    /// <summary>Textures take a lot of memory. So they go when nobody looks at them any more.</summary>
+    private void Clean()
+    {
+        if (!_loading && _parts.Count > 0 && Environment.TickCount64 - Interlocked.Read(ref _usedAt) > 20000)
+            (_loaded, _parts, _nextLook) = (string.Empty, [], 0);
+    }
+
     private ((CollectionFiles, ushort, int, int) Key, List<BoneNode> Bones)? _bonesRead;
 
     /// <summary>What to show while there is no picture.</summary>
@@ -168,7 +186,8 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
     /// <summary>Everything that has to be asked on the thread of the game. The rest is worked out next to it.</summary>
     /// <param name="Mods">The mods of the collection that are on, or null if Penumbra did not say.</param>
     private sealed record Question(Guid Preset, IReadOnlyList<(Guid Id, JObject? Design)> Designs, Guid Collection, string ModFolder, List<ModChoice>? Mods, List<string> Worn, ushort Index, ushort Race, ushort RaceNow,
-        Dictionary<string, string> BoneParents, Dictionary<string, uint> ShownNow, ushort FaceParts, bool HasModsOfDesigns);
+        Dictionary<string, string> BoneParents, Dictionary<string, uint> ShownNow, ushort FaceParts, bool HasModsOfDesigns,
+        List<string> WornMaterials, WornColors WornColors, bool InColor);
 
     /// <summary>The models to show, by slot, with the number and version of the item, so its parts can be looked up.</summary>
     /// <param name="FaceParts">Which switchable parts of the face are on, one bit for each.</param>
@@ -180,6 +199,8 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
     /// <summary>Looks now and then if the preset, a design or a mod changed, and loads the models again if so. Call it on every frame.</summary>
     public void Update(NeuroPreset preset, nint address)
     {
+        Interlocked.Exchange(ref _usedAt, Environment.TickCount64);
+        _cleaner ??= new Timer(_ => Clean(), null, 10000, 10000);
         if (preset.Id != _preset)
         {
             (_preset, _parts, _bones, _loaded, _status, _note, _nextLook) = (preset.Id, [], null, string.Empty, "Loading this look...", string.Empty, 0);
@@ -231,6 +252,8 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
         // What the preset leaves as it is, is what you wear now.
         var worn = new global::Penumbra.Api.IpcSubscribers.GetGameObjectResourcePaths(pi).Invoke(index).FirstOrDefault()?.Values
             .Select(paths => paths.Where(p => p.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).FirstOrDefault()).OfType<string>().ToList() ?? [];
+        var materials = !InColor ? [] : new global::Penumbra.Api.IpcSubscribers.GetGameObjectResourcePaths(pi).Invoke(index).FirstOrDefault()?.Values
+            .SelectMany(paths => paths.Where(p => p.EndsWith(".mtrl", StringComparison.OrdinalIgnoreCase))).ToList() ?? [];
         if (worn.Count == 0)
             throw new InvalidOperationException("Penumbra reported no models");
 
@@ -243,7 +266,8 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
         var sculpted = preset.SculptId != Guid.Empty && preset.SculptId != NeuroPreset.NoSculpt;
         _sculptNote = sculpted ? "The sculpt is not in this picture." : string.Empty;
         return new Question(preset.Id, designs, collection, new global::Penumbra.Api.IpcSubscribers.GetModDirectory(pi).Invoke(), mods, worn, index, RaceOf(designs.Select(d => d.Design), race), race, parents,
-            BoneSkeletonReader.ShownParts(address), BoneSkeletonReader.FaceParts(address), fromDesigns);
+            BoneSkeletonReader.ShownParts(address), BoneSkeletonReader.FaceParts(address), fromDesigns, materials,
+            InColor ? BoneSkeletonReader.ColorsOf(address) : new WornColors([], []), InColor);
     }
 
     /// <summary>Works out which models the preset would show, and loads them. Runs in the background.</summary>
@@ -283,7 +307,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
                 notes = notes.Prepend("Penumbra did not tell which mods are on.");
             var isBody = look.Models.Where(m => m.Key.StartsWith("body ", StringComparison.Ordinal)).Select(m => m.Value).ToHashSet();
             var entries = files.Where(f => Exists(f.Value)).Select(f => (Resolved: f.Value, GamePath: f.Key)).ToList();
-            var key = string.Join('|', entries.Select(e => $"{e.GamePath}>{e.Resolved}{PartsOf(e.GamePath)}")) + _known?.Key + race + (bones != null);
+            var key = string.Join('|', entries.Select(e => $"{e.GamePath}>{e.Resolved}{PartsOf(e.GamePath)}")) + _known?.Key + race + (bones != null) + ColorKey(question);
             if (question.Preset != _preset)
                 return;
 
@@ -301,9 +325,32 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
                     RaceSkeleton.ReplaceMissing(part, bones);
             }
 
+            // The first time the grey body is there right away, as the colors take a moment.
+            if (question.InColor && question.Preset == _preset && _parts.Count == 0)
+                (_bones, _parts, _status) = (bones, parts, status);
+            if (question.InColor)
+                PaintParts();
+
             // Another preset can be picked in the meantime.
             if (question.Preset == _preset)
                 (_bones, _parts, _status, _loaded) = (bones, parts, status, key);
+
+            void PaintParts()
+            {
+                try
+                {
+                    var colors = LookColors.Of(question.Designs.Select(d => d.Design), question.WornColors, data.GetFile("chara/xls/charamake/human.cmp")?.Data);
+                    var painter = new LookPainter(path => Read(path, path), race, HasOtherBody(question, race), colors, IsWet(question));
+                    painter.PaintAll(ModelsToPaint(parts, look, collection, question.RaceNow == race ? question.WornMaterials : []));
+                    if (!painter.Missing.IsEmpty)
+                        logger.Debug($"NeuroLink preview: no colors for {string.Join(", ", painter.Missing.Distinct())}");
+                }
+                catch (Exception ex)
+                {
+                    // Then it stays grey, as without colors.
+                    logger.Error($"Coloring the look of a NeuroLink preset failed: {ex}");
+                }
+            }
 
             ushort? PartsOf(string path)
                 => path == look.Models.GetValueOrDefault("face") ? look.FaceParts : look.Items.TryGetValue(path, out var item)
@@ -344,6 +391,66 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
         finally
         {
             _loading = false;
+        }
+    }
+
+    /// <summary>Changes with every color of the look.</summary>
+    private static string ColorKey(Question question)
+    {
+        if (!question.InColor)
+            return "grey";
+
+        var text = new StringBuilder(Convert.ToHexString(question.WornColors.Customize)).AppendJoin(',', question.WornColors.Stains).AppendJoin(',', question.WornMaterials.Order(StringComparer.Ordinal));
+        foreach (var (_, design) in question.Designs)
+            text.Append(design?["Customize"]).Append(design?["Parameters"]).Append(design?["Materials"]).Append(design?["Equipment"]);
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
+    }
+
+    /// <summary>The last value of the designs, or what you have now.</summary>
+    private static int CustomizeOf(Question question, string name, int now)
+        => question.Designs.Select(d => (d.Design?["Customize"] as JObject)?[name] as JObject).LastOrDefault(v => v?.Value<bool?>("Apply") == true)?["Value"] is { } value ? (int)value : now;
+
+    /// <summary>Xaela have a skin of their own, and share their race with Raen.</summary>
+    private static bool HasOtherBody(Question question, ushort race)
+        => race is 1301 or 1401 && CustomizeOf(question, "Clan", question.WornColors.Customize.ElementAtOrDefault(4)) == 12;
+
+    private static bool IsWet(Question question)
+        => CustomizeOf(question, "Wetness", 0) != 0;
+
+    /// <summary>In which order the game has the slots. Advanced dyes are saved by these numbers.</summary>
+    private static readonly string[] SlotOrder = ["met", "top", "glv", "dwn", "sho", "ear", "nek", "wrs", "rir", "ril", "hair", "face", "tail"];
+
+    /// <summary>Finds for every model where it is worn and which version of its materials it has.</summary>
+    internal List<LookPainter.Model> ModelsToPaint(List<ViewerModelPart> parts, Dressed look, CollectionFiles collection, IReadOnlyList<string> wornMaterials)
+    {
+        var models = new List<LookPainter.Model>();
+        foreach (var part in parts)
+        {
+            if (look.Models.FirstOrDefault(m => m.Value.EndsWith("/" + part.Label, StringComparison.OrdinalIgnoreCase)) is not { Key: { } place, Value: var path })
+                continue;
+
+            var slot = place == "glasses" ? 16 : Array.IndexOf(SlotOrder, place == "zear" ? "tail" : place);
+            var version = 1;
+            if (look.Items.TryGetValue(path, out var item))
+                version = collection.MaterialOf(Slots.First(s => s.Slot == item.Slot).Name, item.IsAccessory, item.Set, item.Variant)
+                    ?? MaterialVersionOf($"chara/{(item.IsAccessory ? "accessory/a" : "equipment/e")}{item.Set:D4}/{(item.IsAccessory ? 'a' : 'e')}{item.Set:D4}.imc", item.Part, item.Variant) ?? 1;
+            // What a design puts on has its version from that. Only for the rest it is known from what you wear.
+            models.Add(new LookPainter.Model(part, path, slot, version, look.Items.ContainsKey(path) ? [] : wornMaterials));
+        }
+
+        return models;
+    }
+
+    /// <summary>Which version of its materials the game uses for a color of an item.</summary>
+    private int? MaterialVersionOf(string path, int part, int variant)
+    {
+        try
+        {
+            return variant > 0 && data.GetFile<Lumina.Data.Files.ImcFile>(path) is { } file && variant <= file.Count && file.GetVariant(part, variant - 1).MaterialId is > 0 and var id ? id : null;
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 

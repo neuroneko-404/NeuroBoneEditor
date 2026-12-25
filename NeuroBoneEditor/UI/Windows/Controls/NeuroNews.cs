@@ -12,9 +12,12 @@ public static class NeuroNews
 {
     public const string FeetOnGround = "feet_on_ground";
 
+    public const string LookInColor = "look_in_color";
+
     private static readonly (string Id, MainTabType Page, SettingsPage Part)[] All =
     [
         (FeetOnGround, MainTabType.Settings, SettingsPage.General),
+        (LookInColor, MainTabType.Settings, SettingsPage.General),
     ];
 
     public static bool IsNew(string id)

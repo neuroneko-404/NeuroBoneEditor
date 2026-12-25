@@ -78,6 +78,14 @@ public sealed class ViewerModelPart
 
         if (Shades.Length != Positions.Length)
             Shades = new float[Positions.Length];
+        if (Paints != null)
+        {
+            var facing = Facing.Length == Positions.Length ? Facing : new Vector3[Positions.Length];
+            for (var v = 0; v < facing.Length; v++)
+                facing[v] = normals[smooth[v]] is var n && n.Length() is > 1e-9f and var far ? n * ((n.Z < 0f ? -1f : 1f) / far) : Vector3.UnitZ;
+            Facing = facing;
+        }
+
         for (var v = 0; v < Shades.Length; v++)
         {
             var normal = normals[smooth[v]];
@@ -135,6 +143,15 @@ public sealed class ViewerModelPart
 
     /// <summary>The name of the material of every mesh.</summary>
     public Dictionary<int, string> Materials = new();
+
+    /// <summary>Which number the material of every mesh has in the file. Advanced dyes are saved by it.</summary>
+    public Dictionary<int, int> MaterialNumbers = new();
+
+    /// <summary>For every vertex the finished surface with all its colors, or null to draw it grey.</summary>
+    public Paint?[]? Paints;
+
+    /// <summary>Which way every corner faces in the viewer image, always towards the viewer. Only filled for models with <see cref="Paints"/>.</summary>
+    public Vector3[] Facing = Array.Empty<Vector3>();
 
     /// <summary>For every vertex where its texture is see-through, or null if nothing is.</summary>
     public SeeThrough?[]? SeeThrough;
@@ -1071,6 +1088,7 @@ public static partial class ModelMeshLoader
             Indices = indices.ToArray(),
             Twins = twins,
             Meshes = meshes.ToArray(),
+            MaterialNumbers = meshes.Distinct().ToDictionary(m => m, m => (int)mdl.Meshes[m].MaterialIndex),
             Materials = meshes.Distinct().Where(m => mdl.Meshes[m].MaterialIndex < mdl.Materials.Length).ToDictionary(m => m, m => mdl.Materials[mdl.Meshes[m].MaterialIndex]),
             TriangleParts = triangleParts.ToArray(),
             PartNames = TellTailFromEars(mdl, first, partNames).ToArray(),

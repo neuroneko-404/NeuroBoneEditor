@@ -1,3 +1,4 @@
+using NeuroBoneEditor.Configuration.Data;
 using NeuroBoneEditor.Core.Helpers;
 using NeuroBoneEditor.Features;
 using NeuroBoneEditor.Features.Sculpt;
@@ -27,6 +28,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
     private readonly IDalamudPluginInterface _pi;
     private readonly Templates.BoneEditorPanel _body;
     private readonly LookModels _look;
+    private readonly PluginConfiguration _configuration;
 
     private List<(Guid Id, string Name)> _designs = new();
     private List<(Guid Id, string Name)> _collections = new();
@@ -40,10 +42,11 @@ public partial class NeuroLinkTab : ITab<MainTabType>
     private long _lastDrawn = long.MinValue / 2;
 
     /// <summary>Only remembers what it needs. The lists are asked for when the page is opened.</summary>
-    public NeuroLinkTab(ProfileManager profileManager, NeuroPresetStore store, NeuroLinkPlugins plugins, NeuroLinkCamera camera, SculptPresetStore sculpts, NeuroLinkApplier applier, IPlayerState playerState, IObjectTable objectTable, IDalamudPluginInterface pi, Templates.BoneEditorPanel body, LookModels look)
+    public NeuroLinkTab(ProfileManager profileManager, NeuroPresetStore store, NeuroLinkPlugins plugins, NeuroLinkCamera camera, SculptPresetStore sculpts, NeuroLinkApplier applier, IPlayerState playerState, IObjectTable objectTable, IDalamudPluginInterface pi, Templates.BoneEditorPanel body, LookModels look, PluginConfiguration configuration)
     {
         _body = body;
         _look = look;
+        _configuration = configuration;
         _profileManager = profileManager;
         _store = store;
         _plugins = plugins;
@@ -276,6 +279,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
 
         Im.Line.Same();
         using var group = Im.Group();
+        _look.InColor = _configuration.EditorConfiguration.LookInColor;
         _look.Update(preset, _objectTable.LocalPlayer?.Address ?? 0);
         var profile = _profileManager.Profiles.FirstOrDefault(p => p.UniqueId == preset.ProfileId);
         var outfit = _look.Outfits.Count > 0 ? $"Outfit: {_designs.FirstOrDefault(d => d.Id == _look.Outfit).Name}. This is {_look.Outfits.ToList().IndexOf(_look.Outfit) + 1} of {_look.Outfits.Count}, click the picture for the next one." : string.Empty;

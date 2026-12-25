@@ -20,6 +20,7 @@ public sealed class CollectionFiles
     private readonly List<(string Name, string? Slot, int? Set, bool On)> _shapes = new();
 
     private readonly Dictionary<(string Slot, int Race, int Id), int> _skeletons = new();
+    private readonly Dictionary<(string Slot, bool IsAccessory, int Set, int Variant), int> _materials = new();
 
     /// <summary>Mods whose files could not be read.</summary>
     public readonly List<string> Unread = new();
@@ -41,6 +42,10 @@ public sealed class CollectionFiles
     /// <param name="slot">As designs call it, such as "Body".</param>
     public ushort? PartsOn(string slot, bool isAccessory, int set, int variant)
         => _parts.TryGetValue((slot, isAccessory, set, variant), out var on) || _parts.TryGetValue((slot, isAccessory, set, AllVariants), out on) ? on : null;
+
+    /// <summary>Which version of its materials an item has, or null if no mod says so.</summary>
+    public int? MaterialOf(string slot, bool isAccessory, int set, int variant)
+        => _materials.TryGetValue((slot, isAccessory, set, variant), out var id) || _materials.TryGetValue((slot, isAccessory, set, AllVariants), out id) ? id : null;
 
     /// <summary>Whether a part with a name of its own is switched off.</summary>
     public bool IsPartOff(string attribute, string slot, int set)
@@ -172,7 +177,7 @@ public sealed class CollectionFiles
             switch (change.Value<string>("Type"))
             {
                 case "Imc" when what["Entry"] is JObject entry:
-                    AddParts(what, what.Value<int?>("Variant") ?? 0, entry.Value<int?>("AttributeMask") ?? 0x3FF);
+                    AddParts(what, what.Value<int?>("Variant") ?? 0, entry.Value<int?>("AttributeMask") ?? 0x3FF, entry.Value<int?>("MaterialId") ?? 0);
                     break;
                 case "Est" when what.Value<string>("Slot") is "Face" or "Hair":
                     AddSkeleton(what);
@@ -217,10 +222,11 @@ public sealed class CollectionFiles
         var mask = (group["DefaultEntry"] as JObject)?.Value<int?>("AttributeMask") ?? 0;
         foreach (var option in picked)
             mask ^= option.Value<int?>("AttributeMask") ?? 0;
-        AddParts(what, group.Value<bool?>("AllVariants") == true ? AllVariants : what.Value<int?>("Variant") ?? 0, mask);
+        AddParts(what, group.Value<bool?>("AllVariants") == true ? AllVariants : what.Value<int?>("Variant") ?? 0, mask, (group["DefaultEntry"] as JObject)?.Value<int?>("MaterialId") ?? 0);
     }
 
-    private void AddParts(JObject what, int variant, int mask)
+    /// <summary>Remembers which parts of an item are on, and which version of its materials it has.</summary>
+    private void AddParts(JObject what, int variant, int mask, int material)
     {
         var kind = what.Value<string>("ObjectType");
         if (kind is not ("Equipment" or "Accessory") || what.Value<string>("EquipSlot") is not { } slot)
@@ -230,6 +236,8 @@ public sealed class CollectionFiles
         // A mod with a higher priority already decided about all of them.
         if (variant == AllVariants || !_parts.ContainsKey((slot, accessory, set, AllVariants)))
             _parts.TryAdd((slot, accessory, set, variant), (ushort)(mask & 0x3FF));
+        if (material > 0 && (variant == AllVariants || !_materials.ContainsKey((slot, accessory, set, AllVariants))))
+            _materials.TryAdd((slot, accessory, set, variant), material);
     }
 
     private static void AddNamed(List<(string, string?, int?, bool)> list, JObject what, string name)
