@@ -47,6 +47,7 @@ public sealed class NeuroBoneEditor : IDalamudPlugin
             _services.GetService<CommandService>();
             _services.GetService<SyncHelperService>();
             _services.GetService<NeuroLinkLogin>();
+            _services.GetService<Features.GroundedFeet>();
 
             Logger.Information($"Neuro Bone Editor {VersionHelper.Version} ({ThisAssembly.Git.Commit}+{ThisAssembly.Git.Sha}) [FantasiaPlus] started");
 

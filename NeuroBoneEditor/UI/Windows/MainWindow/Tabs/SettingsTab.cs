@@ -33,6 +33,8 @@ public class SettingsTab : ITab<MainTabType>
     private readonly PcpService _pcpService;
     private readonly SyncHelperService _syncHelper;
     private readonly SyncHelperWindow _syncHelperWindow;
+    private readonly Features.GroundedFeet _feet;
+    private readonly PopupSystem _popups;
 
     public SettingsTab(
         IDalamudPluginInterface pluginInterface,
@@ -43,7 +45,9 @@ public class SettingsTab : ITab<MainTabType>
         NeuroChangeLog changeLog,
         PcpService pcpService,
         SyncHelperService syncHelper,
-        SyncHelperWindow syncHelperWindow)
+        SyncHelperWindow syncHelperWindow,
+        Features.GroundedFeet feet,
+        PopupSystem popups)
     {
         _pluginInterface = pluginInterface;
         _configuration = configuration;
@@ -54,6 +58,8 @@ public class SettingsTab : ITab<MainTabType>
         _pcpService = pcpService;
         _syncHelper = syncHelper;
         _syncHelperWindow = syncHelperWindow;
+        _feet = feet;
+        _popups = popups;
     }
 
     public ReadOnlySpan<byte> Label
@@ -80,6 +86,7 @@ public class SettingsTab : ITab<MainTabType>
             case SettingsPage.Advanced: DrawAdvancedSettings(); break;
             default:
                 DrawPower();
+                DrawFeet();
                 DrawWindow();
                 DrawUpdateHistory();
                 break;
@@ -124,6 +131,19 @@ public class SettingsTab : ITab<MainTabType>
         NeuroStyle.Note(_templateEditorManager.IsEditorActive ? "You are editing bones right now. Finish that first in the NeuroTemplates tab."
             : on ? "Click to turn all your body shapes off at once. Nothing is deleted."
             : "Your body shapes are not used now. Click to turn them on again.");
+    }
+
+    private void DrawFeet()
+    {
+        NeuroStyle.Section("Your feet", string.Empty, NeuroStyle.View);
+        var editor = _configuration.EditorConfiguration;
+        var changed = Setting("Feet always on the ground", "New, still being tested. Measures the shoes you wear and sets your height by itself, also with another body or sculpt. "
+          + "Needs Simple Heels, and is used in place of the height for shoes that you set there. Friends who sync with you and have Simple Heels see it too.",
+            editor.FeetOnGround, on => editor.FeetOnGround = on);
+        if (changed && editor.FeetOnGround)
+            _popups.ShowPopup(PopupSystem.Messages.FeetOnGround);
+        if (_feet.Status.Length > 0)
+            NeuroStyle.Note(_feet.Status);
     }
 
     private void DrawWhereProfilesShow()

@@ -102,6 +102,7 @@ public static class ServiceManagerBuilder
             .AddSingleton<LookModels>()
             .AddSingleton<NeuroLinkApplier>()
             .AddSingleton<NeuroLinkLogin>()
+            .AddSingleton<GroundedFeet>()
             .AddSingleton<NeuroLinkTab>()
             .AddSingleton<SculptPresetStore>()
             .AddSingleton<SculptLive>()

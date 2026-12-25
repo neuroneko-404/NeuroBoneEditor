@@ -23,6 +23,8 @@ public partial class PopupSystem
 
         public const string ClipboardDataNotLongTerm = "clipboard_data_not_longterm";
 
+        public const string FeetOnGround = "feet_on_ground";
+
         public const string PluginDisabledNonReleaseDalamud = "non_release_dalamud";
     }
 
@@ -41,6 +43,14 @@ public partial class PopupSystem
         RegisterPopup(Messages.IPCSuccessfullyExecuted, "IPC Executed", "Successfully executed.");
         RegisterPopup(Messages.IPCEnableProfileByIdDone, "IPC Executed", "Enable profile by ID has been called.");
         RegisterPopup(Messages.IPCDisableProfileByIdDone, "IPC Executed", "Disable profile by ID has been called.");
+
+        RegisterPopup(Messages.FeetOnGround, "Feet always on the ground",
+            "This works through Simple Heels, so that plugin has to be on.\n\n"
+          + "- Stand still on flat ground for a moment after you change shoes. Then they are measured.\n"
+          + "- It sets a temporary offset in Simple Heels. That is used in place of the heights you saved there. Those are not changed, and come back when you turn this off.\n"
+          + "- Friends see it too, if they sync with you and have Simple Heels.\n"
+          + "- Sitting, sleeping and emotes with their own height in Simple Heels keep that height.\n"
+          + "- Set a temporary offset yourself? Then this waits until you reset yours.", false, new Vector2(3.5f, 3.2f));
 
         RegisterPopup(Messages.TemplateEditorActiveWarning, "Bone Editing Active", "You need to stop bone editing before doing this action.");
         RegisterPopup(Messages.ClipboardDataUnsupported, "Unsupported Clipboard Data", "Clipboard data you are trying to use cannot be used in this version of Neuro Bone Editor.");

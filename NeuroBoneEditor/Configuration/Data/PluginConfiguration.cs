@@ -139,6 +139,9 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
 
         /// <summary>The ruler counts in feet and inches in place of centimeters.</summary>
         public bool RulerInInches { get; set; }
+
+        /// <summary>The soles of the player's own character always touch the ground, through Simple Heels.</summary>
+        public bool FeetOnGround { get; set; }
     }
 
     public EditorConfigurationEntries EditorConfiguration { get; set; } = new();
