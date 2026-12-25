@@ -11,6 +11,7 @@ public sealed class NeuroLinkApplier(
     NeuroPresetStore _store,
     NeuroLinkPlugins _plugins,
     NeuroLinkCamera _camera,
+    NeuroLinkIdle _idle,
     SculptPresetStore _sculpts,
     SculptLive _sculptLive,
     ActorManager _actors,
@@ -93,6 +94,7 @@ public sealed class NeuroLinkApplier(
         }
 
         AppliedAt = Environment.TickCount64;
+        _idle.Forget();
         _plugins.Refresh(player);
         FindWanted([preset]);
         var index = (int)player.ObjectIndex;
@@ -232,6 +234,7 @@ public sealed class NeuroLinkApplier(
         Step("Loci", preset.LociId != Guid.Empty, () => _plugins.ApplyLoci(preset.LociId,
             _store.Presets.Select(p => p.LociId).Where(id => id != Guid.Empty && id != preset.LociId).Distinct()));
 
+        Step("Idle", preset.Idle != null, () => _idle.Apply(preset.Idle!.Value));
         Step("Cammy", !string.IsNullOrEmpty(preset.CameraPreset), () => _camera.Apply(preset.CameraPreset));
 
         if (results.Count > 0)

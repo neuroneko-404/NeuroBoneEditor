@@ -52,6 +52,9 @@ public sealed class NeuroPreset
     public Guid SculptId { get; set; }
 
 
+    /// <summary>The standing idle to start in, from 0 to 6, or null to leave it as it is.</summary>
+    public int? Idle { get; set; }
+
     /// <summary>What could not be copied from another plugin.</summary>
     public string Note { get; set; } = string.Empty;
 
@@ -67,7 +70,7 @@ public sealed class NeuroPreset
     public int LinkCount
         => new[] { ProfileId, MoodleId, LociId, SculptId }.Count(id => id != Guid.Empty)
             + (CollectionId != Guid.Empty || !string.IsNullOrEmpty(WantedCollection) ? 1 : 0)
-            + (string.IsNullOrEmpty(TitleData) && string.IsNullOrEmpty(WantedTitle) ? 0 : 1) + (string.IsNullOrEmpty(CameraPreset) ? 0 : 1) + DesignIds.Count;
+            + (string.IsNullOrEmpty(TitleData) && string.IsNullOrEmpty(WantedTitle) ? 0 : 1) + (string.IsNullOrEmpty(CameraPreset) ? 0 : 1) + (Idle == null ? 0 : 1) + DesignIds.Count;
 
     public NeuroPreset Copy()
     {

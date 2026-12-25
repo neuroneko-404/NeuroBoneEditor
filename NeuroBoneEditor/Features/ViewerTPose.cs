@@ -52,6 +52,9 @@ public readonly record struct ViewerBoneEdit(Vector3 Translation, Quaternion Rot
 /// <param name="Straight">Whether arms, hands and legs are one straight line, also if the body shape bends them.</param>
 public sealed record ViewerPose(string Name, float ArmDegrees, float LegDegrees, string Help, bool Straight = false)
 {
+    /// <summary>Where every bone is, seen from the bone it hangs on, for a pose that comes from an animation. Then the angles are not used.</summary>
+    public IReadOnlyDictionary<string, Posing.BonePose>? Bones { get; init; }
+
     public static readonly ViewerPose T = new("T-pose", 0f, 30f, "Arms straight out, legs apart. Every part is easy to reach.");
     public static readonly ViewerPose A = new("A-pose", -45f, 8f, "Arms down at an angle, legs a little apart. Shoulders and armpits look the most natural, the way 3D models are made.");
     public static readonly ViewerPose Star = new("Star", 25f, 30f, "Like the Vitruvian Man: arms raised a little, legs wide apart. Good for the sides, armpits and inner legs.");
@@ -101,7 +104,10 @@ public static class ViewerTPose
                 continue;
 
             var fromParent = parents[i] >= 0 ? moved[parents[i]] : Matrix4x4.Identity;
-            moved[i] = fromParent * LimbTurn(nodes, byName, i, fromParent, pose);
+            if (pose.Bones?.TryGetValue(nodes[i].Name, out var place) == true && Matrix4x4.Invert(nodes[i].Rest, out var back))
+                moved[i] = back * place.ToMatrix() * (parents[i] >= 0 ? nodes[parents[i]].Rest * moved[parents[i]] : Matrix4x4.Identity);
+            else
+                moved[i] = fromParent * LimbTurn(nodes, byName, i, fromParent, pose);
             Split(nodes[i].Rest * moved[i], out scales[i], out rotations[i], out positions[i]);
         }
 
@@ -132,7 +138,7 @@ public static class ViewerTPose
     // Arms go out to the sides at the angle of the pose; legs are turned outwards from the hip.
     private static Matrix4x4 LimbTurn(List<BoneNode> nodes, Dictionary<string, int> byName, int index, in Matrix4x4 fromParent, ViewerPose pose)
     {
-        if (pose == ViewerPose.AsMade)
+        if (pose == ViewerPose.AsMade || pose.Bones != null)
             return Matrix4x4.Identity;
 
         var name = nodes[index].Name;

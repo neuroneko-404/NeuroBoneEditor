@@ -100,6 +100,7 @@ public static class ServiceManagerBuilder
             .AddSingleton<NeuroPresetStore>()
             .AddSingleton<NeuroLinkPlugins>()
             .AddSingleton<NeuroLinkCamera>()
+            .AddSingleton<NeuroLinkIdle>()
             .AddSingleton<LookModels>()
             .AddSingleton<NeuroLinkApplier>()
             .AddSingleton<NeuroLinkLogin>()

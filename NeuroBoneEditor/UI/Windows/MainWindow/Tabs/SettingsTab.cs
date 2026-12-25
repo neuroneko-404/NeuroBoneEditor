@@ -2,6 +2,7 @@ using NeuroBoneEditor.Armatures.Services;
 using NeuroBoneEditor.Configuration.Data;
 using NeuroBoneEditor.Core.Helpers;
 using NeuroBoneEditor.Core.Services;
+using NeuroBoneEditor.Features;
 using NeuroBoneEditor.Templates;
 using NeuroBoneEditor.UI.Windows.Controls;
 using Dalamud.Interface;
@@ -35,6 +36,8 @@ public class SettingsTab : ITab<MainTabType>
     private readonly SyncHelperWindow _syncHelperWindow;
     private readonly Features.GroundedFeet _feet;
     private readonly PopupSystem _popups;
+    private readonly Templates.BoneEditorPanel _body;
+    private readonly Features.LookModels _look;
 
     public SettingsTab(
         IDalamudPluginInterface pluginInterface,
@@ -47,7 +50,9 @@ public class SettingsTab : ITab<MainTabType>
         SyncHelperService syncHelper,
         SyncHelperWindow syncHelperWindow,
         Features.GroundedFeet feet,
-        PopupSystem popups)
+        PopupSystem popups,
+        Templates.BoneEditorPanel body,
+        Features.LookModels look)
     {
         _pluginInterface = pluginInterface;
         _configuration = configuration;
@@ -60,6 +65,8 @@ public class SettingsTab : ITab<MainTabType>
         _syncHelperWindow = syncHelperWindow;
         _feet = feet;
         _popups = popups;
+        _body = body;
+        _look = look;
     }
 
     public ReadOnlySpan<byte> Label
@@ -155,6 +162,45 @@ public class SettingsTab : ITab<MainTabType>
         Setting("Show it in full color", "The real textures of your mods, with your skin, hair, eyes, dyes and advanced dyes. Off: a grey body, which loads quicker and takes less memory.",
             editor.LookInColor, on => editor.LookInColor = on, NeuroNews.IsNew(NeuroNews.LookInColor));
         NeuroNews.Seen(_configuration, NeuroNews.LookInColor);
+        if (editor.LookInColor)
+            Setting("Full detail", "Textures as large as they are in the mod, so small prints and skin stay sharp when you zoom in. It loads slower and can take 2 GB of memory while you look at it.",
+                editor.LookInFullDetail, on => editor.LookInFullDetail = on);
+        DrawStance(editor);
+        Setting("Circle and square", "The two shapes of the Vitruvian Man behind the body. Off: only the body, a little larger.", editor.LookCircle, on => editor.LookCircle = on);
+        _body.DrawLookClothes(_look);
+    }
+
+    private static readonly (LookStance Stance, string Name, string Help)[] Stances =
+    [
+        (LookStance.TakeTurns, "Straight and spread take turns", "Another one for every preset."),
+        (LookStance.Straight, "Vitruvian Man, straight", "Arms straight out and feet together."),
+        (LookStance.Spread, "Vitruvian Man, spread", "Arms up and feet spread."),
+        (LookStance.Idle, "Their idle", "The idle you picked in the preset, also if it comes from a mod in its collection. Without one it is the idle you have now."),
+        (LookStance.A, ViewerPose.A.Name, ViewerPose.A.Help),
+        (LookStance.T, ViewerPose.T.Name, ViewerPose.T.Help),
+        (LookStance.Star, ViewerPose.Star.Name, ViewerPose.Star.Help),
+        (LookStance.Together, ViewerPose.Together.Name, ViewerPose.Together.Help),
+    ];
+
+    /// <summary>The list with ways to stand in the preview of NeuroLink.</summary>
+    private void DrawStance(PluginConfiguration.EditorConfigurationEntries editor)
+    {
+        NeuroStyle.Note("How the body stands");
+        Im.Item.SetNextWidth(NeuroStyle.RoomFor(30, 220f));
+        using var combo = Im.Combo.Begin("##lookStance"u8, $"{Stances.FirstOrDefault(s => s.Stance == editor.LookStance).Name ?? Stances[0].Name}");
+        if (!combo)
+            return;
+
+        foreach (var (stance, name, help) in Stances)
+        {
+            if (Im.Selectable($"{name}", stance == editor.LookStance))
+            {
+                editor.LookStance = stance;
+                _configuration.Save();
+            }
+
+            CtrlHelper.AddHoverText(help);
+        }
     }
 
     private void DrawWhereProfilesShow()

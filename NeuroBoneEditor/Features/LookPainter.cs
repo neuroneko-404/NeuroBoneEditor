@@ -18,10 +18,13 @@ namespace NeuroBoneEditor.Features;
 /// <param name="race">Race code of the look, such as 801.</param>
 /// <param name="hasOtherBody">Some clans, such as Xaela, have a skin of their own.</param>
 /// <param name="colors">Skin, hair, eyes and dyes.</param>
-public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race, bool hasOtherBody, LookColors colors, bool isWet)
+/// <param name="isFull">Textures as large as they are, up to 4096. That can take more than a gigabyte.</param>
+public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race, bool hasOtherBody, LookColors colors, bool isWet, bool isFull = false)
 {
-    // Larger textures take a lot of memory, and are not seen in a picture of this size.
-    private const int MaxSize = 2048;
+    // How large the textures may be, and until how much memory in total. What comes after that gets the next smaller size.
+    private static readonly (int Size, long Limit)[] Normal = [(2048, 450L << 20), (1024, 560L << 20)];
+    private static readonly (int Size, long Limit)[] Full = [(4096, 1400L << 20), (2048, 1700L << 20), (1024, 1900L << 20)];
+    private const int SmallestSize = 512;
 
     // The pattern that moves over a surface, such as on animated lenses.
     private const uint MovingSampler = 0xFEA0F3D2;
@@ -29,10 +32,6 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
     // From how much there has to be something at all, and whether a material can be see-through.
     private const uint LeastAlpha = 0x29AC0223;
     private const uint SeeThroughFlag = 0x10;
-    private const int SmallSize = 1024;
-    private const int SmallestSize = 512;
-    private const long MostForLarge = 190L << 20;
-    private const long MostMemory = 280L << 20;
     private long _used;
 
     private readonly Lazy<StmFile<DyePack>?> _dyes = new(() => Dyes<DyePack>(read(DyePack.DefaultStmPath)));
@@ -62,7 +61,7 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
         // The same material on several pieces is only mixed once. Two paints for eyes: the right one and the left one.
         var done = new System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<Paint[]?>>();
         var found = new Paint[]?[work.Count];
-        Parallel.For(0, work.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(4, Paint.Workers) }, i =>
+        Parallel.For(0, work.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(isFull ? 2 : 4, Paint.Workers) }, i =>
         {
             var (model, mesh, name) = work[i];
             var number = model.Part.MaterialNumbers.GetValueOrDefault(mesh);
@@ -149,7 +148,7 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
         // Asked for beforehand, as several materials are mixed at the same time.
         var files = material.Textures.Select(t => read(t.Path)).Where(f => f is { Length: > 80 }).ToList();
         var most = SmallestSize;
-        foreach (var (size, limit) in ((int, long)[])[(MaxSize, MostForLarge), (SmallSize, MostMemory)])
+        foreach (var (size, limit) in isFull ? Full : Normal)
         {
             var needed = 11L * files.Select(f => Math.Min((int)BitConverter.ToUInt16(f!, 8), size)).DefaultIfEmpty(0).Max()
                 * files.Select(f => Math.Min((int)BitConverter.ToUInt16(f!, 10), size)).DefaultIfEmpty(0).Max();

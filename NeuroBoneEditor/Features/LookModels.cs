@@ -163,6 +163,34 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
     /// <summary>Whether to show the look with its real colors and textures, or grey.</summary>
     public bool InColor { get; set; }
 
+    /// <summary>Whether to use textures as large as they are in the mod.</summary>
+    public bool InFullDetail { get; set; }
+
+    /// <summary>Somebody still uses the models, so they stay. <see cref="Update"/> does this too.</summary>
+    public void Keep()
+        => Interlocked.Exchange(ref _usedAt, Environment.TickCount64);
+
+    /// <summary>The standing idle to show the look in, or null if it is not needed.</summary>
+    public int? Idle
+    {
+        get => _idle;
+        set
+        {
+            if (_idle != value)
+                (_idle, _nextLook) = (value, 0);
+        }
+    }
+
+    private int? _idle;
+
+    /// <summary>How the look stands in <see cref="Idle"/>, or null if that is not known yet or can not be shown.</summary>
+    public ViewerPose? IdlePose
+        => _idlePose;
+
+    private volatile ViewerPose? _idlePose;
+    private volatile string _idleNote = string.Empty;
+    private (string Key, ViewerPose? Pose) _idleRead = (string.Empty, null);
+
     private long _usedAt;
     private Timer? _cleaner;
 
@@ -187,7 +215,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
     /// <param name="Mods">The mods of the collection that are on, or null if Penumbra did not say.</param>
     private sealed record Question(Guid Preset, IReadOnlyList<(Guid Id, JObject? Design)> Designs, Guid Collection, string ModFolder, List<ModChoice>? Mods, List<string> Worn, ushort Index, ushort Race, ushort RaceNow,
         Dictionary<string, string> BoneParents, Dictionary<string, uint> ShownNow, ushort FaceParts, bool HasModsOfDesigns,
-        List<string> WornMaterials, WornColors WornColors, bool InColor);
+        List<string> WornMaterials, WornColors WornColors, bool InColor, bool InFullDetail, int? Idle);
 
     /// <summary>The models to show, by slot, with the number and version of the item, so its parts can be looked up.</summary>
     /// <param name="FaceParts">Which switchable parts of the face are on, one bit for each.</param>
@@ -205,6 +233,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
         {
             (_preset, _parts, _bones, _loaded, _status, _note, _nextLook) = (preset.Id, [], null, string.Empty, "Loading this look...", string.Empty, 0);
             (_outfits, Outfit) = ([], Guid.Empty);
+            (_idlePose, _idleNote) = (null, string.Empty);
         }
 
         var now = Environment.TickCount64;
@@ -267,7 +296,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
         _sculptNote = sculpted ? "The sculpt is not in this picture." : string.Empty;
         return new Question(preset.Id, designs, collection, new global::Penumbra.Api.IpcSubscribers.GetModDirectory(pi).Invoke(), mods, worn, index, RaceOf(designs.Select(d => d.Design), race), race, parents,
             BoneSkeletonReader.ShownParts(address), BoneSkeletonReader.FaceParts(address), fromDesigns, materials,
-            InColor ? BoneSkeletonReader.ColorsOf(address) : new WornColors([], []), InColor);
+            InColor ? BoneSkeletonReader.ColorsOf(address) : new WornColors([], []), InColor, InFullDetail, _idle);
     }
 
     /// <summary>Works out which models the preset would show, and loads them. Runs in the background.</summary>
@@ -291,6 +320,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
                     parents.TryAdd(bone.Name, bones[bone.Parent].Name);
             }
 
+            FindIdle(question, race, Resolve);
             var look = Dress(question.Designs.Select(d => d.Design), question.Worn, race, Resolve, question.RaceNow, question.FaceParts);
 
             // Where Penumbra knows the answer itself, it has the last word. It does not know what the designs would change.
@@ -302,7 +332,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
                 files[path] = file;
             }
 
-            var notes = look.Notes.Append(_sculptNote);
+            var notes = look.Notes.Append(_sculptNote).Append(_idleNote);
             if (question.Mods == null)
                 notes = notes.Prepend("Penumbra did not tell which mods are on.");
             var isBody = look.Models.Where(m => m.Key.StartsWith("body ", StringComparison.Ordinal)).Select(m => m.Value).ToHashSet();
@@ -340,7 +370,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
                 try
                 {
                     var colors = LookColors.Of(question.Designs.Select(d => d.Design), question.WornColors, data.GetFile("chara/xls/charamake/human.cmp")?.Data);
-                    var painter = new LookPainter(path => Read(path, path), race, HasOtherBody(question, race), colors, IsWet(question));
+                    var painter = new LookPainter(path => Read(path, path), race, HasOtherBody(question, race), colors, IsWet(question), question.InFullDetail);
                     painter.PaintAll(ModelsToPaint(parts, look, collection, question.RaceNow == race ? question.WornMaterials : []));
                     if (!painter.Missing.IsEmpty)
                         logger.Debug($"NeuroLink preview: no colors for {string.Join(", ", painter.Missing.Distinct())}");
@@ -400,7 +430,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
         if (!question.InColor)
             return "grey";
 
-        var text = new StringBuilder(Convert.ToHexString(question.WornColors.Customize)).AppendJoin(',', question.WornColors.Stains).AppendJoin(',', question.WornMaterials.Order(StringComparer.Ordinal));
+        var text = new StringBuilder(question.InFullDetail ? "full" : "").Append(Convert.ToHexString(question.WornColors.Customize)).AppendJoin(',', question.WornColors.Stains).AppendJoin(',', question.WornMaterials.Order(StringComparer.Ordinal));
         foreach (var (_, design) in question.Designs)
             text.Append(design?["Customize"]).Append(design?["Parameters"]).Append(design?["Materials"]).Append(design?["Equipment"]);
         return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
@@ -497,13 +527,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
             return read.Bones;
 
         // Of a mod if it has one. If that can not be read, the one of the game.
-        var bones = RaceSkeleton.Nodes(path =>
-        {
-            var file = resolve(path);
-            if (Path.IsPathRooted(file) && File.Exists(file) && File.ReadAllBytes(file) is var bytes && (!path.EndsWith(".sklb", StringComparison.Ordinal) || RaceSkeleton.Read(bytes) != null))
-                return bytes;
-            return data.FileExists(path) ? data.GetFile(path)?.Data : null;
-        }, question.Race, face, hair, (slot, id) => collection.SkeletonOf(slot, question.Race, id));
+        var bones = RaceSkeleton.Nodes(path => SkeletonFile(path, resolve), question.Race, face, hair, (slot, id) => collection.SkeletonOf(slot, question.Race, id));
         _bonesRead = (key, bones);
         return bones;
     }
@@ -528,6 +552,51 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
         if (files.Unread.Count > 0)
             logger.Debug($"NeuroLink preview: could not read {string.Join(", ", files.Unread)}");
         return files;
+    }
+
+    /// <summary>A skeleton file of a mod, if it can be read. Otherwise the one of the game. Also for the tables that say which skeleton to use.</summary>
+    private byte[]? SkeletonFile(string path, Func<string, string> resolve)
+    {
+        var file = resolve(path);
+        if (Path.IsPathRooted(file) && File.Exists(file) && File.ReadAllBytes(file) is var bytes && (!path.EndsWith(".sklb", StringComparison.Ordinal) || RaceSkeleton.Read(bytes) != null))
+            return bytes;
+        return data.FileExists(path) ? data.GetFile(path)?.Data : null;
+    }
+
+    /// <summary>Reads the idle that is asked for, of a mod in the collection or of the game. Only when it is another one than before.</summary>
+    private void FindIdle(Question question, ushort race, Func<string, string> resolve)
+    {
+        if (question.Idle is not { } idle)
+        {
+            (_idlePose, _idleNote) = (null, string.Empty);
+            return;
+        }
+
+        var (from, path, file) = Features.IdlePose.Paths(race, idle).Select(p => (p.Race, p.Path, File: resolve(p.Path)))
+            .FirstOrDefault(p => Path.IsPathRooted(p.File) ? File.Exists(p.File) : data.FileExists(p.File));
+        var skeleton = $"chara/human/c{race:D4}/skeleton/base/b0001/skl_c{race:D4}b0001.sklb";
+        var key = $"{file}|{(Path.IsPathRooted(file ?? string.Empty) ? File.GetLastWriteTimeUtc(file!).Ticks : 0)}|{race}|{resolve(skeleton)}";
+        if (_idleRead.Key != key)
+        {
+            ViewerPose? pose = null;
+            try
+            {
+                var pap = file == null ? null : Path.IsPathRooted(file) ? File.ReadAllBytes(file) : data.GetFile(file)?.Data;
+                if (pap != null && SkeletonFile(skeleton, resolve) is { } sklb
+                 && framework.RunOnFrameworkThread(() => Features.IdlePose.Read(pap, sklb, from == race, pi.ConfigDirectory.FullName)).GetAwaiter().GetResult() is { } bones)
+                    pose = new ViewerPose(Features.IdlePose.NameOf(idle), 0f, 0f, string.Empty) { Bones = bones };
+            }
+            catch (Exception ex)
+            {
+                logger.Error($"Reading idle {idle} for a NeuroLink preset failed: {ex}");
+            }
+
+            logger.Information($"NeuroLink preview: idle {idle} of c{from:D4} for c{race:D4} {(pose == null ? "can not be shown" : "is shown")}, from {(Path.IsPathRooted(file ?? string.Empty) ? "a mod" : "the game")}.");
+            _idleRead = (key, pose);
+        }
+
+        if (question.Preset == _preset)
+            (_idlePose, _idleNote) = (_idleRead.Pose, _idleRead.Pose == null ? $"Idle {idle} can not be shown here, so the body stands in the A-pose." : string.Empty);
     }
 
     /// <summary>What Penumbra makes of the paths. Nothing if no character uses the collection now.</summary>

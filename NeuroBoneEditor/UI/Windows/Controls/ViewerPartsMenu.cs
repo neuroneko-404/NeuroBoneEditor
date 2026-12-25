@@ -71,6 +71,10 @@ public sealed class ViewerPartsMenu
         return parts.Where(p => IsShown(p, parts)).Select(p => (p, now.TrianglesOf(p)));
     }
 
+    /// <summary>Nothing is pointed at any more.</summary>
+    public void Unlight()
+        => _lit = null;
+
     private bool IsOn(ViewerModelPart part)
         => !_groupsOff.Contains(part.Group) && !_off.Contains(new Spot(part.Group, part.Label));
 
@@ -177,7 +181,7 @@ public sealed class ViewerPartsMenu
         using var combo = Im.Combo.Begin("##viewerParts"u8, (_onlyClothes ? "Show / hide clothes" : "Show / hide") + (off == 0 ? string.Empty : $" ({off} off)"), ComboFlags.HeightLargest);
         if (!combo)
         {
-            CtrlHelper.AddHoverText(_onlyClothes ? "Take clothes off or put them back on, here in the picture.\nPoint at a name and that piece lights up pink.\nNothing changes in the game." : "Hide ears, horns, hair and more, or show your clothes, here in the view.\nPoint at a name and that part lights up pink.\nNothing changes in the game.");
+            CtrlHelper.AddHoverText(_onlyClothes ? "Take clothes off or put them back on in the NeuroLink preview.\nThese are the clothes of the preset you looked at last.\nNothing changes in the game." : "Hide ears, horns, hair and more, or show your clothes, here in the view.\nPoint at a name and that part lights up pink.\nNothing changes in the game.");
             return;
         }
 
@@ -331,7 +335,8 @@ public sealed class ViewerPartsMenu
 
         if (Im.Item.Hovered() && shown)
             _lit = spot;
-        CtrlHelper.AddHoverText($"Show or hide this piece here in the view.\nNothing changes in the game.\n\nNot sure which one it is? Point at it and look for the pink piece.\nName in the file: {file}");
+        CtrlHelper.AddHoverText("Show or hide this piece here in the view.\nNothing changes in the game.\n\n"
+          + (_onlyClothes ? string.Empty : "Not sure which one it is? Point at it and look for the pink piece.\n") + $"Name in the file: {file}");
     }
 
     private static string Numbered(Dictionary<string, int> used, string name)

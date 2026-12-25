@@ -147,6 +147,15 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
         /// <summary>The preview of NeuroLink shows the real colors and textures, and not a grey body.</summary>
         public bool LookInColor { get; set; } = true;
 
+        /// <summary>The preview of NeuroLink uses the largest textures there are, which takes a lot of memory.</summary>
+        public bool LookInFullDetail { get; set; }
+
+        /// <summary>How the body stands in the preview of NeuroLink.</summary>
+        public LookStance LookStance { get; set; } = LookStance.TakeTurns;
+
+        /// <summary>Whether the circle and square are behind the body in the preview of NeuroLink.</summary>
+        public bool LookCircle { get; set; } = true;
+
         /// <summary>The soles of the player's own character always touch the ground, through Simple Heels.</summary>
         public bool FeetOnGround { get; set; }
     }

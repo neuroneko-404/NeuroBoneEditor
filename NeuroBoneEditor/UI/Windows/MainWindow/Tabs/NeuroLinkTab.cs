@@ -280,6 +280,8 @@ public partial class NeuroLinkTab : ITab<MainTabType>
         Im.Line.Same();
         using var group = Im.Group();
         _look.InColor = _configuration.EditorConfiguration.LookInColor;
+        _look.InFullDetail = _look.InColor && _configuration.EditorConfiguration.LookInFullDetail;
+        _look.Idle = _configuration.EditorConfiguration.LookStance == Configuration.Data.LookStance.Idle ? preset.Idle ?? NeuroLinkIdle.Now : null;
         _look.Update(preset, _objectTable.LocalPlayer?.Address ?? 0);
         var profile = _profileManager.Profiles.FirstOrDefault(p => p.UniqueId == preset.ProfileId);
         var outfit = _look.Outfits.Count > 0 ? $"Outfit: {_designs.FirstOrDefault(d => d.Id == _look.Outfit).Name}. This is {_look.Outfits.ToList().IndexOf(_look.Outfit) + 1} of {_look.Outfits.Count}, click the picture for the next one." : string.Empty;
@@ -344,6 +346,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
     {
         NeuroStyle.Section("Extras", string.Empty, NeuroStyle.Choice);
         var off = new List<string>();
+        DrawIdle(preset);
         var title = preset.TitleData ?? string.Empty;
         if (_plugins.TitleNote == NeuroLinkPlugins.NotLoaded && title.Length == 0 && preset.WantedTitle.Length == 0)
             off.Add("Honorific (titles)");
@@ -383,6 +386,21 @@ public partial class NeuroLinkTab : ITab<MainTabType>
 
         if (off.Count > 0)
             NeuroStyle.Note($"{(off.Count == 4 ? "Turn on one of these plugins to use it here" : "Also possible, if you turn that plugin on")}: {string.Join(", ", off)}.");
+    }
+
+    // The lists work with IDs, so every idle gets one of its own.
+    private static readonly IReadOnlyList<(Guid Id, string Name)> Idles
+        = Enumerable.Range(0, Features.IdlePose.Last + 1).Select(i => (new Guid(i + 1, 0, 0, new byte[8]), Features.IdlePose.NameOf(i))).ToList();
+
+    /// <summary>The way of standing that the preset starts with.</summary>
+    private void DrawIdle(NeuroPreset preset)
+    {
+        var now = preset.Idle is { } idle ? Idles.ElementAtOrDefault(idle).Id : Guid.Empty;
+        if (!DrawLink("Idle", "How you stand, the same as with /cpose", NeuroStyle.View, Idles, now, out var picked))
+            return;
+
+        preset.Idle = picked == Guid.Empty ? null : Idles.Select(i => i.Id).ToList().IndexOf(picked);
+        _store.Save();
     }
 
     /// <summary>The designs in the order they are put on, and a list below them to add one more.</summary>

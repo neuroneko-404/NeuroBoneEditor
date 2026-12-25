@@ -1,3 +1,4 @@
+using NeuroBoneEditor.Configuration.Data;
 using NeuroBoneEditor.Core.Data;
 using NeuroBoneEditor.Core.Extensions;
 using NeuroBoneEditor.Features;
@@ -85,7 +86,7 @@ public partial class BoneEditorPanel
 
     /// <summary>Which figure of the drawing is bright. The arms and legs of the other one are faint behind the body.</summary>
     private bool SpreadInFront
-        => _look != null ? _lookSpread : _configuration.EditorConfiguration.SpreadInFront;
+        => _look != null ? _configuration.EditorConfiguration.LookStance switch { LookStance.Straight => false, LookStance.Spread => true, _ => _lookSpread } : _configuration.EditorConfiguration.SpreadInFront;
 
     private (Guid Preset, Guid Outfit) _frontOf;
 
@@ -162,7 +163,7 @@ public partial class BoneEditorPanel
         var scale = ImGuiHelpers.GlobalScale;
         var available = Im.ContentRegion.Available;
         var width = MathF.Max(160f * scale, available.X);
-        var size = new Vector2(width, MathF.Max(260f * scale, available.Y - (_look == null ? 0f : Im.Style.FrameHeight + Im.Style.ItemSpacing.Y)));
+        var size = new Vector2(width, MathF.Max(260f * scale, available.Y));
         var pad = 10f * scale;
         var textLeft = RulerShown ? BodyGuide.RulerWidth : 0f;
         _belowHeight = below.Length == 0 ? 0f : Im.Font.CalculateSize(below, true, width - textLeft - 2f * pad).Y + 1.5f * pad + (RulerShown ? BodyGuide.RulerHeight : 0f);
@@ -190,7 +191,7 @@ public partial class BoneEditorPanel
                 _pressMoved = activated ? 0f : _pressMoved + delta.Length();
                 MoveCamera(activated ? Vector2.Zero : delta, hovered, activated);
                 clicked = pressed && !_viewDragging && hovered && _pressMoved < 5f * scale;
-                if (_look is { Parts.Count: > 0 } || FrameShown)
+                if (_look is { Parts.Count: > 0 } && CircleShown || FrameShown)
                     DrawLookFrame(min, size);
             }
 
@@ -210,9 +211,22 @@ public partial class BoneEditorPanel
             }
         }
 
-        if (_look != null)
-            _lookMenu.Draw(_configuration, _look.Parts, MathF.Min(width, NeuroStyle.RoomFor(22, 200f)));
         return clicked;
+    }
+
+    /// <summary>The clothes to show or hide in the picture of NeuroLink. It is in the settings, so the picture has all the room.</summary>
+    public void DrawLookClothes(LookModels look)
+    {
+        if (look.Parts.Count == 0)
+        {
+            NeuroStyle.Note("Open a preset in NeuroLink first. Then you can hide pieces of its clothes here.");
+            return;
+        }
+
+        look.Keep();
+        _lookMenu.Draw(_configuration, look.Parts, MathF.Min(Im.ContentRegion.Available.X, NeuroStyle.RoomFor(22, 200f)));
+        // There is no picture here in which it could light up.
+        _lookMenu.Unlight();
     }
 
     /// <summary>How high the top of the head is, without ears, horns and hair.</summary>
@@ -237,6 +251,8 @@ public partial class BoneEditorPanel
         hash.Add(_lookId);
         hash.Add(crown);
         hash.Add(SpreadInFront);
+        hash.Add(LookStanding);
+        hash.Add(CircleShown);
         var soles = Soles();
         hash.Add(soles);
         foreach (var node in _viewNodes)
@@ -256,13 +272,16 @@ public partial class BoneEditorPanel
         // While you edit, the view stays where you put it.
         if (_look != null)
             _viewFramedPart = -1;
-        (_lookPose, _otherLimbs) = (ViewerPose.A, null);
-        if (_lookFrame is not { } frame)
+        (_lookPose, _otherLimbs) = (LookStanding ?? ViewerPose.A, null);
+        if (_lookFrame is not { } frame || LookStanding != null)
             return;
 
         // As on the drawing: straight arms go with closed legs in the square, raised arms with spread legs in the circle.
         var spread = SpreadInFront;
         _lookPose = frame.Pose(spread, spread);
+        if (!CircleShown)
+            return;
+
         var others = _viewNodes.ToList();
         ViewerTPose.Apply(others, _viewEdits, frame.Pose(!spread, !spread));
         _otherLimbs = new Dictionary<string, Matrix4x4>();
@@ -272,6 +291,22 @@ public partial class BoneEditorPanel
                 _otherLimbs.TryAdd(node.Name, node.Skin);
         }
     }
+
+    /// <summary>How the look stands, or null for one of the two figures of the drawing.</summary>
+    private ViewerPose? LookStanding
+        => _look == null ? null : _configuration.EditorConfiguration.LookStance switch
+        {
+            LookStance.Idle     => _look.IdlePose ?? ViewerPose.A,
+            LookStance.A        => ViewerPose.A,
+            LookStance.T        => ViewerPose.T,
+            LookStance.Star     => ViewerPose.Star,
+            LookStance.Together => ViewerPose.Together,
+            _                   => null,
+        };
+
+    /// <summary>Whether the circle and square are behind the body. That is a choice for NeuroLink, and a tick at the poses in the bone editor.</summary>
+    private bool CircleShown
+        => _look == null || _configuration.EditorConfiguration.LookCircle;
 
     /// <summary>Whether your own body stands in the circle and square now.</summary>
     private bool FrameShown
@@ -334,7 +369,7 @@ public partial class BoneEditorPanel
         // The bones end at the eyes and ankles, so there is some room for the head and feet.
         var room = high - low + new Vector3(0.15f, 0.30f, 0f);
         _viewCenter = (low + high) * 0.5f + new Vector3(0f, 0.06f, 0f);
-        if ((_look != null || FrameShown) && _lookFrame is { } frame)
+        if ((_look != null && CircleShown || FrameShown) && _lookFrame is { } frame)
         {
             var around = new Vector3(frame.Radius, frame.Radius, 0f);
             low = Vector3.Min(frame.CircleMiddle - around, frame.SquareLow);
