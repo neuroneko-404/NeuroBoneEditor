@@ -59,7 +59,7 @@ public partial class MainWindow
     {
         foreach (var (page, entry) in Pages)
         {
-            if (Shows(page) && DrawMenuRow($"page{page}", entry, _page == page, narrow, 0f))
+            if (Shows(page) && DrawMenuRow($"page{page}", entry, _page == page, narrow, 0f, NeuroNews.HasDot(_configuration, page)))
                 _page = page;
         }
 
@@ -70,7 +70,7 @@ public partial class MainWindow
         DrawNow(narrow, bottom);
         if (bottom > Im.Cursor.Y)
             Im.Cursor.Y = bottom;
-        if (DrawMenuRow("settings", SettingsEntry, false, narrow, 0f))
+        if (DrawMenuRow("settings", SettingsEntry, false, narrow, 0f, NeuroNews.HasDot(_configuration, MainTabType.Settings)))
             _page = MainTabType.Settings;
         if (open)
             DrawSettingsPages(narrow);
@@ -84,7 +84,7 @@ public partial class MainWindow
         var top = Im.Cursor.ScreenPosition;
         foreach (var (page, entry) in SettingsPages)
         {
-            if (DrawMenuRow($"settings{page}", entry, settings.Page == page, narrow, narrow ? 0f : SubIndent))
+            if (DrawMenuRow($"settings{page}", entry, settings.Page == page, narrow, narrow ? 0f : SubIndent, NeuroNews.HasDot(_configuration, MainTabType.Settings, page)))
                 settings.Page = page;
         }
 
@@ -111,7 +111,7 @@ public partial class MainWindow
         _configuration.Save();
     }
 
-    private static bool DrawMenuRow(string id, Entry entry, bool open, bool narrow, float indent)
+    private static bool DrawMenuRow(string id, Entry entry, bool open, bool narrow, float indent, bool dot = false)
     {
         var scale = ImGuiHelpers.GlobalScale;
         Im.Cursor.X += indent;
@@ -127,6 +127,8 @@ public partial class MainWindow
         if (open)
             dl.Shape.RectangleFilled(start + new Vector2(0f, 6f * scale), start + new Vector2(3f * scale, size.Y - 6f * scale), NeuroList.Paint(entry.Color), 2f * scale);
         NeuroList.Icon(entry.Icon, start + new Vector2(narrow ? size.X * 0.5f : 22f * scale, size.Y * 0.5f), entry.Color);
+        if (dot)
+            dl.Shape.CircleFilled(start + new Vector2((narrow ? size.X * 0.5f : 22f * scale) + 9f * scale, size.Y * 0.5f - 8f * scale), 3.5f * scale, NeuroList.Paint(NeuroStyle.Peach));
         if (!narrow)
             dl.Text(start + new Vector2(42f * scale, MathF.Round((size.Y - Im.Style.TextHeight) * 0.5f)), NeuroList.Paint(open ? NeuroStyle.Bright : Quiet), entry.Name);
         return clicked;

@@ -94,9 +94,9 @@ public class SettingsTab : ITab<MainTabType>
     }
 
     /// <summary>A switch with its explanation, so nobody has to look for it.</summary>
-    private bool Setting(string name, string explanation, bool on, Action<bool> set)
+    private bool Setting(string name, string explanation, bool on, Action<bool> set, bool isNew = false)
     {
-        var changed = NeuroStyle.Switch(name, explanation, ref on);
+        var changed = NeuroStyle.Switch(name, explanation, ref on, isNew);
         if (changed)
         {
             set(on);
@@ -137,9 +137,10 @@ public class SettingsTab : ITab<MainTabType>
     {
         NeuroStyle.Section("Your feet", string.Empty, NeuroStyle.View);
         var editor = _configuration.EditorConfiguration;
-        var changed = Setting("Feet always on the ground", "New, still being tested. Measures the shoes you wear and sets your height by itself, also with another body or sculpt. "
+        var changed = Setting("Feet always on the ground", "Still being tested. Measures the shoes you wear and sets your height by itself, also with another body or sculpt. "
           + "Needs Simple Heels, and is used in place of the height for shoes that you set there. Friends who sync with you and have Simple Heels see it too.",
-            editor.FeetOnGround, on => editor.FeetOnGround = on);
+            editor.FeetOnGround, on => editor.FeetOnGround = on, NeuroNews.IsNew(NeuroNews.FeetOnGround));
+        NeuroNews.Seen(_configuration, NeuroNews.FeetOnGround);
         if (changed && editor.FeetOnGround)
             _popups.ShowPopup(PopupSystem.Messages.FeetOnGround);
         if (_feet.Status.Length > 0)

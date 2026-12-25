@@ -83,6 +83,9 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
 
         public List<string> ViewedMessageWindows { get; set; } = new();
 
+        /// <summary>New functions that were on the screen once, so the menu has no dot for them any more.</summary>
+        public HashSet<string> SeenNews { get; set; } = new();
+
         /// <summary>The parts of a page that are folded away.</summary>
         public HashSet<string> FoldedSections { get; set; } = new();
 
