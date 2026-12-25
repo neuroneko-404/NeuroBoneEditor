@@ -125,7 +125,18 @@ public partial class BoneEditorPanel
         var ready = false;
         try
         {
-            ready = address != 0 && BoneSkeletonReader.Read(address, _viewNodes);
+            // A preset for another race stands on the bones of that race.
+            if (_look?.Bones is { } bones)
+            {
+                _viewNodes.Clear();
+                _viewNodes.AddRange(bones);
+                ready = address != 0;
+            }
+            else
+            {
+                ready = address != 0 && BoneSkeletonReader.Read(address, _viewNodes);
+            }
+
             _viewBones.Clear();
             if (ready)
             {

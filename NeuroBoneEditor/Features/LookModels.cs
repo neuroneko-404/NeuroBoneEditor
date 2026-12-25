@@ -83,6 +83,12 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
     public List<ViewerModelPart> Parts
         => _parts;
 
+    /// <summary>The bones to stand on if the preset is for another race than yours now, or null to use your own.</summary>
+    public IReadOnlyList<BoneNode>? Bones
+        => _bones;
+
+    private volatile List<BoneNode>? _bones;
+
     /// <summary>What to show while there is no picture.</summary>
     public string Status
         => _status;
@@ -93,7 +99,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
 
     /// <summary>Everything that has to be asked on the thread of the game. The rest is worked out next to it.</summary>
     /// <param name="Mods">The mods of the collection that are on, or null if Penumbra did not say.</param>
-    private sealed record Question(Guid Preset, IReadOnlyList<(Guid Id, JObject? Design)> Designs, Guid Collection, string ModFolder, List<ModChoice>? Mods, List<string> Worn, ushort Index, ushort Race,
+    private sealed record Question(Guid Preset, IReadOnlyList<(Guid Id, JObject? Design)> Designs, Guid Collection, string ModFolder, List<ModChoice>? Mods, List<string> Worn, ushort Index, ushort Race, ushort RaceNow,
         Dictionary<string, string> BoneParents, Dictionary<string, uint> ShownNow);
 
     /// <summary>The models to show, by slot, with the number and version of the item, so its parts can be looked up.</summary>
@@ -107,7 +113,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
     {
         if (preset.Id != _preset)
         {
-            (_preset, _parts, _loaded, _status, _note, _nextLook) = (preset.Id, [], string.Empty, "Loading this look...", string.Empty, 0);
+            (_preset, _parts, _bones, _loaded, _status, _note, _nextLook) = (preset.Id, [], null, string.Empty, "Loading this look...", string.Empty, 0);
             (_outfits, Outfit) = ([], Guid.Empty);
         }
 
@@ -166,7 +172,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
 
         var sculpted = preset.SculptId != Guid.Empty && preset.SculptId != NeuroPreset.NoSculpt;
         _sculptNote = sculpted ? "The sculpt is not in this picture." : string.Empty;
-        return new Question(preset.Id, designs, collection, new global::Penumbra.Api.IpcSubscribers.GetModDirectory(pi).Invoke(), mods, worn, index, race, parents,
+        return new Question(preset.Id, designs, collection, new global::Penumbra.Api.IpcSubscribers.GetModDirectory(pi).Invoke(), mods, worn, index, RaceOf(designs.Select(d => d.Design), race), race, parents,
             BoneSkeletonReader.ShownParts(address));
     }
 
@@ -178,7 +184,20 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
             var collection = question.Mods == null ? new CollectionFiles() : ReadCollection(question.ModFolder, question.Mods);
             string Resolve(string path)
                 => collection.Find(path) ?? path;
-            var look = Dress(question.Designs.Select(d => d.Design), question.Worn, question.Race, Resolve);
+            // Another race needs its own bones. Without them, the clothes are shown on the body you have now.
+            var race = question.Race;
+            var bones = race == question.RaceNow ? null : BonesOf(question, Resolve);
+            if (bones is { Count: 0 })
+                (race, bones) = (question.RaceNow, null);
+            var parents = question.BoneParents;
+            if (bones != null)
+            {
+                parents = new Dictionary<string, string>();
+                foreach (var bone in bones.Where(b => b.Parent >= 0))
+                    parents.TryAdd(bone.Name, bones[bone.Parent].Name);
+            }
+
+            var look = Dress(question.Designs.Select(d => d.Design), question.Worn, race, Resolve, question.RaceNow);
 
             // Where Penumbra knows the answer itself, it has the last word.
             var files = look.Models.Values.Distinct().ToDictionary(p => p, Resolve);
@@ -194,7 +213,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
                 notes = notes.Prepend("Penumbra did not tell which mods are on.");
             var isBody = look.Models.Where(m => m.Key.StartsWith("body ", StringComparison.Ordinal)).Select(m => m.Value).ToHashSet();
             var entries = files.Where(f => Exists(f.Value)).Select(f => (Resolved: f.Value, GamePath: f.Key)).ToList();
-            var key = string.Join('|', entries.Select(e => $"{e.GamePath}>{e.Resolved}{PartsOf(e.GamePath)}")) + _known?.Key;
+            var key = string.Join('|', entries.Select(e => $"{e.GamePath}>{e.Resolved}{PartsOf(e.GamePath)}")) + _known?.Key + race + (bones != null);
             if (question.Preset != _preset)
                 return;
 
@@ -204,13 +223,13 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
 
             ModelMeshLoader.Shown = question.ShownNow;
             var (parts, status) = ModelMeshLoader.Load(entries.Where(e => !isBody.Contains(e.GamePath)), entries.Where(e => isBody.Contains(e.GamePath)).ToList(), Read,
-                Resolve(ModelMeshLoader.RacialDeformerPath), question.Race, question.BoneParents, new Dictionary<string, string>(), PartsOf, IsOff);
+                Resolve(ModelMeshLoader.RacialDeformerPath), race, parents, new Dictionary<string, string>(), PartsOf, IsOff);
             foreach (var part in parts)
                 SwitchShapes(part, look, collection);
 
             // Another preset can be picked in the meantime.
             if (question.Preset == _preset)
-                (_parts, _status, _loaded) = (parts, status, key);
+                (_bones, _parts, _status, _loaded) = (bones, parts, status, key);
 
             ushort? PartsOf(string path)
                 => look.Items.TryGetValue(path, out var item)
@@ -252,6 +271,50 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
         {
             _loading = false;
         }
+    }
+
+    /// <summary>The race and gender a character has with these designs on, as a code such as 801.</summary>
+    /// <param name="now">What it is now. A design can also leave that as it is, or only change the gender.</param>
+    internal static ushort RaceOf(IEnumerable<JObject?> designs, ushort now)
+    {
+        // The code of a woman is 100 more than that of a man.
+        var isWoman = now / 100 % 2 == 0;
+        var man = isWoman ? now - 100 : now;
+        foreach (var look in designs.Select(d => d?["Customize"]).OfType<JObject>())
+        {
+            int Value(string name)
+                => (look[name] as JObject)?.Value<int?>("Value") ?? 0;
+            bool Applies(string name)
+                => (look[name] as JObject)?.Value<bool?>("Apply") == true;
+            if (Applies("Clan") && RaceCode(Value("Race"), Value("Clan"), 0) is > 0 and var other)
+                man = other;
+            if (Applies("Gender"))
+                isWoman = Value("Gender") == 1;
+        }
+
+        return (ushort)(man + (isWoman ? 100 : 0));
+    }
+
+    /// <summary>The bones of the race of the preset, with those of its face and hair. Mods can bring bones of their own.</summary>
+    private List<BoneNode> BonesOf(Question question, Func<string, string> resolve)
+    {
+        var (face, hair) = (1, 1);
+        foreach (var path in Dress(question.Designs.Select(d => d.Design), [], question.Race, resolve, question.RaceNow).Models.Values)
+        {
+            if (FaceRegex().Match(path) is { Success: true } f)
+                face = int.Parse(f.Groups[1].ValueSpan);
+            else if (HairRegex().Match(path) is { Success: true } h)
+                hair = int.Parse(h.Groups[1].ValueSpan);
+        }
+
+        // Of a mod if it has one. If that can not be read, the one of the game.
+        return RaceSkeleton.Nodes(path =>
+        {
+            var file = resolve(path);
+            if (Path.IsPathRooted(file) && File.Exists(file) && File.ReadAllBytes(file) is var bytes && (!path.EndsWith(".sklb", StringComparison.Ordinal) || RaceSkeleton.Read(bytes) != null))
+                return bytes;
+            return data.FileExists(path) ? data.GetFile(path)?.Data : null;
+        }, question.Race, face, hair);
     }
 
     /// <summary>The mods are only read again if something about them changed.</summary>
@@ -311,15 +374,31 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
 
     /// <summary>Puts the designs on, over what is worn now.</summary>
     /// <param name="resolve">Turns a game path into the file of the collection.</param>
-    internal Dressed Dress(IEnumerable<JObject?> designs, IEnumerable<string> worn, ushort race, Func<string, string> resolve)
+    /// <param name="now">The race of the character that wears it. If the look is for another race, that one gets a face, hair and tail of its own.</param>
+    internal Dressed Dress(IEnumerable<JObject?> designs, IEnumerable<string> worn, ushort race, Func<string, string> resolve, ushort now = 0)
     {
+        var isOther = now != 0 && now != race;
         var models = new SortedDictionary<string, string>(StringComparer.Ordinal);
         var items = new Dictionary<string, (string Slot, bool IsAccessory, int Set, int Variant, int Part)>(StringComparer.OrdinalIgnoreCase);
         var notes = new List<string>();
         foreach (var path in worn)
         {
-            if (SlotOf(path) is { } slot)
+            if (SlotOf(path) is not { } slot)
+                continue;
+
+            if (!isOther)
                 models.TryAdd(slot, path);
+            // The same clothes, but the file for the other race. The face and hair of your own race stay behind.
+            else if (WornRegex().Match(path) is { Success: true } clothes && Choose(code => $"{clothes.Groups[1].Value}{code:D4}{clothes.Groups[2].Value}") is { } fitting)
+                models.TryAdd(slot, fitting);
+        }
+
+        if (isOther)
+        {
+            Own("face", 'f', "fac");
+            Own("hair", 'h', "hir");
+            Own("tail", 't', "til");
+            Own("zear", 'z', "zer");
         }
 
         foreach (var slot in (string[])["top", "glv", "dwn", "sho"])
@@ -393,9 +472,9 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
             if (RaceCode(Value("Race"), Value("Clan"), Value("Gender")) != race)
                 return !Applies("Clan") && (look["Gender"] as JObject)?.Value<bool?>("Apply") != true;
 
-            if (Applies("Hairstyle"))
+            if (!isOther && Applies("Hairstyle"))
                 Swap("hair", 'h', "hir", Value("Hairstyle"));
-            if (Applies("TailShape"))
+            if (!isOther && Applies("TailShape"))
             {
                 if (models.ContainsKey("tail"))
                     Swap("tail", 't', "til", Value("TailShape"));
@@ -403,10 +482,35 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
                     Swap("zear", 'z', "zer", Value("TailShape"));
             }
 
+            if (isOther)
+            {
+                // The second clan of most races has faces of its own.
+                var number = Value("Face");
+                Own("face", 'f', "fac", number > 100 ? number : 0, Value("Clan") % 2 == 0 ? 100 + number % 100 : 0, number % 100);
+                Own("hair", 'h', "hir", Value("Hairstyle"));
+                Own("tail", 't', "til", Value("TailShape"));
+                Own("zear", 'z', "zer", Value("TailShape"));
+                return true;
+            }
+
             // The second clan of a race has its faces from 101 on.
             if (Applies("Face") && models.GetValueOrDefault("face") is { } face && FaceRegex().Match(face) is { Success: true } now)
                 Swap("face", 'f', "fac", int.Parse(now.Groups[1].ValueSpan) / 100 * 100 + Value("Face") % 100);
             return true;
+        }
+
+        // For another race: the first of these numbers that it has. If it has none of them, the first one there is. Not every race starts at 1.
+        void Own(string slot, char letter, string end, params int[] wanted)
+        {
+            foreach (var id in wanted.Where(i => i > 0).Concat(Enumerable.Range(1, 16)))
+            {
+                var path = $"chara/human/c{race:D4}/obj/{slot}/{letter}{id:D4}/model/c{race:D4}{letter}{id:D4}_{end}.mdl";
+                if (!Exists(resolve(path)))
+                    continue;
+
+                models[slot] = path;
+                return;
+            }
         }
 
         void Swap(string slot, char letter, string end, int id)
@@ -504,6 +608,12 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
 
     [GeneratedRegex(@"^(chara/human/c)(\d{4})(/.*/mt_c)(\d{4})([^/]*)$", RegexOptions.IgnoreCase)]
     private static partial Regex MaterialRegex();
+
+    [GeneratedRegex(@"/obj/hair/h(\d{4})/", RegexOptions.IgnoreCase)]
+    private static partial Regex HairRegex();
+
+    [GeneratedRegex(@"^(chara/(?:equipment|accessory)/[ea]\d{4}/model/c)\d{4}([ea]\d{4}_\w+\.mdl)$", RegexOptions.IgnoreCase)]
+    private static partial Regex WornRegex();
 
     [GeneratedRegex(@"/f(\d{4})/", RegexOptions.IgnoreCase)]
     private static partial Regex FaceRegex();
