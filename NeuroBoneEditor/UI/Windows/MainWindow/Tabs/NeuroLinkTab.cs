@@ -388,20 +388,30 @@ public partial class NeuroLinkTab : ITab<MainTabType>
             NeuroStyle.Note($"{(off.Count == 4 ? "Turn on one of these plugins to use it here" : "Also possible, if you turn that plugin on")}: {string.Join(", ", off)}.");
     }
 
-    // The lists work with IDs, so every idle gets one of its own.
-    private static readonly IReadOnlyList<(Guid Id, string Name)> Idles
-        = Enumerable.Range(0, Features.IdlePose.Last + 1).Select(i => (new Guid(i + 1, 0, 0, new byte[8]), Features.IdlePose.NameOf(i))).ToList();
-
-    /// <summary>The way of standing that the preset starts with.</summary>
+    /// <summary>The way of standing that the preset starts with. There are only a few, so they are buttons and not a list to search in.</summary>
     private void DrawIdle(NeuroPreset preset)
-    {
-        var now = preset.Idle is { } idle ? Idles.ElementAtOrDefault(idle).Id : Guid.Empty;
-        if (!DrawLink("Idle", "How you stand, the same as with /cpose", NeuroStyle.View, Idles, now, out var picked))
-            return;
+        => DrawBar("Idle", "How you stand, the same as with /cpose", NeuroStyle.View, () =>
+        {
+            var right = Im.Cursor.ScreenPosition.X + Im.ContentRegion.Available.X;
+            var small = NeuroStyle.RoomFor(3, 30f);
+            Choice("Leave as it is", null, NeuroStyle.RoomFor(16, 120f), "You keep standing the way you do.");
+            for (var i = 0; i <= Features.IdlePose.Last; i++)
+                Choice($"{i}", i, small, i == 0 ? "The normal way of standing." : $"The same as {i} times /cpose from the normal one.");
 
-        preset.Idle = picked == Guid.Empty ? null : Idles.Select(i => i.Id).ToList().IndexOf(picked);
-        _store.Save();
-    }
+            void Choice(string label, int? idle, float width, string help)
+            {
+                // On the same line as long as there is room.
+                if (idle != null && Im.Item.Bounds.Maximum.X + Im.Style.ItemSpacing.X + width <= right)
+                    Im.Line.Same();
+                if (NeuroStyle.Button(label, $"idle{idle}", preset.Idle == idle ? NeuroStyle.Selected : NeuroStyle.Choice, new Vector2(width, 0)) && preset.Idle != idle)
+                {
+                    preset.Idle = idle;
+                    _store.Save();
+                }
+
+                CtrlHelper.AddHoverText(help);
+            }
+        });
 
     /// <summary>The designs in the order they are put on, and a list below them to add one more.</summary>
     private void DrawDesigns(NeuroPreset preset)
