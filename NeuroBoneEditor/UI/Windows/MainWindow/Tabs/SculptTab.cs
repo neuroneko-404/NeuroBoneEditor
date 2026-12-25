@@ -1006,6 +1006,15 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             _configuration.EditorConfiguration.ShowRuler = !_configuration.EditorConfiguration.ShowRuler;
             _configuration.Save();
         }
+        if (Core.Helpers.VersionHelper.IsDev)
+        {
+            Im.Line.Same();
+            if (BodyGuide.StudioButton(_configuration.EditorConfiguration.StudioNow, 0f) is { } studio)
+            {
+                _configuration.EditorConfiguration.PreviewStudio = studio;
+                _configuration.Save();
+            }
+        }
         Im.Line.Same();
         using (Im.Disabled(_painting))
         {
@@ -1037,7 +1046,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         var dl = Im.Window.DrawList;
         using (dl.PushClipRect(new global::ImSharp.Rectangle(min, max), true))
         {
-            dl.Shape.RectangleFilled(min, max, new Rgba32(22, 18, 28, 255), 4f * scale);
+            BodyGuide.DrawStudio(dl, _configuration.EditorConfiguration.StudioNow, min, max, 4f * scale);
             if (_mesh != null && !_drawFailed)
             {
                 try

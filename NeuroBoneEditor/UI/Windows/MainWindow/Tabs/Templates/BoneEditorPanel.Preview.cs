@@ -226,34 +226,9 @@ public partial class BoneEditorPanel
         _lookMenu.Unlight();
     }
 
-    /// <summary>The color of the studio box behind the body.</summary>
-    private Rgba32 Studio
-        => _configuration.EditorConfiguration.StudioNow switch
-        {
-            6 => new Rgba32(34, 25, 48, 255),
-            7 => new Rgba32(206, 198, 234, 255),
-            _ => new Rgba32(22, 18, 28, 255),
-        };
-
-    /// <summary>The box behind the body: one color, or a soft change from the top to the bottom.</summary>
+    /// <summary>The box behind the body, as picked.</summary>
     private void DrawStudio(Im.DrawList dl, Vector2 min, Vector2 max, float rounding)
-    {
-        // Each of these fades from the top to the bottom. Anything else is the plain dark box.
-        (Rgba32 Top, Rgba32 Bottom)? change = _configuration.EditorConfiguration.StudioNow switch
-        {
-            5 => (new Rgba32(176, 176, 184, 255), new Rgba32(48, 46, 56, 255)),
-            6 => (new Rgba32(62, 44, 88, 255), new Rgba32(16, 12, 24, 255)),
-            7 => (new Rgba32(245, 190, 222, 255), new Rgba32(170, 206, 245, 255)),
-            _ => null,
-        };
-        if (change is not var (top, bottom))
-        {
-            dl.Shape.RectangleFilled(min, max, Studio, rounding);
-            return;
-        }
-
-        dl.Shape.RectangleMulticolor(min, max, top, top, bottom, bottom);
-    }
+        => BodyGuide.DrawStudio(dl, _configuration.EditorConfiguration.StudioNow, min, max, rounding);
 
     /// <summary>How high the top of the head is, without ears, horns and hair.</summary>
     private static float? CrownOf(List<ViewerModelPart> parts)

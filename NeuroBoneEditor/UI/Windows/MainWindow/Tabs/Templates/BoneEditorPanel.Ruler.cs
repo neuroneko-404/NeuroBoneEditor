@@ -19,12 +19,28 @@ public partial class BoneEditorPanel
 
     private void DrawRulerButton(float right)
     {
+        DrawStudioButton(right);
         if (Im.Item.Bounds.Maximum.X + Im.Style.ItemSpacing.X + 30f * ImGuiHelpers.GlobalScale <= right)
             Im.Line.Same();
         if (!BodyGuide.RulerButton(RulerShown, BarHeight))
             return;
 
         _configuration.EditorConfiguration.ShowRuler = !_configuration.EditorConfiguration.ShowRuler;
+        _configuration.Save();
+    }
+
+    /// <summary>The button for the box behind the body. Only in the dev build, like the boxes.</summary>
+    private void DrawStudioButton(float right)
+    {
+        if (!Core.Helpers.VersionHelper.IsDev)
+            return;
+
+        if (Im.Item.Bounds.Maximum.X + Im.Style.ItemSpacing.X + 30f * ImGuiHelpers.GlobalScale <= right)
+            Im.Line.Same();
+        if (BodyGuide.StudioButton(_configuration.EditorConfiguration.StudioNow, BarHeight) is not { } studio)
+            return;
+
+        _configuration.EditorConfiguration.PreviewStudio = studio;
         _configuration.Save();
     }
 

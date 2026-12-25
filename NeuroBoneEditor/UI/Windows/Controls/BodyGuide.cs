@@ -34,6 +34,37 @@ public static class BodyGuide
         return clicked;
     }
 
+    // The boxes that can be behind a body, in the order the button goes through them.
+    private static readonly (int Studio, string Name)[] Studios = [(0, "Dark"), (5, "Grey gradient"), (6, "Purple night"), (7, "Cotton candy")];
+
+    /// <summary>The button that goes through the boxes behind the body. It is as high as the other buttons in its row.</summary>
+    /// <returns>The box to show from now on, or null if it was not clicked.</returns>
+    public static int? StudioButton(int now, float height)
+    {
+        var at = Math.Max(0, Array.FindIndex(Studios, s => s.Studio == now));
+        var clicked = NeuroStyle.Button(string.Empty, "studio", NeuroStyle.View, new Vector2(30f * ImGuiHelpers.GlobalScale, height));
+        var bounds = Im.Item.Bounds;
+        NeuroList.Icon(FontAwesomeIcon.Palette, (bounds.Minimum + bounds.Maximum) * 0.5f, NeuroStyle.View);
+        CtrlHelper.AddHoverText($"Background: {Studios[at].Name}. Click for the next one.");
+        return clicked ? Studios[(at + 1) % Studios.Length].Studio : null;
+    }
+
+    /// <summary>The box behind the body: one color, or a soft change from the top to the bottom.</summary>
+    public static void DrawStudio(Im.DrawList dl, int studio, Vector2 min, Vector2 max, float rounding)
+    {
+        (Rgba32 Top, Rgba32 Bottom)? change = studio switch
+        {
+            5 => (new Rgba32(176, 176, 184, 255), new Rgba32(48, 46, 56, 255)),
+            6 => (new Rgba32(62, 44, 88, 255), new Rgba32(16, 12, 24, 255)),
+            7 => (new Rgba32(245, 190, 222, 255), new Rgba32(170, 206, 245, 255)),
+            _ => null,
+        };
+        if (change is var (top, bottom))
+            dl.Shape.RectangleMulticolor(min, max, top, top, bottom, bottom);
+        else
+            dl.Shape.RectangleFilled(min, max, new Rgba32(22, 18, 28, 255), rounding);
+    }
+
     /// <summary>Centimeters, or feet and inches, along the left and the bottom of a 3D view, and at the mouse.</summary>
     /// <param name="zero">Where the ground between the feet is on the screen.</param>
     /// <param name="perCm">How many pixels a centimeter is.</param>
