@@ -153,11 +153,32 @@ public class SettingsTab : ITab<MainTabType>
         var ui = _configuration.UISettings;
         var builder = _pluginInterface.UiBuilder;
         Setting("Open when the game starts", "You can always open it with /neurobone.", ui.OpenWindowAtStart, on => ui.OpenWindowAtStart = on);
+        DrawStartPage(ui);
         NeuroStyle.Section("Hide this window", string.Empty, NeuroStyle.Choice);
         Hide("In cutscenes", ui.HideWindowInCutscene, on => (ui.HideWindowInCutscene, builder.DisableCutsceneUiHide) = (on, !on));
         Hide("In GPose", ui.HideWindowInGPose, on => (ui.HideWindowInGPose, builder.DisableGposeUiHide) = (on, !on));
         Hide("When I hide the game's own windows", ui.HideWindowWhenUiHidden, on => (ui.HideWindowWhenUiHidden, builder.DisableUserUiHide) = (on, !on));
         Im.Line.Spacing();
+    }
+
+    /// <summary>Which page the window opens on.</summary>
+    private void DrawStartPage(PluginConfiguration.UISettingsEntries ui)
+    {
+        NeuroStyle.Note("The page this window opens on");
+        var now = MainWindow.StartPages.FirstOrDefault(x => x.Page == ui.StartPage).Name ?? MainWindow.StartPages[0].Name;
+        Im.Item.SetNextWidth(NeuroStyle.RoomFor(26, 180f));
+        using var combo = Im.Combo.Begin("##startPage"u8, $"{now}");
+        if (!combo)
+            return;
+
+        foreach (var (page, name) in MainWindow.StartPages)
+        {
+            if (!Im.Selectable($"{name}", page == ui.StartPage))
+                continue;
+
+            ui.StartPage = page;
+            _configuration.Save();
+        }
     }
 
     private void Hide(string name, bool on, Action<bool> set)

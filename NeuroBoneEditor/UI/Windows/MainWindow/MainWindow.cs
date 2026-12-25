@@ -41,7 +41,7 @@ public partial class MainWindow : LunaWindow, IDisposable
 
     private Action? _actionAfterTabSwitch = null;
 
-    private MainTabType _page = MainTabType.Templates;
+    private MainTabType _page = MainTabType.NeuroLink;
 
     public MainWindow(
         MainTabBar mainTabBar,
@@ -137,20 +137,44 @@ public partial class MainWindow : LunaWindow, IDisposable
         action();
     }
 
-    /// <summary>The window always opens on the templates, unless something asked for another tab.</summary>
+    /// <summary>The window opens on the page picked in the settings, unless something asked for another tab or bones are being edited.</summary>
     public override void OnOpen()
     {
         base.OnOpen();
-        _switchToTab ??= MainTabType.Templates;
+        _switchToTab ??= _templateEditorManager.IsEditorActive ? MainTabType.Templates : StartPage();
         // Every 3D view starts as it should look at first. After that each page keeps its own until the window closes.
         foreach (var open in _opens)
             open();
     }
 
+    /// <summary>The picked page, or the one that was open last. A page that is not there any more counts as NeuroLink.</summary>
+    private MainTabType StartPage()
+    {
+        var ui = _configuration.UISettings;
+        var page = ui.StartPage == MainTabType.None ? ui.LastPage : ui.StartPage;
+        return StartPages.Any(x => x.Page == page && page != MainTabType.None) ? page : MainTabType.NeuroLink;
+    }
+
+    /// <summary>What can be picked as the first page.</summary>
+    internal static readonly (MainTabType Page, string Name)[] StartPages =
+    [
+        (MainTabType.NeuroLink, "NeuroLink"),
+        (MainTabType.Templates, "NeuroTemplates"),
+        (MainTabType.Profiles, "NeuroProfiles"),
+        (MainTabType.Sculpt, "NeuroSculpt"),
+        (MainTabType.None, "The page I had open last"),
+    ];
+
     /// <summary>Closed for a moment: the 3D views let go of all models. Then the plugin only keeps the saves.</summary>
     public override void OnClose()
     {
         base.OnClose();
+        if (_page != MainTabType.Settings && _configuration.UISettings.LastPage != _page)
+        {
+            _configuration.UISettings.LastPage = _page;
+            _configuration.Save();
+        }
+
         RestLater(++_closed, _rests);
     }
 

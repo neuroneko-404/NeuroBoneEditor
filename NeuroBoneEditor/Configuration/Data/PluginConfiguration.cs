@@ -1,3 +1,4 @@
+using NeuroBoneEditor.UI.Windows.MainWindow;
 using NeuroBoneEditor.Configuration.Services;
 using NeuroBoneEditor.Core.Data;
 using NeuroBoneEditor.Core.Helpers;
@@ -62,6 +63,12 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
         public bool FoldersDefaultOpen { get; set; } = true;
 
         public bool OpenWindowAtStart { get; set; } = false;
+
+        /// <summary>The page the window opens on. None: the page that was open last.</summary>
+        public MainTabType StartPage { get; set; } = MainTabType.NeuroLink;
+
+        /// <summary>The page that was open last, also after the game closed.</summary>
+        public MainTabType LastPage { get; set; } = MainTabType.NeuroLink;
 
         /// <summary>The menu on the left shows only pictures.</summary>
         public bool SmallMenu { get; set; }
