@@ -355,6 +355,19 @@ public static partial class CustomizePlusImport
         return name;
     }
 
+    /// <summary>Gives a folder of a backup another name, so it stays but is not put back a second time.</summary>
+    private static void MarkDone(string folder)
+    {
+        try
+        {
+            Directory.Move(folder, folder + " (put back)");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Then it is put back once more, and what is there at that moment is kept in a backup of its own.
+        }
+    }
+
     /// <summary>Puts back what was replaced the last time and turns it off, or it would do the same again.</summary>
     private static void UndoSync(string source, string ownDirectory, SyncState state, bool customizePlusOn, List<string> problems)
     {
@@ -383,6 +396,7 @@ public static partial class CustomizePlusImport
                     continue;
                 }
 
+                var allBack = true;
                 foreach (var file in Directory.EnumerateFiles(from, "*.json", SearchOption.AllDirectories))
                     try
                     {
@@ -390,9 +404,13 @@ public static partial class CustomizePlusImport
                     }
                     catch (Exception ex)
                     {
-                        missed = true;
+                        (missed, allBack) = (true, false);
                         problems.Add($"{Path.GetFileName(file)}: {ex.Message}");
                     }
+
+                // The other side can have to wait for another start. This one must not be put back again then, over what was changed since.
+                if (allBack)
+                    MarkDone(from);
             }
         }
 

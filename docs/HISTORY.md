@@ -74,7 +74,7 @@ Look here first before building one of these again.
 - **No `stackalloc` in a loop.** See `MAINTAINING.md`; it was fixed twice (`6e64fc8`, `72654a1`).
 - **Spots of a model that nearly touch** (under 0.2 mm) made spikes in the saved file. `SculptMesh.cs` is in both plugins: a fix in one belongs in the other. The same goes for `TailWeights.cs`, `MeshRasterizer.cs` and `ModelMeshLoader.cs`.
 - **Tails, ears and hair have the race and number of the model in the material name.** If those do not match, the piece is invisible.
-- **File names on Linux care about capitals**, names in mods do not (`82ea25e`).
+- **Capitals in file names:** names in mods often differ from the real file. Windows does not mind, and neither does Wine, which the game uses on Linux. Tests that run outside the game do mind, so look files up with `SculptLive.AnyCase` (`82ea25e`).
 
 ## Still open
 - The preview does not swing loose cords, hair or skirts: that is physics of the game.

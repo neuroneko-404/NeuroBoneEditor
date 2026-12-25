@@ -45,7 +45,6 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
         return _mods.Mods;
     }
 
-    /// <summary>The names in a design, how the files of that slot end, and its place in the file that says which parts are on.</summary>
     /// <summary>Whether Glamourer also uses the mod settings that are saved in a design. That is a choice in its own settings, off for most.</summary>
     private bool UsesModsOfDesigns()
     {
@@ -113,6 +112,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
         return all.Values.Where(m => m.IsOn).Select(m => m.Mod).ToList();
     }
 
+    /// <summary>The names in a design, how the files of that slot end, and its place in the file that says which parts are on.</summary>
     private static readonly (string Name, string Slot, int Part)[] Slots =
     [
         ("Head", "met", 0), ("Body", "top", 1), ("Hands", "glv", 2), ("Legs", "dwn", 3), ("Feet", "sho", 4),
@@ -705,11 +705,15 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
                 notes.Add("Its design is for another race or gender. Here you see the clothes on the body you have now.");
         }
 
-        // A design can also hide the ears of Viera.
-        var ears = designs.Select(d => (d?["Equipment"] as JObject)?["VieraEars"] as JObject).LastOrDefault(e => e?.Value<bool?>("Apply") == true);
-        if (ears?.Value<bool?>("Show") == false)
+        // A design can also hide the hat, or the ears of Viera. The last one that says something about it decides, whichever design the hat is from.
+        if (IsHidden("Hat"))
+            models.Remove("met");
+        if (IsHidden("VieraEars"))
             models.Remove("zear");
         return new Dressed(models, items, notes, faceParts);
+
+        bool IsHidden(string what)
+            => designs.Select(d => (d?["Equipment"] as JObject)?[what] as JObject).LastOrDefault(e => e?.Value<bool?>("Apply") == true)?.Value<bool?>("Show") == false;
 
         // Horns, whiskers, tattoos and such. A design saves each of them on its own, and can also leave one as it is.
         void SwitchFaceParts(JObject? look)
@@ -734,9 +738,6 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
                 if (equipment[name] is JObject item && item.Value<bool?>("Apply") == true)
                     Put(slot, slot, part, ModelOf(item.Value<ulong?>("ItemId") ?? 0));
             }
-
-            if (equipment["Hat"] is JObject hat && hat.Value<bool?>("Apply") == true && hat.Value<bool?>("Show") == false)
-                models.Remove("met");
         }
 
         void Put(string place, string slot, int part, (ushort Set, byte Variant)? wanted)
