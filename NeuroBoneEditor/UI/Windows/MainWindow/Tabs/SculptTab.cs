@@ -1443,7 +1443,6 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
             Settings.ShowTemplates = !unedited;
             _store.SaveSettings();
         }
-        CtrlHelper.AddHoverText("Ticked: the plain body. Not ticked: with your bone scaling, or the template picked under Template.\nYou change that shape in NeuroTemplates, not here.");
     }
 
     /// <summary>One step of a stroke with the picked brush.</summary>
