@@ -69,6 +69,18 @@ public partial class NeuroLinkTab
             DrawMoodles(icons, corner, scale);
     }
 
+    /// <summary>Light letters over the view, with a dark edge around them on a light studio box.</summary>
+    private void EdgedText(Vector2 at, Vector4 color, string text, float scale)
+    {
+        if (_configuration.EditorConfiguration.StudioIsLight)
+        {
+            foreach (var side in Around)
+                Im.Window.DrawList.Text(at + side * scale * 1.5f, NeuroList.Paint(new Vector4(0.12f, 0.1f, 0.16f, 0.75f)), text);
+        }
+
+        Im.Window.DrawList.Text(at, NeuroList.Paint(color), text);
+    }
+
     private static readonly Vector2[] Around = [new(-1, 0), new(1, 0), new(0, -1), new(0, 1), new(-1, -1), new(1, 1), new(-1, 1), new(1, -1)];
 
     /// <summary>The pictures of the moodles in a row.</summary>
@@ -95,11 +107,11 @@ public partial class NeuroLinkTab
 
             at.X += wide + 4f * scale;
             if (icons.Count == 1 && title.Length > 0)
-                Im.Window.DrawList.Text(at + new Vector2(4f * scale, (high - Im.Style.TextHeight) * 0.5f), NeuroList.Paint(NeuroStyle.Bright), title);
+                EdgedText(at + new Vector2(4f * scale, (high - Im.Style.TextHeight) * 0.5f), NeuroStyle.Bright, title, scale);
         }
 
         if (icons.Count > MostMoodles)
-            Im.Window.DrawList.Text(at + new Vector2(4f * scale, (high - Im.Style.TextHeight) * 0.5f), NeuroList.Paint(NeuroList.SoftText), $"+ {icons.Count - MostMoodles}");
+            EdgedText(at + new Vector2(4f * scale, (high - Im.Style.TextHeight) * 0.5f), NeuroList.SoftText, $"+ {icons.Count - MostMoodles}", scale);
     }
 
     /// <summary>Titles are kept as Honorific gives them, and only read again when another one is picked.</summary>
