@@ -26,8 +26,8 @@ public sealed class GroundedFeet : IDisposable
     private const float Steady = 0.004f;
     private const float Change = 0.0015f;
 
-    /// <summary>Lower or higher than this is a pose that floats or kneels, not a pair of shoes.</summary>
-    private const float MostDown = -0.05f;
+    /// <summary>Lower or higher than this is a pose that floats or kneels, not a pair of shoes. Bare feet on a body with short legs can need quite a bit down.</summary>
+    private const float MostDown = -0.15f;
     private const float MostUp = 0.50f;
 
     private readonly PluginConfiguration _configuration;
@@ -170,7 +170,10 @@ public sealed class GroundedFeet : IDisposable
         => _set is { } height && MathF.Abs((offset.Value<float?>("Y") ?? 0f) - height) < 0.0002f
          && new[] { "X", "Z", "R", "Pitch", "Roll" }.All(k => MathF.Abs(offset.Value<float?>(k) ?? 0f) < 0.0002f);
 
-    /// <summary>Standing, walking or dancing. Sitting and lying down, and emotes with their own place in Simple Heels, are left to that plugin.</summary>
+    /// <summary>
+    /// Standing, walking or dancing. Sitting and lying down are left to Simple Heels, and so are emotes that are moved aside or turned there.
+    /// An emote that only has a height there gets the measured height, as that number was made for the shoes set in Simple Heels.
+    /// </summary>
     private static unsafe bool IsOnFeet(nint address, JObject own)
     {
         var character = (Character*)address;
@@ -180,8 +183,17 @@ public sealed class GroundedFeet : IDisposable
         // 1 to 3 are sitting on the ground, on a chair, and sleeping.
         int emote = character->ModeParam;
         return character->Mode == CharacterModes.EmoteLoop && emote > 3
-         && (own["EmoteConfigs"] is not JArray places || !places.DescendantsAndSelf().OfType<JProperty>().Any(p => (p.Name is "e" or "EmoteModeId") && p.Value.Type == JTokenType.Integer && (int)p.Value == emote));
+         && (own["EmoteConfigs"] is not JArray places || !places.OfType<JObject>().Any(p => IsFor(p, emote) && HasPlace(p)));
     }
+
+    /// <summary>Whether these settings of Simple Heels are for this emote, also as one of the linked ones.</summary>
+    private static bool IsFor(JObject settings, int emote)
+        => settings.Descendants().OfType<JProperty>().Any(p => p.Name is "e" or "EmoteModeId" && p.Value.Type == JTokenType.Integer && (int)p.Value == emote);
+
+    /// <summary>Whether these settings of Simple Heels move the character aside or turn it, and not only up or down.</summary>
+    private static bool HasPlace(JObject settings)
+        => settings.Descendants().OfType<JProperty>().Any(p => p.Name is "X" or "Z" or "R" or "Rotation" or "Pitch" or "Roll"
+         && p.Value.Type is JTokenType.Float or JTokenType.Integer && MathF.Abs((float)p.Value) > 0.0002f);
 
     /// <summary>Simple Heels uses its own height again.</summary>
     private void Release()
@@ -241,7 +253,7 @@ public sealed class GroundedFeet : IDisposable
         if (_offset is { } old && MathF.Abs(old - height) < Change)
             return;
 
-        _logger.Debug($"Feet on the ground: {height * 100f:0.00} cm, was {(_offset is { } was ? $"{was * 100f:0.00} cm" : "not known")}.");
+        _logger.Information($"Feet on the ground: {height * 100f:0.00} cm, was {(_offset is { } was ? $"{was * 100f:0.00} cm" : "not known")}.");
         _offset = height;
     }
 
