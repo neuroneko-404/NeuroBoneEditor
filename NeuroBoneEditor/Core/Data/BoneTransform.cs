@@ -40,28 +40,28 @@ public class BoneTransform
     public Vector3 Translation
     {
         get => _translation;
-        set => _translation = ClampVector(value);
+        set => _translation = ClampVector(Real(value, 0f));
     }
 
     private Vector3 _rotation;
     public Vector3 Rotation
     {
         get => _rotation;
-        set => _rotation = ClampAngles(value);
+        set => _rotation = ClampAngles(Real(value, 0f));
     }
 
     private Vector3 _scaling;
     public Vector3 Scaling
     {
         get => _scaling;
-        set => _scaling = ClampVector(value);
+        set => _scaling = ClampVector(Real(value, 1f));
     }
 
     private Vector3 _childScaling;
     public Vector3 ChildScaling
     {
         get => _childScaling;
-        set => _childScaling = ClampVector(value);
+        set => _childScaling = ClampVector(Real(value, 1f));
     }
 
     public bool PropagateTranslation = false;
@@ -75,9 +75,10 @@ public class BoneTransform
     internal void OnDeserialized(StreamingContext context)
     {
         //Sanitize all values on deserialization
-        _translation = ClampToDefaultLimits(_translation);
-        _rotation = ClampAngles(_rotation);
-        _scaling = ClampToDefaultLimits(_scaling);
+        _translation = ClampToDefaultLimits(Real(_translation, 0f));
+        _rotation = ClampAngles(Real(_rotation, 0f));
+        _scaling = ClampToDefaultLimits(Real(_scaling, 1f));
+        _childScaling = Real(_childScaling, 1f);
 
         if (_childScaling == Vector3.Zero && !ChildScalingIndependent)
             _childScaling = Vector3.One;
@@ -192,6 +193,10 @@ public class BoneTransform
             ChildScalingIndependent = ChildScalingIndependent
         };
     }
+
+    /// <summary>A damaged file or another plugin can give something that is not a number. That would make the body vanish.</summary>
+    private static Vector3 Real(Vector3 vector, float instead)
+        => new(float.IsFinite(vector.X) ? vector.X : instead, float.IsFinite(vector.Y) ? vector.Y : instead, float.IsFinite(vector.Z) ? vector.Z : instead);
 
     /// <summary>
     /// Sanitize all vectors inside of this container.

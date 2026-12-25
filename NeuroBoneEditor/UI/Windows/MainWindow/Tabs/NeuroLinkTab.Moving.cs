@@ -206,7 +206,7 @@ public partial class NeuroLinkTab
         }
 
         if (Im.Menu.Item("Apply to my character"u8))
-            _change = () => _applier.Apply(preset);
+            _change = () => _applier.Apply(preset, _look.LeftOut(preset));
         if (Im.Menu.Item("Duplicate"u8))
             _change = () => _store.Add(preset.Copy());
         using (var menu = Im.Menu.Begin("Move to"u8))

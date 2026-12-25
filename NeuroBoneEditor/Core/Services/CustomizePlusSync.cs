@@ -338,7 +338,11 @@ public static partial class CustomizePlusImport
     private static string BackUpBoth(string source, string ownDirectory, IEnumerable<(string Key, bool ToThem)> files, string? keep = null)
     {
         var all = Path.Combine(ownDirectory, SyncBackupFolder);
-        var name = DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss-fff", CultureInfo.InvariantCulture);
+        var time = DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss-fff", CultureInfo.InvariantCulture);
+        var name = time;
+        // Two in the same moment must not share a folder.
+        for (var n = 2; Directory.Exists(Path.Combine(all, name)); n++)
+            name = $"{time}_{n}";
         foreach (var (key, toThem) in files)
         {
             var from = Path.Combine(toThem ? source : ownDirectory, key);

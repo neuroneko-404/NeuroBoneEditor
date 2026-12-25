@@ -89,28 +89,28 @@ public class IPCBoneTransform
     public Vector3 Translation
     {
         get => _translation;
-        set => _translation = ClampVector(value);
+        set => _translation = ClampVector(Real(value, 0f));
     }
 
     private Vector3 _rotation;
     public Vector3 Rotation
     {
         get => _rotation;
-        set => _rotation = ClampAngles(value);
+        set => _rotation = ClampAngles(Real(value, 0f));
     }
 
     private Vector3 _scaling;
     public Vector3 Scaling
     {
         get => _scaling;
-        set => _scaling = ClampVector(value);
+        set => _scaling = ClampVector(Real(value, 1f));
     }
 
     private Vector3 _childScaling;
     public Vector3 ChildScaling
     {
         get => _childScaling;
-        set => _childScaling = ClampVector(value);
+        set => _childScaling = ClampVector(Real(value, 1f));
     }
 
     /// <summary>
@@ -129,6 +129,10 @@ public class IPCBoneTransform
     public bool PropagateScale { get; set; }
 
     public bool ChildScaleIndependent { get; set; } = false;
+
+    /// <summary>Something that is not a number would make the body vanish.</summary>
+    private static Vector3 Real(Vector3 vector, float instead)
+        => new(float.IsFinite(vector.X) ? vector.X : instead, float.IsFinite(vector.Y) ? vector.Y : instead, float.IsFinite(vector.Z) ? vector.Z : instead);
 
     /// <summary>
     /// Clamp all vector values to be within allowed limits.
