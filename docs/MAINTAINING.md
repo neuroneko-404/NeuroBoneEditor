@@ -1,6 +1,6 @@
 # Maintaining Neuro Bone Editor
 
-A short guide for whoever works on the code next.
+A short guide for whoever works on the code next. `HISTORY.md` tells why things are the way they are, and what was tried before.
 
 ## Build
 From the `NeuroBoneEditor` folder (needs the .NET SDK; the submodules must be checked out with `git submodule update --init`):
@@ -23,6 +23,9 @@ The unit tests are in `NeuroBoneEditor.Tests` (`dotnet test`).
 | `NeuroBoneEditor/Features/ModelMeshLoader.cs` | Reads game models (.mdl) for the 3D views. |
 | `NeuroBoneEditor/Features/MeshRasterizer.cs` | Draws the 3D views (no GPU, draws into a picture). `SeeThrough.cs` = see-through parts such as lashes and hair. |
 | `NeuroBoneEditor/Features/BoneSkeletonReader.cs` | Reads bones, colors and shown parts from the live game character. |
+| `NeuroBoneEditor/Features/LookModels.cs` | Works out what a NeuroLink preset looks like: the clothes, body and race of its designs. `CollectionFiles.cs` = which files its mods give, `RaceSkeleton.cs` = the bones of any race, `IdlePose.cs` = the pose of an idle. |
+| `NeuroBoneEditor/Features/GroundedFeet.cs` | Feet always on the ground. |
+| `NeuroBoneEditor/Core/Helpers/WarmUp.cs` | Prepares the code in the background, so the window opens without a freeze. |
 | `NeuroBoneEditor/Features/Posing` | The gizmo of the 3D view. |
 | `NeuroBoneEditor/Armatures`, `Profiles`, `Templates`, `Api` | Mostly from Customize+: bones, profiles, templates and the IPC for other plugins. Change these as little as possible. |
 | `submodules/` | Penumbra, Luna and other libraries. Never change them here. |
