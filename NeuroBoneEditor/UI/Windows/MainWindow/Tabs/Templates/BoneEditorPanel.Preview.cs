@@ -242,7 +242,7 @@ public partial class BoneEditorPanel
         (Rgba32 Top, Rgba32 Bottom)? change = _configuration.EditorConfiguration.StudioNow switch
         {
             1 => (new Rgba32(0, 0, 0, 255), new Rgba32(40, 40, 44, 255)),
-            2 => (new Rgba32(250, 250, 250, 255), new Rgba32(214, 214, 219, 255)),
+            2 => (new Rgba32(240, 240, 242, 255), new Rgba32(158, 158, 168, 255)),
             5 => (new Rgba32(176, 176, 184, 255), new Rgba32(48, 46, 56, 255)),
             _ => null,
         };
