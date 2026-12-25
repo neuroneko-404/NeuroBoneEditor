@@ -47,7 +47,11 @@ public sealed class GroundedFeet : IDisposable
     private readonly List<float> _heights = new();
     private volatile SolePoints? _soles;
     private volatile bool _loading;
+    private volatile bool _newSoles;
     private bool _measured;
+
+    /// <summary>How the bones stood at the last measurement. New shoes are worked out with it while dancing or walking.</summary>
+    private (Dictionary<string, Matrix4x4> Skins, float Size, ushort Race)? _standing;
     private float? _offset;
     private float? _set;
     private long _next;
@@ -103,7 +107,7 @@ public sealed class GroundedFeet : IDisposable
         if (!_configuration.EditorConfiguration.FeetOnGround)
         {
             Release();
-            (_soles, _offset, Status) = (null, null, string.Empty);
+            (_soles, _offset, _standing, Status) = (null, null, null, string.Empty);
             _watch.Reset();
             return;
         }
@@ -126,6 +130,7 @@ public sealed class GroundedFeet : IDisposable
                 _watch.Failed();
         }
 
+        Expect(player.Address);
         Measure(player.Address, player.Position);
         if (_offset is not { } offset)
         {
@@ -207,6 +212,24 @@ public sealed class GroundedFeet : IDisposable
         _set = null;
     }
 
+    /// <summary>Works out the height of new shoes, or of bare feet, from how the character stood before. So it is right at once, also in the middle of a dance.</summary>
+    private void Expect(nint address)
+    {
+        if (!_newSoles || _loading || _soles is not { } soles)
+            return;
+
+        _newSoles = false;
+        if (_standing is not { } stood || stood.Race != BoneSkeletonReader.RaceCode(address) || soles.Lowest(stood.Skins) is not { } lowest)
+            return;
+
+        var height = -lowest * stood.Size;
+        if (height is < MostDown or > MostUp || _offset is { } old && MathF.Abs(old - height) < Change)
+            return;
+
+        _logger.Information($"Feet on the ground: {height * 100f:0.00} cm for the new shoes, worked out from the last time standing.");
+        _offset = height;
+    }
+
     /// <summary>Works out the height from how the character stands now. Only while standing still: in any other case the last height stays.</summary>
     private unsafe void Measure(nint address, Vector3 place)
     {
@@ -250,6 +273,7 @@ public sealed class GroundedFeet : IDisposable
             return;
 
         _measured = true;
+        _standing = (skins, CharacterSize.Of(address), BoneSkeletonReader.RaceCode(address));
         if (_offset is { } old && MathF.Abs(old - height) < Change)
             return;
 
@@ -295,6 +319,7 @@ public sealed class GroundedFeet : IDisposable
             {
                 var (parts, status) = ModelMeshLoader.Load(worn, [], Read, deformer, race, parents);
                 _soles = new SolePoints(parts);
+                _newSoles = true;
                 _logger.Debug($"Feet on the ground, new clothes: {status}");
             }
             catch (Exception ex)
