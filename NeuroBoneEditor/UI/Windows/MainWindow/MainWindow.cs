@@ -73,6 +73,7 @@ public partial class MainWindow : LunaWindow, IDisposable
         _penumbraIpcHander.DrawSettingsSection += _mainTabBar.Settings.DrawPenumbraIntegrationSettings;
 
         IsOpen = configuration.UISettings.OpenWindowAtStart;
+        BodyGuide.Imperial = configuration.EditorConfiguration.RulerInInches;
 
         //override some Luna settings
         AllowClickthrough = true;

@@ -5,7 +5,7 @@
     <AssemblyTitle>NeuroBoneEditor</AssemblyTitle>
     <AssemblyName>NeuroBoneEditor</AssemblyName>
     <RootNamespace>NeuroBoneEditor</RootNamespace>
-    <Version>0.3.0.5</Version>
+    <Version>0.3.0.6</Version>
     <Description>Neuro Bone Editor</Description>
     <Copyright></Copyright>
     <UseWindowsForms>false</UseWindowsForms>

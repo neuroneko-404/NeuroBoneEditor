@@ -154,11 +154,34 @@ public class SettingsTab : ITab<MainTabType>
         var builder = _pluginInterface.UiBuilder;
         Setting("Open when the game starts", "You can always open it with /neurobone.", ui.OpenWindowAtStart, on => ui.OpenWindowAtStart = on);
         DrawStartPage(ui);
+        DrawRulerUnit();
         NeuroStyle.Section("Hide this window", string.Empty, NeuroStyle.Choice);
         Hide("In cutscenes", ui.HideWindowInCutscene, on => (ui.HideWindowInCutscene, builder.DisableCutsceneUiHide) = (on, !on));
         Hide("In GPose", ui.HideWindowInGPose, on => (ui.HideWindowInGPose, builder.DisableGposeUiHide) = (on, !on));
         Hide("When I hide the game's own windows", ui.HideWindowWhenUiHidden, on => (ui.HideWindowWhenUiHidden, builder.DisableUserUiHide) = (on, !on));
         Im.Line.Spacing();
+    }
+
+    /// <summary>Centimeters, or feet and inches.</summary>
+    private void DrawRulerUnit()
+    {
+        const string Cm = "Centimeters";
+        const string Inches = "Feet and inches";
+        var editor = _configuration.EditorConfiguration;
+        NeuroStyle.Note("The ruler next to the body counts in");
+        Im.Item.SetNextWidth(NeuroStyle.RoomFor(26, 180f));
+        using var combo = Im.Combo.Begin("##rulerUnit"u8, editor.RulerInInches ? Inches : Cm);
+        if (!combo)
+            return;
+
+        foreach (var inches in new[] { false, true })
+        {
+            if (!Im.Selectable(inches ? Inches : Cm, inches == editor.RulerInInches))
+                continue;
+
+            BodyGuide.Imperial = editor.RulerInInches = inches;
+            _configuration.Save();
+        }
     }
 
     /// <summary>Which page the window opens on.</summary>

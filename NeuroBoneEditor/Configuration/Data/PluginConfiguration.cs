@@ -131,8 +131,11 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
         /// <summary>The circle and square behind the Vitruvian Man pose.</summary>
         public bool ShowPerfectFrame { get; set; } = true;
 
-        /// <summary>Centimeters next to the body in the 3D view.</summary>
+        /// <summary>The ruler next to the body in the 3D view.</summary>
         public bool ShowRuler { get; set; }
+
+        /// <summary>The ruler counts in feet and inches in place of centimeters.</summary>
+        public bool RulerInInches { get; set; }
     }
 
     public EditorConfigurationEntries EditorConfiguration { get; set; } = new();
