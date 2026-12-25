@@ -220,6 +220,7 @@ public class SettingsTab : ITab<MainTabType>
             return;
 
         var isNew = NeuroNews.IsNew(NeuroNews.LookPose);
+        // This one is for the dev build for good: keep it behind the check when the rest here comes out of the dev build.
         if (editor.LookClothes && _look.Parts.Count > 0)
         {
             var width = NeuroStyle.RoomFor(24, 200f);
