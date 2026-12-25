@@ -19,7 +19,8 @@ namespace NeuroBoneEditor.Features;
 /// <param name="hasOtherBody">Some clans, such as Xaela, have a skin of their own.</param>
 /// <param name="colors">Skin, hair, eyes and dyes.</param>
 /// <param name="isFull">Textures as large as they are, up to 4096. That can take more than a gigabyte.</param>
-public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race, bool hasOtherBody, LookColors colors, bool isWet, bool isFull = false)
+public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race, bool hasOtherBody, LookColors colors, bool isWet, bool isFull = false,
+    IReadOnlyDictionary<string, (int Most, Paint[]? Paints)>? before = null)
 {
     // How large the textures may be, and until how much memory in total. What comes after that gets the next smaller size.
     private static readonly (int Size, long Limit)[] Normal = [(2048, 450L << 20), (1024, 560L << 20)];
@@ -45,6 +46,43 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
 
     private static StmFile<T>? Dyes<T>(byte[]? file) where T : unmanaged, IDyePack
         => file is { Length: > 0 } ? new StmFile<T>(file) : null;
+
+    /// <summary>What this painter has mixed or taken over, to give to the next one.</summary>
+    public readonly System.Collections.Concurrent.ConcurrentDictionary<string, (int Most, Paint[]? Paints)> Made = new();
+
+    /// <summary>
+    /// Changes with everything a mixed material is made from: the material, its textures and the colors.
+    /// So what was mixed for the look before is only taken again when it would come out exactly the same.
+    /// </summary>
+    private string KeyOf(MtrlFile material, byte[] file, int slot, int number)
+    {
+        var text = new System.Text.StringBuilder().Append(slot).Append(',').Append(number).Append(',').Append(isWet)
+            .Append(Hash(file));
+        // Only the colors this kind of material takes, so a new hair color does not mix the skin and the clothes again.
+        var shader = material.ShaderPackage.Name;
+        if (shader.StartsWith("skin", StringComparison.Ordinal))
+            text.Append(colors.Skin).Append(colors.Lips);
+        else if (shader.StartsWith("hair", StringComparison.Ordinal))
+            text.Append(colors.Hair).Append(colors.Highlight).Append(colors.Feature);
+        else if (shader.StartsWith("iris", StringComparison.Ordinal))
+            text.Append(colors.LeftEye).Append(colors.RightEye);
+        else if (shader.StartsWith("charactertattoo", StringComparison.Ordinal))
+            text.Append(colors.Feature);
+        else
+        {
+            if (slot is >= 0 and < 10)
+                text.Append(colors.Stains[slot]);
+            foreach (var (row, dye) in colors.Advanced.Where(a => a.Key.Slot == slot && a.Key.Material == number).OrderBy(a => a.Key.Row))
+                text.Append(row.Row).Append(dye.ToString(Newtonsoft.Json.Formatting.None));
+        }
+
+        foreach (var texture in material.Textures)
+            text.Append('|').Append(read(texture.Path) is { Length: > 0 } bytes ? Hash(bytes) : string.Empty);
+        return text.ToString();
+
+        static string Hash(byte[] bytes)
+            => Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(bytes));
+    }
 
     /// <summary>One model of the look.</summary>
     /// <param name="Slot">Where it is worn, in the order of the game: 0 to 9 for items, then hair, face and tail, and 16 for glasses. -1 for the body itself.</param>
@@ -80,7 +118,7 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
             {
                 try
                 {
-                    return Mix(new MtrlFile(read(path)!), model.Slot, number);
+                    return Mix(read(path)!, model.Slot, number);
                 }
                 catch (Exception)
                 {
@@ -131,8 +169,9 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
     }
 
     /// <summary>Mixes a material. Eyes give two: the right one and the left one.</summary>
-    private Paint[]? Mix(MtrlFile material, int slot, int number)
+    private Paint[]? Mix(byte[] file, int slot, int number)
     {
+        var material = new MtrlFile(file);
         var shader = material.ShaderPackage.Name;
         // Only shadow, which would be a dark patch here.
         if (shader.Contains("occlusion", StringComparison.Ordinal))
@@ -147,11 +186,15 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
 
         // Asked for beforehand, as several materials are mixed at the same time.
         var files = material.Textures.Select(t => read(t.Path)).Where(f => f is { Length: > 80 }).ToList();
+        // How much memory the material takes with textures of at most this size.
+        long Needed(int size)
+            => 11L * files.Select(f => Math.Min((int)BitConverter.ToUInt16(f!, 8), size)).DefaultIfEmpty(0).Max()
+                * files.Select(f => Math.Min((int)BitConverter.ToUInt16(f!, 10), size)).DefaultIfEmpty(0).Max();
+
         var most = SmallestSize;
         foreach (var (size, limit) in isFull ? Full : Normal)
         {
-            var needed = 11L * files.Select(f => Math.Min((int)BitConverter.ToUInt16(f!, 8), size)).DefaultIfEmpty(0).Max()
-                * files.Select(f => Math.Min((int)BitConverter.ToUInt16(f!, 10), size)).DefaultIfEmpty(0).Max();
+            var needed = Needed(size);
             if (Interlocked.Add(ref _used, needed) <= limit)
             {
                 most = size;
@@ -161,6 +204,24 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
             Interlocked.Add(ref _used, -needed);
         }
 
+        // Which material gets the large textures can change from one look to the next. One that was mixed at least as large is
+        // taken as it is, and what it holds more than asked for is counted.
+        var key = KeyOf(material, file, slot, number);
+        if (before != null && before.TryGetValue(key, out var kept) && kept.Most >= most)
+        {
+            Interlocked.Add(ref _used, Needed(kept.Most) - Needed(most));
+            Made[key] = kept;
+            return kept.Paints;
+        }
+
+        var paints = Mixed(material, shader, slot, number, most);
+        Made[key] = (most, paints);
+        return paints;
+    }
+
+    /// <summary>Unpacks the textures of a material and mixes them.</summary>
+    private Paint[]? Mixed(MtrlFile material, string shader, int slot, int number, int most)
+    {
         var normal = Texture(ShpkFile.NormalSamplerId);
         var mask = Texture(ShpkFile.MaskSamplerId);
         var diffuse = Texture(ShpkFile.DiffuseSamplerId);

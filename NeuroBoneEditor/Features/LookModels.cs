@@ -197,11 +197,14 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
     private long _usedAt;
     private Timer? _cleaner;
 
+    // What was mixed for the look on screen. The next look takes the same skin, face and hair from here, which costs no memory.
+    private volatile IReadOnlyDictionary<string, (int Most, Paint[]? Paints)>? _mixed;
+
     /// <summary>Textures take a lot of memory. So they go when nobody looks at them any more.</summary>
     private void Clean()
     {
         if (!_loading && _parts.Count > 0 && Environment.TickCount64 - Interlocked.Read(ref _usedAt) > 20000)
-            (_loaded, _parts, _nextLook) = (string.Empty, [], 0);
+            (_loaded, _parts, _nextLook, _mixed) = (string.Empty, [], 0, null);
     }
 
     private ((CollectionFiles, ushort, int, int, int, int) Key, List<BoneNode> Bones)? _bonesRead;
@@ -363,6 +366,8 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
                 (_bones, _parts, _status) = (bones, parts, status);
             if (question.InColor)
                 PaintParts();
+            else
+                _mixed = null; // Without color nothing of it is shown, so it does not stay in memory.
 
             // Another preset can be picked in the meantime.
             if (question.Preset == _preset)
@@ -373,8 +378,9 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
                 try
                 {
                     var colors = LookColors.Of(question.Designs.Select(d => d.Design), question.WornColors, data.GetFile("chara/xls/charamake/human.cmp")?.Data);
-                    var painter = new LookPainter(path => Read(path, path), race, HasOtherBody(question, race), colors, IsWet(question), question.InFullDetail);
+                    var painter = new LookPainter(path => Read(path, path), race, HasOtherBody(question, race), colors, IsWet(question), question.InFullDetail, _mixed);
                     painter.PaintAll(ModelsToPaint(parts, look, collection, question.RaceNow == race ? question.WornMaterials : []));
+                    _mixed = painter.Made;
                     if (!painter.Missing.IsEmpty)
                         logger.Debug($"NeuroLink preview: no colors for {string.Join(", ", painter.Missing.Distinct())}");
                 }
