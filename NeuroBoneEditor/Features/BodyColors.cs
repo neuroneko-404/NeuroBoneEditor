@@ -129,6 +129,11 @@ public sealed partial class BodyColors(IDalamudPluginInterface pi, IDataManager 
             first.PaintAll(models);
             var painter = new LookPainter(Read, question.Race, hasOtherBody, colors, isWet, question.IsFull, first.Made);
             painter.PaintAll(models);
+            // Whatever stays grey is named in the log, as the picture alone does not say why.
+            var grey = models.Where(m => m.Part.Materials.Count > 0 && (m.Part.Paints == null || Array.IndexOf(m.Part.Paints, null) >= 0))
+                .Select(m => $"{m.Part.Label} ({m.Part.Group}, normals {m.Part.Normals.Length} of {m.Part.Positions.Length}, {string.Join(" ", m.Part.Materials.Values.Distinct())})").ToList();
+            if (grey.Count > 0)
+                logger.Information($"Colors of the character: {grey.Count} of {models.Count} models stay grey: {string.Join("; ", grey)}. Not found: {string.Join(", ", painter.Missing.Distinct())}");
             if (!painter.Missing.IsEmpty)
                 logger.Debug($"Colors of the character: nothing found for {string.Join(", ", painter.Missing.Distinct())}");
         }
