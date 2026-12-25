@@ -103,6 +103,8 @@ public partial class BoneEditorPanel
         if (_editorManager.EnableEditor(template))
         {
             //_editorManager.SetLimitLookupToOwned(_configuration.EditorConfiguration.LimitLookupToOwnedObjects);
+            // Editing always starts on the live pose, whatever still pose was picked before.
+            _viewPose = null;
             return true;
         }
 
