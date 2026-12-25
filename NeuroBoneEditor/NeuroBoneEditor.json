@@ -5,7 +5,7 @@
   "Description": "Shape your character in a 3D view, like in a character creator.\n\n- NeuroTemplates: click a dot on the body, then move, turn or resize that part.\n- NeuroProfiles: pick which character wears which body shape.\n- NeuroSculpt: shape your skin with brushes.\n- NeuroLink: body, clothes, hair and title in one look, put on with one click.\n- Measure with a ruler, or with the circle and square of the Vitruvian Man.\n- Uses your Customize+ templates and profiles, and can keep them the same in both.\n\nEarly build. Based on Customize+ by Risa and Contributors.",
   "InternalName": "NeuroBoneEditor",
   "ApplicableVersion": "any",
-  "AssemblyVersion": "0.3.1.7",
+  "AssemblyVersion": "0.3.1.8",
   "RepoUrl": "https://github.com/neuroneko-404/NeuroBoneEditor",
   "Tags": [
     "Anamnesis",
