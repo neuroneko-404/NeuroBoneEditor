@@ -20,6 +20,8 @@ public partial class NeuroLinkTab
     {
         var scale = ImGuiHelpers.GlobalScale;
         ReadTitle(preset.TitleData ?? string.Empty);
+        // Where the icons go: next to the ruler, and below the title if there is no room next to that.
+        var corner = min + new Vector2(_body.RulerRoom + 12f * scale, 12f * scale);
         if (_title.Text.Length > 0)
         {
             var name = _objectTable.LocalPlayer?.Name.TextValue ?? string.Empty;
@@ -31,6 +33,11 @@ public partial class NeuroLinkTab
             Line(name, NeuroStyle.Bright, null);
             if (!_title.IsAbove)
                 Line(title, _title.Color, _title.Glow);
+
+            var count = _plugins.IconsOf(preset.MoodleId).Count + _plugins.IconsOf(preset.LociId).Count;
+            var titleLeft = middle - MathF.Max(Im.Font.CalculateSize(title).X, Im.Font.CalculateSize(name).X) * 0.5f;
+            if (corner.X + Math.Min(count, MostMoodles) * 36f * scale > titleLeft)
+                corner.Y = y + 6f * scale;
 
             void Line(string text, Vector4 color, Vector4? glow)
             {
@@ -48,7 +55,7 @@ public partial class NeuroLinkTab
 
         var icons = _plugins.IconsOf(preset.MoodleId).Concat(_plugins.IconsOf(preset.LociId)).ToList();
         if (icons.Count > 0)
-            DrawMoodles(icons, min + new Vector2(12f, 12f) * scale, scale);
+            DrawMoodles(icons, corner, scale);
     }
 
     private static readonly Vector2[] Around = [new(-1, 0), new(1, 0), new(0, -1), new(0, 1), new(-1, -1), new(1, 1), new(-1, 1), new(1, -1)];

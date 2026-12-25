@@ -10,6 +10,10 @@ public partial class BoneEditorPanel
     /// <summary>For a page that always has the ruler, whatever is chosen in the editor.</summary>
     private bool _rulerAlways;
 
+    /// <summary>How much of the left side of the picture the ruler takes, so nothing else is drawn there.</summary>
+    public float RulerRoom
+        => RulerShown ? BodyGuide.RulerWidth : 0f;
+
     private bool RulerShown
         => _look == null ? _rulerAlways || _configuration.EditorConfiguration.ShowRuler : _configuration.EditorConfiguration.RulerNow;
 
