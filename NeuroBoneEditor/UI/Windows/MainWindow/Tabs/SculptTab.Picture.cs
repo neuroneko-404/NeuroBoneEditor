@@ -397,14 +397,28 @@ public sealed partial class SculptTab
     private static readonly Vector3 Plain = new(0.95f, 0.95f, 1f);
 
     /// <summary>
-    /// The tint on a corner of a colored body that says what the brush does there, what the Protect brush keeps, and how far the skin
-    /// was moved if that is shown. The brush brightens, as it is mixed over the real colors, which can be dark.
+    /// The tint on a corner of a colored model that says what the brush does there, what the Protect brush keeps, and how far the skin was moved if that is shown. A part of a tint over 1
+    /// is added to the surface, and under 1 darkens it, so the color of the brush shows on black cloth as well as on white.
     /// </summary>
     private static Vector3 BrushMark(float strength, float safe, float moved)
     {
-        var mark = Vector3.Lerp(Vector3.One, new Vector3(0.45f, 0.75f, 1.2f), MathF.Min(0.75f, moved * 60f));
-        mark = Vector3.Lerp(mark, new Vector3(0.45f, 1.25f, 0.9f), 0.85f * safe);
-        return strength <= 0f ? mark : Vector3.Lerp(mark, StrengthColor(strength) * 1.7f, MathF.Min(0.85f, strength * 6f));
+        var mark = Vector3.One;
+        if (moved > 0f)
+            mark = Over(mark, new Vector3(0.45f, 0.75f, 1f), MathF.Min(0.6f, moved * 60f));
+        if (safe > 0f)
+            mark = Over(mark, SafeMark, 0.85f * safe);
+        return strength <= 0f ? mark : Over(mark, StrengthColor(strength), MathF.Min(0.85f, strength * 6f));
+    }
+
+    private static readonly Vector3 SafeMark = new(0.20f, 0.75f, 0.60f);
+
+    /// <summary>Lays a color over a tint: what is strong in it is added, what is weak in it is taken away.</summary>
+    private static Vector3 Over(Vector3 mark, Vector3 color, float amount)
+    {
+        static float One(float mark, float color, float amount)
+            => color > 0.5f ? mark + amount * color * 0.8f : mark * (1f - amount * (1f - color));
+
+        return new Vector3(One(mark.X, color.X, amount), One(mark.Y, color.Y, amount), One(mark.Z, color.Z, amount));
     }
 
     /// <summary>What <see cref="SeeThrough.Split"/> gives, and all triangles together for when the model is drawn in color.</summary>
