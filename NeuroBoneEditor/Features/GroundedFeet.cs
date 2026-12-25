@@ -29,6 +29,9 @@ public sealed class GroundedFeet : IDisposable
     /// <summary>Once the height of a pose is known, only a difference like this changes it. So nobody bobs up and down in a dance.</summary>
     private const float PoseChange = 0.02f;
 
+    /// <summary>On bumpy ground the game bends the legs, so there a pose this close to standing just keeps the height of standing.</summary>
+    private const float Bumps = 0.015f;
+
     /// <summary>A bigger difference in the legs than this is another body shape. Dances of mods stretch the legs a little as well.</summary>
     private const float OtherShape = 0.015f;
 
@@ -383,6 +386,9 @@ public sealed class GroundedFeet : IDisposable
         (_checks, _legs) = (_checks + 1, legs);
         // Lifted up by someone, or floating on purpose.
         if (height is < MostDown or > MostUp || _poses.TryGetValue(pose, out var known) && MathF.Abs(known - height) < least)
+            return;
+
+        if (!_poses.ContainsKey(pose) && _offset is { } standing && MathF.Abs(standing - height) < Bumps && !IsFlat(_place))
             return;
 
         _logger.Information($"Feet on the ground: {height * 100f:0.00} cm in pose {pose}.");
