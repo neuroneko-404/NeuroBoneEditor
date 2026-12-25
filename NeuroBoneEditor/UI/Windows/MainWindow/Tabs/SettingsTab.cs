@@ -209,7 +209,7 @@ public class SettingsTab : ITab<MainTabType>
                 }, NeuroNews.IsNew(NeuroNews.LookInColor), true);
             if (editor.DrawOnCard && Features.GpuRasterizer.Failure is { } failure)
                 NeuroStyle.Note($"It did not work, so the processor draws: {failure}");
-            Pick("Studio behind the body", "White shows dark clothes best, black shows light clothes best.", Studios, editor.PreviewStudio,
+            Pick("Studio behind the body", "What is behind the body in the previews.", Studios, editor.PreviewStudio,
                 studio => editor.PreviewStudio = studio, NeuroNews.IsNew(NeuroNews.LookInColor), true);
         }
 
@@ -235,8 +235,6 @@ public class SettingsTab : ITab<MainTabType>
     private static readonly (int Studio, string Name, string Help)[] Studios =
     [
         (0, "Dark", "The dark of the plugin."),
-        (1, "Black", "A black studio box, a little lighter towards the bottom."),
-        (2, "White", "A white studio box, a little darker towards the bottom."),
         (5, "Grey gradient", "Light grey at the top, getting darker downwards, as in a photo studio."),
         (6, "Purple night", "Deep purple fading to almost black. Calm, and light clothes and hair stand out."),
         (7, "Cotton candy", "The plugin's soft pink fading into its soft blue."),

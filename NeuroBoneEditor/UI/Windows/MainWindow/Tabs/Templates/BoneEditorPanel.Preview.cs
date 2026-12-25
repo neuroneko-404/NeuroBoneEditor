@@ -228,8 +228,6 @@ public partial class BoneEditorPanel
     private Rgba32 Studio
         => _configuration.EditorConfiguration.StudioNow switch
         {
-            1 => new Rgba32(0, 0, 0, 255),
-            2 => new Rgba32(245, 245, 245, 255),
             6 => new Rgba32(34, 25, 48, 255),
             7 => new Rgba32(206, 198, 234, 255),
             _ => new Rgba32(22, 18, 28, 255),
@@ -238,11 +236,9 @@ public partial class BoneEditorPanel
     /// <summary>The box behind the body: one color, or a soft change from the top to the bottom.</summary>
     private void DrawStudio(Im.DrawList dl, Vector2 min, Vector2 max, float rounding)
     {
-        // Black gets a little lighter downwards, white a little darker, and grey clearly darker.
+        // Each of these fades from the top to the bottom. Anything else is the plain dark box.
         (Rgba32 Top, Rgba32 Bottom)? change = _configuration.EditorConfiguration.StudioNow switch
         {
-            1 => (new Rgba32(0, 0, 0, 255), new Rgba32(40, 40, 44, 255)),
-            2 => (new Rgba32(240, 240, 242, 255), new Rgba32(158, 158, 168, 255)),
             5 => (new Rgba32(176, 176, 184, 255), new Rgba32(48, 46, 56, 255)),
             6 => (new Rgba32(62, 44, 88, 255), new Rgba32(16, 12, 24, 255)),
             7 => (new Rgba32(245, 190, 222, 255), new Rgba32(170, 206, 245, 255)),
