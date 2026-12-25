@@ -179,6 +179,7 @@ public static unsafe class GpuRasterizer
             throw new InvalidOperationException($"The graphics card could not {what} (0x{result.Value:X8}).");
     }
 
+    /// <summary>Opens the card and builds everything that stays the same from picture to picture. Only the first time.</summary>
     private static void Start()
     {
         if (_device != null)
@@ -266,6 +267,7 @@ public static unsafe class GpuRasterizer
         return sampler;
     }
 
+    /// <summary>Builds one of the programs for the card from the text at the end of this file.</summary>
     private static ID3DBlob* Compile(string entry, string target)
     {
         var source = System.Text.Encoding.ASCII.GetBytes(Program);
@@ -285,6 +287,7 @@ public static unsafe class GpuRasterizer
         return code;
     }
 
+    /// <summary>A picture on the card: one to draw into, or one the processor can read back.</summary>
     private static Target Texture(int width, int height, DXGI_FORMAT format, bool isRead)
     {
         var wanted = new D3D11_TEXTURE2D_DESC
@@ -305,6 +308,7 @@ public static unsafe class GpuRasterizer
         return target;
     }
 
+    /// <summary>Makes the pictures again when the view has another size.</summary>
     private static void Resize(int width, int height, int fine)
     {
         if (width == _width && height == _height && fine == _fine)
@@ -341,6 +345,7 @@ public static unsafe class GpuRasterizer
         _context->Unmap((ID3D11Resource*)buffer, 0);
     }
 
+    /// <summary>Makes a buffer larger when a model no longer fits. With room to spare, so it does not happen often.</summary>
     private static void Grow(ref ID3D11Buffer* buffer, ref int room, int count, int size, D3D11_BIND_FLAG use)
     {
         if (count <= room && buffer != null)
@@ -370,6 +375,7 @@ public static unsafe class GpuRasterizer
             Fill(_indices, from, (long)indexCount * sizeof(int));
     }
 
+    /// <summary>Puts a texture on the card with all its smaller sizes.</summary>
     private static ID3D11ShaderResourceView* Mipped(int width, int height, DXGI_FORMAT format, int bytes, IReadOnlyList<Array> levels)
     {
         var wanted = new D3D11_TEXTURE2D_DESC
@@ -431,6 +437,7 @@ public static unsafe class GpuRasterizer
         return loaded;
     }
 
+    /// <summary>Draws all triangles, run by run, keeping the nearest surface at every dot.</summary>
     private static void DrawRuns(List<Run> runs)
     {
         var views = stackalloc ID3D11ShaderResourceView*[5];
@@ -509,6 +516,7 @@ public static unsafe class GpuRasterizer
         }
     }
 
+    /// <summary>Makes one pixel of every four dots, on the card.</summary>
     private static void MakeSmaller()
     {
         var targets = stackalloc ID3D11RenderTargetView*[2];
@@ -562,6 +570,7 @@ public static unsafe class GpuRasterizer
         }
     }
 
+    /// <summary>Gives back the pictures, such as when the size changes.</summary>
     private static void ReleaseTargets()
     {
         _color.Release();
@@ -586,6 +595,7 @@ public static unsafe class GpuRasterizer
         thing = null;
     }
 
+    /// <summary>Gives back everything on the card and closes it.</summary>
     private static void Release()
     {
         _cleaner?.Dispose();
