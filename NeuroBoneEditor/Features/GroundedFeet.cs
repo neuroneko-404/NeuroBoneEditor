@@ -22,6 +22,12 @@ public sealed class GroundedFeet : IDisposable
     private const int LookEvery = 100;
     private const int Samples = 6;
 
+    /// <summary>Three seconds of a dance.</summary>
+    private const int DanceSamples = 30;
+
+    /// <summary>A bigger difference in the legs than this is another body shape. Dances of mods stretch the legs a little as well.</summary>
+    private const float OtherShape = 0.015f;
+
     /// <summary>In meters. A bigger spread than this is a character that moves.</summary>
     private const float Steady = 0.004f;
     private const float Change = 0.0015f;
@@ -51,7 +57,12 @@ public sealed class GroundedFeet : IDisposable
     private bool _measured;
 
     /// <summary>How the bones stood at the last measurement. New shoes are worked out with it while dancing or walking.</summary>
-    private (Dictionary<string, Matrix4x4> Skins, float Size, ushort Race)? _standing;
+    private (Dictionary<string, Matrix4x4> Skins, float Size, ushort Race, float Legs)? _standing;
+
+    /// <summary>The legs that the height is right for. 0 if it has to be measured again.</summary>
+    private float _legs;
+    private bool _moved;
+    private readonly List<(float Height, float Legs)> _dance = new();
     private float? _offset;
     private float? _set;
     private long _next;
@@ -107,7 +118,7 @@ public sealed class GroundedFeet : IDisposable
         if (!_configuration.EditorConfiguration.FeetOnGround)
         {
             Release();
-            (_soles, _offset, _standing, Status) = (null, null, null, string.Empty);
+            (_soles, _offset, _standing, _legs, Status) = (null, null, null, 0f, string.Empty);
             _watch.Reset();
             return;
         }
@@ -132,6 +143,7 @@ public sealed class GroundedFeet : IDisposable
 
         Expect(player.Address);
         Measure(player.Address, player.Position);
+        MeasureDance(player.Address);
         if (_offset is not { } offset)
         {
             Status = "Stand still for a moment, then your shoes are measured.";
@@ -219,11 +231,17 @@ public sealed class GroundedFeet : IDisposable
             return;
 
         _newSoles = false;
+        _legs = 0f;
+        _dance.Clear();
         if (_standing is not { } stood || stood.Race != BoneSkeletonReader.RaceCode(address) || soles.Lowest(stood.Skins) is not { } lowest)
             return;
 
         var height = -lowest * stood.Size;
-        if (height is < MostDown or > MostUp || _offset is { } old && MathF.Abs(old - height) < Change)
+        if (height is < MostDown or > MostUp)
+            return;
+
+        _legs = stood.Legs;
+        if (_offset is { } old && MathF.Abs(old - height) < Change)
             return;
 
         _logger.Information($"Feet on the ground: {height * 100f:0.00} cm for the new shoes, worked out from the last time standing.");
@@ -233,7 +251,7 @@ public sealed class GroundedFeet : IDisposable
     /// <summary>Works out the height from how the character stands now. Only while standing still: in any other case the last height stays.</summary>
     private unsafe void Measure(nint address, Vector3 place)
     {
-        var moved = Vector3.DistanceSquared(place, _place) > 1e-6f;
+        var moved = _moved = Vector3.DistanceSquared(place, _place) > 1e-6f;
         _place = place;
         // Between other things on, walking, sitting, dancing, riding or swimming: the last height stays.
         if (_loading || _soles is not { } soles || moved || ((Character*)address)->Mode != CharacterModes.Normal
@@ -273,12 +291,95 @@ public sealed class GroundedFeet : IDisposable
             return;
 
         _measured = true;
-        _standing = (skins, CharacterSize.Of(address), BoneSkeletonReader.RaceCode(address));
+        _legs = LegsOf(_nodes);
+        _standing = (skins, CharacterSize.Of(address), BoneSkeletonReader.RaceCode(address), _legs);
         if (_offset is { } old && MathF.Abs(old - height) < Change)
             return;
 
         _logger.Information($"Feet on the ground: {height * 100f:0.00} cm, was {(_offset is { } was ? $"{was * 100f:0.00} cm" : "not known")}.");
         _offset = height;
+    }
+
+    /// <summary>
+    /// Measures during a dance, but only if nothing is known yet for these shoes and this body shape. It watches for three seconds and takes the
+    /// height where the feet touch the ground. Standing still measures better, so that replaces it later.
+    /// </summary>
+    private unsafe void MeasureDance(nint address)
+    {
+        var character = (Character*)address;
+        // 1 to 3 are sitting and sleeping. Some plugins play a dance without the game knowing it, so normal counts too.
+        var dances = character->Mode == CharacterModes.Normal || character->Mode == CharacterModes.EmoteLoop && character->ModeParam > 3;
+        if (!dances || _moved || _loading || _soles is not { } soles || _condition[ConditionFlag.Jumping] || _condition[ConditionFlag.Mounted]
+         || _condition[ConditionFlag.InFlight] || _condition[ConditionFlag.Swimming] || _condition[ConditionFlag.Diving]
+         || !BoneSkeletonReader.Read(address, _nodes))
+        {
+            _dance.Clear();
+            return;
+        }
+
+        var legs = LegsOf(_nodes);
+        if (_offset != null && _legs > 0f && MathF.Abs(legs / _legs - 1f) < OtherShape)
+        {
+            _dance.Clear();
+            return;
+        }
+
+        var skins = new Dictionary<string, Matrix4x4>();
+        foreach (var node in _nodes.Where(n => n.HasSkin))
+            skins.TryAdd(node.Name, node.Skin);
+
+        // Down on the floor for a moment: that part of the dance does not count.
+        var hips = _nodes.FirstOrDefault(n => n.Name == "j_kosi");
+        if (hips.Name == null || hips.Position.Y < 0.6f * hips.Rest.Translation.Y || soles.Lowest(skins) is not { } lowest)
+            return;
+
+        _dance.Add((-lowest * CharacterSize.Of(address), legs));
+        if (_dance.Count < DanceSamples)
+            return;
+
+        var height = Touching(_dance.Select(d => d.Height));
+        var shape = _dance.Select(d => d.Legs).Order().ElementAt(_dance.Count / 2);
+        _dance.Clear();
+        if (height is < MostDown or > MostUp)
+            return;
+
+        _legs = shape;
+        if (_offset is { } old && MathF.Abs(old - height) < Change)
+            return;
+
+        _logger.Information($"Feet on the ground: {height * 100f:0.00} cm, measured while dancing, was {(_offset is { } was ? $"{was * 100f:0.00} cm" : "not known")}.");
+        _offset = height;
+    }
+
+    /// <summary>The height for the moments that a foot is on the ground. Jumps give a lower one, and a toe that dips for a moment a higher one.</summary>
+    private static float Touching(IEnumerable<float> heights)
+    {
+        var sorted = heights.Order().ToList();
+        return sorted[sorted.Count * 3 / 4];
+    }
+
+    /// <summary>How long the legs are and how big the feet, the same in every pose. So it only changes with the body shape.</summary>
+    private static float LegsOf(IReadOnlyList<BoneNode> nodes)
+    {
+        var total = 0f;
+        foreach (var side in (ReadOnlySpan<string>)["_l", "_r"])
+        {
+            Vector3? last = null;
+            foreach (var name in (ReadOnlySpan<string>)["j_asi_a", "j_asi_b", "j_asi_c", "j_asi_d"])
+            {
+                var node = nodes.FirstOrDefault(n => n.Name == name + side);
+                if (node.Name == null)
+                    continue;
+
+                if (last is { } from)
+                    total += Vector3.Distance(from, node.Position);
+                last = node.Position;
+                if (name == "j_asi_d" && node.HasSkin)
+                    total += 0.2f * new Vector3(node.Skin.M21, node.Skin.M22, node.Skin.M23).Length();
+            }
+        }
+
+        return total;
     }
 
     /// <summary>Whether the ground is level around the feet.</summary>
