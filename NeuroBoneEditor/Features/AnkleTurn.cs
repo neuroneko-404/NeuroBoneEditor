@@ -10,14 +10,23 @@ public static class AnkleTurn
     private const float MeantFlat = 8f;
     private const float MeantTipped = 13f;
 
+    /// <summary>In degrees and meters. A foot may tip more when it lands on the ground quite well once it is flat: this close to it surely, and not at all beyond the last.</summary>
+    private const float MaybeFlat = 18f;
+    private const float MaybeTipped = 23f;
+    private const float Close = 0.006f;
+    private const float NotClose = 0.011f;
+
     /// <summary>In meters. A shoe that hangs less than the first above the ground is left as it is. More than the last is lifted on purpose. In between it goes over slowly.</summary>
     private const float SmallGap = 0.002f;
     private const float ClearGap = 0.006f;
-    private const float MostGap = 0.02f;
-    private const float Lifted = 0.03f;
+    private const float MostGap = 0.036f;
+    private const float Lifted = 0.05f;
 
-    /// <summary>In degrees. More than this down looks like a dancer.</summary>
-    private const float MostDown = 8f;
+    /// <summary>In meters. A degree more has to bring the shoe at least this much nearer to the ground.</summary>
+    private const float CostOfDegree = 0.0005f;
+
+    /// <summary>In degrees. More than this looks like a dancer.</summary>
+    private const float MostDown = 20f;
 
     /// <summary>In degrees. No shoe has a heel that is more than this too long for its front.</summary>
     private const float MostSettle = 9f;
@@ -100,6 +109,12 @@ public static class AnkleTurn
 
         var tipped = MathF.Acos(Math.Clamp(up.Y, -1f, 1f)) * 180f / MathF.PI;
         var flat = Math.Clamp((MeantTipped - tipped) / (MeantTipped - MeantFlat), 0f, 1f);
+        if (flat < 1f && tipped < MaybeTipped)
+        {
+            var landed = MathF.Abs(Lowest(new Turns(Flat(ankle, foot, sole), Quaternion.Identity)) - ground);
+            flat = MathF.Max(flat, Math.Clamp((MaybeTipped - tipped) / (MaybeTipped - MaybeFlat), 0f, 1f) * Math.Clamp((NotClose - landed) / (NotClose - Close), 0f, 1f));
+        }
+
         var level = flat > 0f ? Flat(ankle, foot, sole, flat) : Quaternion.Identity;
         var turn = new Turns(level, Quaternion.Identity);
 
@@ -136,23 +151,29 @@ public static class AnkleTurn
             }
         }
 
-        // A tipped foot that the pose holds a bit too high: its front goes down until it touches, as nothing above the ankle may move.
-        // One that stands flat stays flat, as its heel would only go up.
+        // A tipped foot that the pose holds a bit too high turns until it touches, or gets as near as a small turn can bring it, as nothing above
+        // the ankle may move. One that stands flat stays flat. Which way is the shorter one depends on the shoe: with a high heel the front is
+        // almost right under the ankle, so with the toes further down it only swings up.
         var gap = Lowest(turn) - ground;
         if (flat < 1f && gap is > SmallGap and < Lifted)
         {
             var axis = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, forward));
-            var (flatter, further) = (0f, MostDown);
-            for (var i = 0; i < 14; i++)
-            {
-                var degrees = (flatter + further) / 2f;
-                if (Lowest(Lowered(degrees)) > ground)
-                    flatter = degrees;
-                else
-                    further = degrees;
-            }
+            var (best, least) = (0f, float.PositiveInfinity);
+            for (var degrees = -MostDown; degrees <= MostDown; degrees += 0.5f)
+                Try(degrees);
+            for (var (middle, step) = (best, -10); step <= 10; step++)
+                Try(middle + step * 0.05f);
 
-            turn = Lowered(further * (1f - flat) * Math.Clamp((gap - SmallGap) / (ClearGap - SmallGap), 0f, 1f) * Math.Clamp((Lifted - gap) / (Lifted - MostGap), 0f, 1f));
+            turn = Lowered(best * (1f - flat) * Math.Clamp((gap - SmallGap) / (ClearGap - SmallGap), 0f, 1f) * Math.Clamp((Lifted - gap) / (Lifted - MostGap), 0f, 1f));
+
+            // As near to the ground as it gets, not in it, and with as little turning as possible.
+            void Try(float degrees)
+            {
+                var above = Lowest(Lowered(degrees)) - ground;
+                var cost = (above < 0f ? -4f * above : above) + MathF.Abs(degrees) * CostOfDegree;
+                if (cost < least)
+                    (best, least) = (degrees, cost);
+            }
 
             Turns Lowered(float degrees)
                 => turn with { Ankle = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(axis, degrees * MathF.PI / 180f) * turn.Ankle) };
