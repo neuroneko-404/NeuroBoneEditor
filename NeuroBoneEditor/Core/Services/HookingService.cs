@@ -24,6 +24,9 @@ public class HookingService : IDisposable
     private Hook<RenderDelegate>? _renderManagerHook;
     private Hook<GameObjectMovementDelegate>? _gameObjectMovementHook;
 
+    /// <summary>The game's render function, called so that other plugins recognize us as Customize+.</summary>
+    private Func<nint, nint, nint, int, nint>? _renderOriginal;
+
     private delegate nint RenderDelegate(nint a1, nint a2, nint a3, int a4);
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
@@ -74,6 +77,7 @@ public class HookingService : IDisposable
                 {
                     var renderAddress = _sigScanner.ScanText(Constants.RenderHookAddress);
                     _renderManagerHook = _hooker.HookFromAddress<RenderDelegate>(renderAddress, OnRender);
+                    _renderOriginal = KnownAsCustomizePlus.Wrap((a1, a2, a3, a4) => _renderManagerHook.Original(a1, a2, a3, a4));
                     _logger.Debug("Render hook established");
                 }
 
@@ -109,7 +113,7 @@ public class HookingService : IDisposable
 
     private nint OnRender(nint a1, nint a2, nint a3, int a4)
     {
-        if (_renderManagerHook == null)
+        if (_renderManagerHook == null || _renderOriginal == null)
         {
             throw new Exception();
         }
@@ -126,7 +130,7 @@ public class HookingService : IDisposable
             _renderManagerHook?.Disable();
         }
 
-        return _renderManagerHook!.Original(a1, a2, a3, a4);
+        return _renderOriginal!(a1, a2, a3, a4);
     }
 
     private unsafe void OnGameObjectMove(nint gameObjectPtr)
