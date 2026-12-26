@@ -32,6 +32,10 @@ public sealed class CharacterAnkles
 
     private Rig? _rig;
 
+    /// <summary>Lets go of both feet at once. After this they turn again slowly.</summary>
+    public void Reset()
+        => (_turned['l'], _turned['r']) = (0f, 0f);
+
     /// <summary>Turns each ankle until its shoe lies on the ground. Every frame, right before the character is drawn.</summary>
     /// <param name="allowed">Whether the character is on its feet on a flat ground. Else the ankles go back slowly.</param>
     /// <returns>What was done with a foot, once for each time it is put down, else null.</returns>

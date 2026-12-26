@@ -8,6 +8,7 @@ using NeuroBoneEditor.Armatures.Services;
 using NeuroBoneEditor.Configuration.Data;
 using NeuroBoneEditor.Game.Services.GPose.ExternalTools;
 using NeuroBoneEditor.Features.Sculpt;
+using NeuroBoneEditor.Templates;
 using Newtonsoft.Json.Linq;
 using System.Globalization;
 using System.Threading.Tasks;
@@ -92,12 +93,12 @@ public sealed partial class GroundedFeet : IDisposable
 
     public GroundedFeet(PluginConfiguration configuration, IDalamudPluginInterface pi, IObjectTable objects, ICondition condition,
         IClientState clientState, ICommandManager commands, IDataManager data, IFramework framework, Logger logger,
-        ArmatureManager armatures, PosingModeDetectService posing)
+        ArmatureManager armatures, PosingModeDetectService posing, TemplateEditorManager editor)
     {
         (_configuration, _pi, _objects, _condition) = (configuration, pi, objects, condition);
         (_clientState, _commands, _data, _framework, _logger) = (clientState, commands, data, framework, logger);
         _heelsOwn = pi.GetIpcSubscriber<string>("SimpleHeels.GetLocalPlayer");
-        (_armatures, _posing) = (armatures, posing);
+        (_armatures, _posing, _editor) = (armatures, posing, editor);
         _framework.Update += OnUpdate;
         _armatures.Edited += OnEdited;
     }

@@ -1,5 +1,6 @@
 using NeuroBoneEditor.Armatures.Services;
 using NeuroBoneEditor.Game.Services.GPose.ExternalTools;
+using NeuroBoneEditor.Templates;
 
 namespace NeuroBoneEditor.Features;
 
@@ -14,6 +15,7 @@ public sealed partial class GroundedFeet
 
     private readonly ArmatureManager _armatures;
     private readonly PosingModeDetectService _posing;
+    private readonly TemplateEditorManager _editor;
     private readonly CharacterAnkles _ankles = new();
 
     /// <summary>Standing on a flat ground, and nothing else decides where the feet are.</summary>
@@ -26,6 +28,13 @@ public sealed partial class GroundedFeet
     {
         if (!_configuration.EditorConfiguration.FeetOnGround || _turnFailed || _soles is not { } soles)
             return;
+
+        // Who edits a template has to see exactly those edits and nothing else, so nothing is turned from the first moment on.
+        if (_editor.IsEditorActive)
+        {
+            _ankles.Reset();
+            return;
+        }
 
         try
         {
