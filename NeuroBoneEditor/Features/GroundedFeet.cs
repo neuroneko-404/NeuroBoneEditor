@@ -20,7 +20,6 @@ namespace NeuroBoneEditor.Features;
 public sealed class GroundedFeet : IDisposable
 {
     private const int LookEvery = 100;
-    private const int Samples = 6;
 
     /// <summary>Three seconds of a pose or dance for the first height, and then again and again five seconds to check it.</summary>
     private const int DanceSamples = 30;
@@ -35,8 +34,8 @@ public sealed class GroundedFeet : IDisposable
     /// <summary>A bigger difference in the legs than this is another body shape. Dances of mods stretch the legs a little as well.</summary>
     private const float OtherShape = 0.015f;
 
-    /// <summary>In meters. A bigger spread than this is a character that moves.</summary>
-    private const float Steady = 0.004f;
+
+    /// <summary>In meters. A smaller difference than this is not worth a change.</summary>
     private const float Change = 0.0015f;
 
     /// <summary>Lower or higher than this is a pose that floats or kneels, not a pair of shoes. Bare feet on a body with short legs can need quite a bit down.</summary>
@@ -61,7 +60,7 @@ public sealed class GroundedFeet : IDisposable
 
     private readonly ModelWatch _watch = new();
     private readonly List<BoneNode> _nodes = new();
-    private readonly List<float> _heights = new();
+    private readonly SteadyHeight _still = new();
     private volatile SolePoints? _soles;
     private volatile bool _loading;
     private volatile bool _newSoles;
@@ -141,6 +140,7 @@ public sealed class GroundedFeet : IDisposable
             Release();
             (_soles, _offset, _standing, _legs, Status) = (null, null, null, 0f, string.Empty);
             _poses.Clear();
+            _still.Forget();
             _watch.Reset();
             return;
         }
@@ -166,7 +166,7 @@ public sealed class GroundedFeet : IDisposable
         Expect(player.Address);
         if (IsLifted(player.Address, now))
         {
-            _heights.Clear();
+            _still.Moved();
             _dance.Clear();
             Status = "Paused: someone carries you.";
             return;
@@ -287,6 +287,7 @@ public sealed class GroundedFeet : IDisposable
             return;
 
         _newSoles = false;
+        _still.Forget();
         _legs = 0f;
         _dance.Clear();
         _checks = 0;
@@ -325,7 +326,7 @@ public sealed class GroundedFeet : IDisposable
          || _measured && !IsFlat(place)
          || !BoneSkeletonReader.Read(address, _nodes))
         {
-            _heights.Clear();
+            _still.Moved();
             return;
         }
 
@@ -340,29 +341,24 @@ public sealed class GroundedFeet : IDisposable
         var hips = _nodes.FirstOrDefault(n => n.Name == "j_kosi");
         if (hips.Name == null || hips.Position.Y < 0.6f * hips.Rest.Translation.Y || soles.Lowest(skins) is not { } lowest)
         {
-            _heights.Clear();
+            _still.Moved();
             return;
         }
 
-        _heights.Add(-lowest * CharacterSize.Of(address));
-        if (_heights.Count < Samples)
-            return;
-
-        var sorted = _heights.Order().ToList();
-        _heights.RemoveAt(0);
-        var height = sorted[sorted.Count / 2];
-        if (sorted[^1] - sorted[0] > Steady || height is < MostDown or > MostUp)
+        var legs = LegsOf(_nodes);
+        var height = _still.Add(-lowest * CharacterSize.Of(address), legs, _offset);
+        if (!_still.IsStill || height is < MostDown or > MostUp)
             return;
 
         _measured = true;
-        _legs = LegsOf(_nodes);
+        _legs = legs;
         _standingPose = PoseOf(address);
         _standing = (skins, CharacterSize.Of(address), BoneSkeletonReader.RaceCode(address), _legs);
-        if (_offset is { } old && MathF.Abs(old - height) < Change)
+        if (height is not { } now)
             return;
 
-        _logger.Information($"Feet on the ground: {height * 100f:0.00} cm, was {(_offset is { } was ? $"{was * 100f:0.00} cm" : "not known")}.");
-        _offset = height;
+        _logger.Information($"Feet on the ground: {now * 100f:0.00} cm, was {(_offset is { } was ? $"{was * 100f:0.00} cm" : "not known")}.");
+        _offset = now;
     }
 
     /// <summary>The animation that is played now, by the number the game has for it.</summary>
