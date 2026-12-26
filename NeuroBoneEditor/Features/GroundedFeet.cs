@@ -4,7 +4,9 @@ using Dalamud.Plugin.Ipc;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Common.Component.BGCollision;
+using NeuroBoneEditor.Armatures.Services;
 using NeuroBoneEditor.Configuration.Data;
+using NeuroBoneEditor.Game.Services.GPose.ExternalTools;
 using NeuroBoneEditor.Features.Sculpt;
 using Newtonsoft.Json.Linq;
 using System.Globalization;
@@ -17,7 +19,7 @@ namespace NeuroBoneEditor.Features;
 /// a foot that stands flat is from the ground, and sets that as the temporary height of Simple Heels. It stays the same in every pose and dance. That one goes before the heights typed in there,
 /// and Simple Heels hands it to the plugins that show the character to friends.
 /// </summary>
-public sealed class GroundedFeet : IDisposable
+public sealed partial class GroundedFeet : IDisposable
 {
     private const int LookEvery = 100;
 
@@ -89,17 +91,21 @@ public sealed class GroundedFeet : IDisposable
     public string Status { get; private set; } = string.Empty;
 
     public GroundedFeet(PluginConfiguration configuration, IDalamudPluginInterface pi, IObjectTable objects, ICondition condition,
-        IClientState clientState, ICommandManager commands, IDataManager data, IFramework framework, Logger logger)
+        IClientState clientState, ICommandManager commands, IDataManager data, IFramework framework, Logger logger,
+        ArmatureManager armatures, PosingModeDetectService posing)
     {
         (_configuration, _pi, _objects, _condition) = (configuration, pi, objects, condition);
         (_clientState, _commands, _data, _framework, _logger) = (clientState, commands, data, framework, logger);
         _heelsOwn = pi.GetIpcSubscriber<string>("SimpleHeels.GetLocalPlayer");
+        (_armatures, _posing) = (armatures, posing);
         _framework.Update += OnUpdate;
+        _armatures.Edited += OnEdited;
     }
 
     public void Dispose()
     {
         _framework.Update -= OnUpdate;
+        _armatures.Edited -= OnEdited;
         _framework.RunOnFrameworkThread(Release);
     }
 
@@ -138,8 +144,13 @@ public sealed class GroundedFeet : IDisposable
             return;
         }
 
-        // A picture that stands still, or no character at all.
-        if (_clientState.IsGPosing || _condition[ConditionFlag.BetweenAreas] || _condition[ConditionFlag.BetweenAreas51]
+        // A picture that stands still. The ankles stay as they were.
+        if (_clientState.IsGPosing)
+            return;
+
+        // No character at all.
+        _onFloor = false;
+        if (_condition[ConditionFlag.BetweenAreas] || _condition[ConditionFlag.BetweenAreas51]
          || _objects.LocalPlayer is not { } player)
             return;
 
@@ -171,6 +182,10 @@ public sealed class GroundedFeet : IDisposable
             return;
         }
 
+        // Placed by hand in Simple Heels, the feet are where they were put.
+        _onFloor = !_byHand && !_loading && ModeOf(player.Address).Item1 == CharacterModes.Normal && !_condition[ConditionFlag.Jumping] && !_condition[ConditionFlag.Mounted]
+         && !_condition[ConditionFlag.InFlight] && !_condition[ConditionFlag.Swimming] && !_condition[ConditionFlag.Diving] && IsFlat(player.Position);
+
         // At once when an emote starts or ends, as the height of Simple Heels shows until then.
         var mode = ModeOf(player.Address);
         if (now < _nextOwn && mode == _mode)
@@ -181,8 +196,10 @@ public sealed class GroundedFeet : IDisposable
         _nextOwn = now + 300;
         var own = Own();
         // Placed by hand in Simple Heels for now, so that has the last word.
-        if (own["TempOffset"] is JObject placed && !IsMine(placed))
+        _byHand = own["TempOffset"] is JObject placed && !IsMine(placed);
+        if (_byHand)
         {
+            _onFloor = false;
             Status = "Paused: you have a temporary offset on in Simple Heels.";
             return;
         }

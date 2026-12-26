@@ -90,12 +90,16 @@ public unsafe sealed class ArmatureManager : IDisposable
             RefreshArmatures();
             RunBeforeEdits();
             ApplyArmatureTransforms();
+            Edited?.Invoke();
         }
         catch (Exception ex)
         {
             _logger.Error($"Exception while rendering armatures:\n\t{ex}");
         }
     }
+
+    /// <summary>Every frame right before it is drawn, when all edits are on the characters.</summary>
+    public event Action? Edited;
 
     private Action? _beforeEdits;
 
