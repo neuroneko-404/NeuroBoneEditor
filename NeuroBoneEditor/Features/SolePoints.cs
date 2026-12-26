@@ -3,9 +3,18 @@ namespace NeuroBoneEditor.Features;
 /// <summary>The lowest places of the feet, or of the shoes on them, so a body can stand on the ground in any pose and with any body shape.</summary>
 public sealed class SolePoints
 {
-    private readonly record struct Point(Vector3 Place, (string Bone, float Weight)[] Pull);
+    private readonly record struct Point(Vector3 Place, (string Bone, float Weight)[] Pull, char Side);
 
     private readonly List<Point> _points = [];
+
+    /// <summary>The cosine of the seven degrees that a foot may lean and still stand flat.</summary>
+    private const float Flat = 0.9925f;
+
+    /// <summary>About where an ankle is, in meters. Left and right are the same for how high it is.</summary>
+    private static readonly Vector3 Ankle = new(0f, 0.084f, -0.019f);
+
+    /// <summary>In meters. A flat foot this much higher than the other one is not on the ground.</summary>
+    private const float HeldUp = 0.04f;
 
     /// <summary>All ways that do not point up. A foot can only touch the ground with a point that lies the farthest in one of them.</summary>
     private static readonly Vector3[] Ways = (
@@ -62,21 +71,57 @@ public sealed class SolePoints
                 var pull = new (string, float)[part.InfluenceStart[v + 1] - part.InfluenceStart[v]];
                 for (var i = 0; i < pull.Length; i++)
                     pull[i] = (part.BoneNames[part.InfluenceBones[part.InfluenceStart[v] + i]], part.InfluenceWeights[part.InfluenceStart[v] + i]);
-                _points.Add(new Point(places[v], pull));
+                _points.Add(new Point(places[v], pull, SideOf(pull.MaxBy(p => p.Item2).Item1)));
             }
         }
     }
 
+    /// <summary>Whether these are as thick as other shoes, such as the same ones after another top was put on.</summary>
+    public bool IsLike(SolePoints other)
+        => Lowest(null) is { } mine && other.Lowest(null) is { } theirs && MathF.Abs(mine - theirs) < 0.0005f;
+
+    private static char SideOf(string? bone)
+        => bone?.EndsWith("_l", StringComparison.Ordinal) == true ? 'l' : bone?.EndsWith("_r", StringComparison.Ordinal) == true ? 'r' : ' ';
+
+    /// <summary>
+    /// How high the lowest point of the feet that stand flat is, as shoes land on the floor with their whole sole.
+    /// Null if none does, such as on the toes. A foot that is held up in the air does not count.
+    /// </summary>
+    public float? LowestFlat(IReadOnlyDictionary<string, Matrix4x4> skins)
+    {
+        float? flat = null;
+        foreach (var side in (ReadOnlySpan<char>)['l', 'r'])
+        {
+            // The models are made standing flat, so a foot is flat when up is still up.
+            if (!skins.TryGetValue($"j_asi_d_{side}", out var foot) || Vector3.Normalize(new Vector3(foot.M21, foot.M22, foot.M23)).Y < Flat
+             || Lowest(skins, side) is not { } low
+             || skins.TryGetValue(side == 'l' ? "j_asi_d_r" : "j_asi_d_l", out var other) && Raised(foot) > Raised(other) + HeldUp)
+                continue;
+
+            flat = MathF.Min(flat ?? low, low);
+        }
+
+        return flat;
+
+        // How far the ankle is above where it was made. The toes say less, as those of a thick sole reach far down when the heel is up.
+        static float Raised(Matrix4x4 foot)
+            => Vector3.Transform(Ankle, foot).Y - Ankle.Y;
+    }
+
     /// <summary>How high the lowest point is in this pose, or null without feet.</summary>
     /// <param name="skins">How every bone moved, or null for how the models were made.</param>
-    public float? Lowest(IReadOnlyDictionary<string, Matrix4x4>? skins)
+    /// <param name="side">'l' or 'r' for one foot only.</param>
+    public float? Lowest(IReadOnlyDictionary<string, Matrix4x4>? skins, char? side = null)
     {
         if (skins == null)
             return _points.Count > 0 ? _points.Min(p => p.Place.Y) : null;
 
         var lowest = float.PositiveInfinity;
-        foreach (var (place, pull) in _points)
+        foreach (var (place, pull, foot) in _points)
         {
+            if (side != null && side != foot)
+                continue;
+
             var (height, total) = (0f, 0f);
             foreach (var (bone, weight) in pull)
             {

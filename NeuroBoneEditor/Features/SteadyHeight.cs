@@ -24,6 +24,10 @@ public sealed class SteadyHeight
     private bool _held;
     private float _legs;
 
+    /// <summary>Whether the height is the middle of whole breaths, so there is nothing more to measure.</summary>
+    public bool IsHeld
+        => _held;
+
     /// <summary>Whether the character stood still in the last half second.</summary>
     public bool IsStill { get; private set; }
 
