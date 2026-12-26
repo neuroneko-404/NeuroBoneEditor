@@ -13,6 +13,9 @@ public sealed class SolePoints
     /// <summary>About where an ankle is, in meters. Left and right are the same for how high it is.</summary>
     private static readonly Vector3 Ankle = new(0f, 0.084f, -0.019f);
 
+    /// <summary>In meters. What is this close to the lowest point belongs to the sole.</summary>
+    private const float SoleDepth = 0.005f;
+
     /// <summary>In meters. A flat foot this much higher than the other one is not on the ground.</summary>
     private const float HeldUp = 0.04f;
 
@@ -94,7 +97,7 @@ public sealed class SolePoints
         {
             // The models are made standing flat, so a foot is flat when up is still up.
             if (!skins.TryGetValue($"j_asi_d_{side}", out var foot) || Vector3.Normalize(new Vector3(foot.M21, foot.M22, foot.M23)).Y < Flat
-             || Lowest(skins, side) is not { } low
+             || Level(skins, side) is not { } low
              || skins.TryGetValue(side == 'l' ? "j_asi_d_r" : "j_asi_d_l", out var other) && Raised(foot) > Raised(other) + HeldUp)
                 continue;
 
@@ -106,6 +109,41 @@ public sealed class SolePoints
         // How far the ankle is above where it was made. The toes say less, as those of a thick sole reach far down when the heel is up.
         static float Raised(Matrix4x4 foot)
             => Vector3.Transform(Ankle, foot).Y - Ankle.Y;
+    }
+
+    /// <summary>
+    /// How high the sole of one foot is in the middle between its heel and its toes. A foot that stands flat still tips a few degrees in many
+    /// poses, and resting only the lowest edge on the ground would leave a gap under the rest of the shoe.
+    /// </summary>
+    private float? Level(IReadOnlyDictionary<string, Matrix4x4> skins, char side)
+    {
+        var sole = _points.Where(p => p.Side == side).ToList();
+        if (sole.Count == 0)
+            return null;
+
+        var made = sole.Min(p => p.Place.Y);
+        var (down, up) = (float.PositiveInfinity, float.NegativeInfinity);
+        foreach (var (place, pull, _) in sole.Where(p => p.Place.Y < made + SoleDepth))
+        {
+            var (height, total) = (0f, 0f);
+            foreach (var (bone, weight) in pull)
+            {
+                if (!skins.TryGetValue(bone, out var skin))
+                    continue;
+
+                height += Vector3.Transform(place, skin).Y * weight;
+                total += weight;
+            }
+
+            if (total <= 0f)
+                continue;
+
+            // Without the shape of the sole itself, so only the way it tips is left.
+            height = height / total - (place.Y - made);
+            (down, up) = (MathF.Min(down, height), MathF.Max(up, height));
+        }
+
+        return float.IsFinite(down) ? (down + up) / 2f : Lowest(skins, side);
     }
 
     /// <summary>How high the lowest point is in this pose, or null without feet.</summary>
