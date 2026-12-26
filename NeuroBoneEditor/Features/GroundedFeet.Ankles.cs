@@ -113,7 +113,7 @@ public sealed partial class GroundedFeet
             var ankle = At(bones[0]);
             var toes = rig.Toes[side];
             Vector3? ball = toes.Length > 0 ? At(toes[0]) : null;
-            if (AnkleTurn.Find(ankle, ball, foot, _sole, (-above - SolePoints.Press) / size) is not { } whole)
+            if (AnkleTurn.Find(ankle, ball, foot, _sole, -above / size) is not { } whole)
                 continue;
 
             var slow = part * part * (3f - 2f * part);

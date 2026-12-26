@@ -13,14 +13,11 @@ public sealed class SolePoints
     /// <summary>About where an ankle is, in meters. Left and right are the same for how high it is.</summary>
     private static readonly Vector3 Ankle = new(0f, 0.084f, -0.019f);
 
-    /// <summary>In meters. When the heel and the front of a shoe differ less than this, both have to reach the ground. Else the shoe is made to stand on one of them.</summary>
+    /// <summary>In meters. When the heel and the front of a shoe differ less than this, both have to reach the ground. The ankle turns for that. Else the shoe is made to stand on one of them.</summary>
     private const float BothEnds = 0.013f;
 
     /// <summary>In meters. When two flat feet differ less than this, both have to reach the ground.</summary>
     private const float BothFeet = 0.015f;
-
-    /// <summary>In meters. So much a sole presses into the ground, so no gap shows while breathing. Nobody can see that it is in there.</summary>
-    public const float Press = 0.002f;
 
     /// <summary>In meters. A flat foot this much higher than the other one is not on the ground.</summary>
     private const float HeldUp = 0.04f;
@@ -110,45 +107,50 @@ public sealed class SolePoints
              || skins.TryGetValue(side == 'l' ? "j_asi_d_r" : "j_asi_d_l", out var other) && Raised(foot) > Raised(other) + HeldUp)
                 continue;
 
-            // No foot may hang above the ground, unless one is clearly higher because the pose is made like that.
-            flat = flat is not { } first ? low : MathF.Abs(first - low) <= BothFeet ? MathF.Max(first, low) : MathF.Min(first, low);
+            // In the middle of two feet that are not equally low, so both are as close to the ground as can be. Unless the pose is made with one higher.
+            flat = flat is not { } first ? low : MathF.Abs(first - low) <= BothFeet ? (first + low) / 2f : MathF.Min(first, low);
         }
 
-        return flat + Press;
+        return flat;
 
         // How far the ankle is above where it was made. The toes say less, as those of a thick sole reach far down when the heel is up.
         static float Raised(Matrix4x4 foot)
             => Vector3.Transform(Ankle, foot).Y - Ankle.Y;
     }
 
-    /// <summary>
-    /// How high the sole of one foot is, for the end of it that would hang above the ground the most: a gap shows, a sole that is a few millimeters
-    /// in the ground does not. A foot that stands flat still tips a few degrees in many poses. The ankle is turned for that, see <see cref="AnkleTurn"/>.
-    /// </summary>
+    /// <summary>How high the sole of one foot is once its ankle has turned flat, as it is drawn like that. See <see cref="AnkleTurn"/>.</summary>
     /// <param name="skins">How every bone moved, or null for how the models were made.</param>
     private float? Level(IReadOnlyDictionary<string, Matrix4x4>? skins, char side)
     {
-        var sole = _points.Where(p => p.Side == side).ToList();
+        var sole = new List<AnkleTurn.SolePoint>();
+        Places(skins, side, sole);
         if (sole.Count == 0)
             return null;
 
-        // The lowest point of the heel, and that of the front.
+        if (skins == null || !skins.TryGetValue($"j_asi_d_{side}", out var foot))
+            foot = Matrix4x4.Identity;
+        var ankle = Vector3.Transform(Ankle with { X = _points.Where(p => p.Side == side).Average(p => p.Place.X) }, foot);
+        var turn = AnkleTurn.Flat(ankle, foot, sole);
+        return ankle.Y + sole.Min(p => Vector3.Transform(p.Place - ankle, turn).Y);
+    }
+
+    /// <summary>Between the heel and the front of each shoe, or null if it is made to stand on one of them only.</summary>
+    private float? MiddleOf(char side)
+    {
+        if (_middles.TryGetValue(side, out var known))
+            return known;
+
+        var sole = _points.Where(p => p.Side == side).ToList();
         var made = sole.Min(p => p.Place.Y);
         var low = sole.Where(p => p.Place.Y < made + 0.03f).ToList();
         var middle = (low.Min(p => p.Place.Z) + low.Max(p => p.Place.Z)) / 2f;
-        var ends = new[] { sole.Where(p => p.Place.Z < middle), sole.Where(p => p.Place.Z >= middle) }
-            .Where(end => end.Any()).Select(end => end.MinBy(p => p.Place.Y)).ToList();
-
-        // Measured with the ankle turned flat, as it is drawn like that.
-        var ankle = Ankle with { X = low.Average(p => p.Place.X) };
-        var (at, flat) = (ankle, Quaternion.Identity);
-        if (skins != null && skins.TryGetValue($"j_asi_d_{side}", out var foot) && Vector3.Normalize(new Vector3(foot.M21, foot.M22, foot.M23)) is var up && up.Y is > Flat and < 0.9999999f)
-            (at, flat) = (Vector3.Transform(ankle, foot), Quaternion.CreateFromAxisAngle(Vector3.Normalize(Vector3.Cross(up, Vector3.UnitY)), MathF.Acos(up.Y)));
-
-        var tipped = ends.Select(p => (PlaceOf(p, skins) is { } now ? at.Y + Vector3.Transform(now - at, flat).Y : (float?)null) - (p.Place.Y - made)).Where(h => h != null).Select(h => h!.Value).ToList();
-        var shape = ends.Max(p => p.Place.Y) - made;
-        return tipped.Count == 0 ? Lowest(skins, side) : tipped.Average() + (shape <= BothEnds ? shape : 0f);
+        var (heel, front) = (sole.Where(p => p.Place.Z < middle).ToList(), sole.Where(p => p.Place.Z >= middle).ToList());
+        float? found = heel.Count > 0 && front.Count > 0 && MathF.Abs(heel.Min(p => p.Place.Y) - front.Min(p => p.Place.Y)) <= BothEnds ? middle : null;
+        _middles[side] = found;
+        return found;
     }
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<char, float?> _middles = new();
 
     /// <summary>Where a point is in this pose, or null if none of its bones is there.</summary>
     private static Vector3? PlaceOf(Point point, IReadOnlyDictionary<string, Matrix4x4>? skins)
@@ -170,13 +172,18 @@ public sealed class SolePoints
     }
 
     /// <summary>Where all points of one foot are in this pose.</summary>
-    public void Places(IReadOnlyDictionary<string, Matrix4x4> skins, char side, List<AnkleTurn.SolePoint> into)
+    public void Places(IReadOnlyDictionary<string, Matrix4x4>? skins, char side, List<AnkleTurn.SolePoint> into)
     {
         into.Clear();
+        if (!_points.Any(p => p.Side == side))
+            return;
+
+        var middle = MiddleOf(side);
         foreach (var point in _points)
         {
             if (point.Side == side && PlaceOf(point, skins) is { } place)
-                into.Add(new AnkleTurn.SolePoint(place, point.Pull.Where(p => p.Bone.StartsWith("j_asi_e_", StringComparison.Ordinal)).Sum(p => p.Weight)));
+                into.Add(new AnkleTurn.SolePoint(place, point.Pull.Where(p => p.Bone.StartsWith("j_asi_e_", StringComparison.Ordinal)).Sum(p => p.Weight),
+                    middle is not { } z ? AnkleTurn.End.Whole : point.Place.Z < z ? AnkleTurn.End.Heel : AnkleTurn.End.Front));
         }
     }
 

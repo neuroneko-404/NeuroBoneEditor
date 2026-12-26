@@ -10,17 +10,71 @@ public static class AnkleTurn
     private const float MeantFlat = 8f;
     private const float MeantTipped = 13f;
 
+    /// <summary>In degrees. No shoe has a heel that is more than this too long for its front.</summary>
+    private const float MostSettle = 9f;
+
     /// <summary>In degrees. More than this would look like a broken ankle.</summary>
     private const float Most = 25f;
 
     /// <summary>In meters. An ankle this far off the ground does not reach it, or the character sits or lies in it.</summary>
     private const float DeepestToe = 0.12f;
 
-    /// <summary>A point under the shoe, and how much of it follows the toes, from 0 to 1.</summary>
-    public readonly record struct SolePoint(Vector3 Place, float Toes);
+    /// <summary>Which end of a shoe a point belongs to. Whole is for shoes that are made to stand on one end only.</summary>
+    public enum End { Whole, Heel, Front }
+
+    /// <summary>A point under the shoe, how much of it follows the toes, from 0 to 1, and which end it belongs to.</summary>
+    public readonly record struct SolePoint(Vector3 Place, float Toes, End End);
 
     /// <summary>How far to turn. The toes first, around their own bone, and then the whole foot with them around the ankle.</summary>
     public readonly record struct Turns(Quaternion Ankle, Quaternion Toes);
+
+    /// <summary>
+    /// The turn that puts a foot flat on the ground: first the foot itself, and then the small rest until the heel and the front of the shoe
+    /// are equally low, as in many shoes one of them is a few millimeters longer.
+    /// </summary>
+    /// <param name="part">How much of it, from 0 to 1.</param>
+    public static Quaternion Flat(Vector3 ankle, Matrix4x4 foot, IReadOnlyList<SolePoint> sole, float part = 1f)
+    {
+        var up = Vector3.Normalize(new Vector3(foot.M21, foot.M22, foot.M23));
+        var (forward, axis) = (new Vector3(foot.M31, 0f, foot.M33), Vector3.Cross(up, Vector3.UnitY));
+        var level = axis.Length() > 1e-5f ? Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), MathF.Acos(Math.Clamp(up.Y, -1f, 1f))) : Quaternion.Identity;
+        var degrees = 0f;
+        var toes = Vector3.UnitX;
+        if (forward.Length() > 0.01f && sole.Any(p => p.End == End.Heel) && sole.Any(p => p.End == End.Front))
+        {
+            toes = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
+            // Halving, as the lowest point of a round sole changes while it turns.
+            var (down, high) = (-MostSettle, MostSettle);
+            for (var i = 0; i < 14 && FrontAbove(0f) is > 0.0001f or < -0.0001f; i++)
+            {
+                degrees = (down + high) / 2f;
+                if (FrontAbove(degrees) > 0f)
+                    high = degrees;
+                else
+                    down = degrees;
+            }
+        }
+
+        return Quaternion.Normalize(Quaternion.Slerp(Quaternion.Identity, By(degrees), part));
+
+        Quaternion By(float raised)
+            => Quaternion.CreateFromAxisAngle(toes, raised * MathF.PI / 180f) * level;
+
+        float FrontAbove(float raised)
+        {
+            var (turn, front, heel) = (By(raised), float.PositiveInfinity, float.PositiveInfinity);
+            foreach (var point in sole)
+            {
+                var height = Vector3.Transform(point.Place - ankle, turn).Y;
+                if (point.End == End.Front)
+                    front = MathF.Min(front, height);
+                else
+                    heel = MathF.Min(heel, height);
+            }
+
+            return front - heel;
+        }
+    }
 
     /// <param name="ankle">Where the ankle is.</param>
     /// <param name="ball">Where the bone of the toes is, or null to leave the toes alone.</param>
@@ -37,9 +91,7 @@ public static class AnkleTurn
 
         var tipped = MathF.Acos(Math.Clamp(up.Y, -1f, 1f)) * 180f / MathF.PI;
         var flat = Math.Clamp((MeantTipped - tipped) / (MeantTipped - MeantFlat), 0f, 1f);
-        var level = flat > 0f && tipped > 0.05f
-            ? Quaternion.CreateFromAxisAngle(Vector3.Normalize(Vector3.Cross(up, Vector3.UnitY)), tipped * flat * MathF.PI / 180f)
-            : Quaternion.Identity;
+        var level = flat > 0f ? Flat(ankle, foot, sole, flat) : Quaternion.Identity;
         var turn = new Turns(level, Quaternion.Identity);
 
         // The toes of a foot that is not flat: up until nothing is in the ground anymore, or as far as it helps.
@@ -80,7 +132,7 @@ public static class AnkleTurn
         float Lowest(Turns by)
         {
             var low = float.PositiveInfinity;
-            foreach (var (place, part) in sole)
+            foreach (var (place, part, _) in sole)
             {
                 var at = place;
                 if (part > 0f && ball is { } joint)
