@@ -175,7 +175,8 @@ public class SettingsTab : ITab<MainTabType>
         NeuroStyle.Section("Your feet", string.Empty, NeuroStyle.View);
         var editor = _configuration.EditorConfiguration;
         var changed = Setting("Feet always on the ground", "Measures the shoes you wear and sets your height by itself, also with another body or sculpt. "
-          + "Needs Simple Heels, and is used in place of the height for shoes that you set there. Friends who sync with you and have Simple Heels see it too.",
+          + "Needs Simple Heels, and is used in place of the height for shoes that you set there. While you stand still, your ankles turn a little so your shoes lie flat. "
+          + "Friends who sync with you and have Simple Heels see your height, but not your ankles.",
             editor.FeetOnGround, on => editor.FeetOnGround = on, NeuroNews.IsNew(NeuroNews.FeetOnGround));
         NeuroNews.Seen(_configuration, NeuroNews.FeetOnGround);
         if (changed && editor.FeetOnGround)

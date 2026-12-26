@@ -22,6 +22,10 @@ public static class AnkleTurn
     private const float MostGap = 0.036f;
     private const float Lifted = 0.05f;
 
+    /// <summary>In meters. A shoe this far off the ground shows a gap, and over how much a change goes slowly.</summary>
+    private const float SeenGap = 0.0025f;
+    private const float Slowly = 0.002f;
+
     /// <summary>In meters. A degree more has to bring the shoe at least this much nearer to the ground.</summary>
     private const float CostOfDegree = 0.0005f;
 
@@ -115,7 +119,7 @@ public static class AnkleTurn
             flat = MathF.Max(flat, Math.Clamp((MaybeTipped - tipped) / (MaybeTipped - MaybeFlat), 0f, 1f) * Math.Clamp((NotClose - landed) / (NotClose - Close), 0f, 1f));
         }
 
-        var level = flat > 0f ? Flat(ankle, foot, sole, flat) : Quaternion.Identity;
+        var level = flat > 0f ? Flat(ankle, foot, sole, flat * Helps()) : Quaternion.Identity;
         var turn = new Turns(level, Quaternion.Identity);
 
         // The toes of a foot that is not flat: up until nothing is in the ground anymore, or as far as it helps.
@@ -180,6 +184,15 @@ public static class AnkleTurn
         }
 
         return MathF.Abs(turn.Ankle.W) > 0.9999999f && MathF.Abs(turn.Toes.W) > 0.9999999f ? null : turn;
+
+        // Turning a shoe flat also raises or lowers it a little. When the height of the character was not made for that, such as one typed in by hand,
+        // it could take the shoe off the ground. Then it stays as it was. In between it goes over slowly.
+        float Helps()
+        {
+            var after = Lowest(new Turns(Flat(ankle, foot, sole), Quaternion.Identity)) - ground;
+            var worse = after - MathF.Abs(Lowest(new Turns(Quaternion.Identity, Quaternion.Identity)) - ground);
+            return 1f - Math.Clamp((after - SeenGap) / Slowly, 0f, 1f) * Math.Clamp(worse / Slowly, 0f, 1f);
+        }
 
         float Lowest(Turns by)
         {

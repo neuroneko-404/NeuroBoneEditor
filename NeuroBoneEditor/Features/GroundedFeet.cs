@@ -163,8 +163,12 @@ public sealed partial class GroundedFeet : IDisposable
         if (!_loading && _watch.ShouldLoad(() => BoneSkeletonReader.ModelsKey(player.Address)))
         {
             _watch.Started();
-            if (!Load(player.Address))
+            _loading = true;
+            if (!Load(player.Address, _nodes, soles => (_soles, _newSoles) = (soles, true), () => _loading = false))
+            {
+                _loading = false;
                 _watch.Failed();
+            }
         }
 
         Expect(player.Address);
@@ -414,31 +418,32 @@ public sealed partial class GroundedFeet : IDisposable
     }
 
     /// <summary>Reads the clothes the character wears, as those are what it stands on.</summary>
-    /// <returns>False if the character is not complete yet.</returns>
-    private bool Load(nint address)
+    /// <param name="nodes">A list to read the bones into.</param>
+    /// <param name="loaded">Gets what is under the shoes, not on the main thread.</param>
+    /// <param name="finished">When it is over, also if it did not work.</param>
+    /// <returns>False if the character is not complete yet. Then nothing is called.</returns>
+    private bool Load(nint address, List<BoneNode> nodes, Action<SolePoints> loaded, Action finished)
     {
         var index = BoneSkeletonReader.ObjectIndex(address);
         var found = new global::Penumbra.Api.IpcSubscribers.GetGameObjectResourcePaths(_pi).Invoke(index).FirstOrDefault();
         var worn = (found ?? []).Select(f => (Resolved: f.Key, GamePath: f.Value.FirstOrDefault(p => p.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase)) ?? string.Empty))
             .Where(f => f.GamePath.StartsWith("chara/equipment/", StringComparison.OrdinalIgnoreCase)).ToList();
-        if (worn.Count == 0 || !BoneSkeletonReader.Read(address, _nodes))
+        if (worn.Count == 0 || !BoneSkeletonReader.Read(address, nodes))
             return false;
 
         var parents = new Dictionary<string, string>();
-        foreach (var node in _nodes.Where(n => n.Parent >= 0))
-            parents.TryAdd(node.Name, _nodes[node.Parent].Name);
+        foreach (var node in nodes.Where(n => n.Parent >= 0))
+            parents.TryAdd(node.Name, nodes[node.Parent].Name);
 
         var shown = BoneSkeletonReader.ShownParts(address);
         var race = BoneSkeletonReader.RaceCode(address);
         var deformer = new global::Penumbra.Api.IpcSubscribers.ResolveGameObjectPath(_pi).Invoke(ModelMeshLoader.RacialDeformerPath, index);
-        _loading = true;
         Task.Run(() =>
         {
             try
             {
                 var (parts, status) = ModelMeshLoader.Load(worn, [], Read, deformer, race, parents, shown: shown);
-                _soles = new SolePoints(parts);
-                _newSoles = true;
+                loaded(new SolePoints(parts));
                 _logger.Debug($"Feet on the ground, new clothes: {status}");
             }
             catch (Exception ex)
@@ -447,7 +452,7 @@ public sealed partial class GroundedFeet : IDisposable
             }
             finally
             {
-                _loading = false;
+                finished();
             }
         });
         return true;

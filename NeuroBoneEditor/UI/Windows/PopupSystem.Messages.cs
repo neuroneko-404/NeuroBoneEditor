@@ -48,9 +48,10 @@ public partial class PopupSystem
             "This works through Simple Heels, so that plugin has to be on.\n\n"
           + "- Stand still on flat ground for a moment after you change shoes. Then they are measured.\n"
           + "- It sets a temporary offset in Simple Heels. That is used in place of the heights you saved there. Those are not changed, and come back when you turn this off.\n"
-          + "- Friends see it too, if they sync with you and have Simple Heels.\n"
+          + "- While you stand still, your ankles turn a little so your shoes lie flat. Nothing else on your body moves.\n"
+          + "- Friends see your height, if they sync with you and have Simple Heels. They do not see your ankles turn.\n"
           + "- Sitting, sleeping and emotes with their own height in Simple Heels keep that height.\n"
-          + "- Set a temporary offset yourself? Then this waits until you reset yours.", false, new Vector2(3.5f, 3.2f));
+          + "- Set a temporary offset yourself? Then this waits until you reset yours.", false, new Vector2(3.5f, 3.9f));
 
         RegisterPopup(Messages.TemplateEditorActiveWarning, "Bone Editing Active", "You need to stop bone editing before doing this action.");
         RegisterPopup(Messages.ClipboardDataUnsupported, "Unsupported Clipboard Data", "Clipboard data you are trying to use cannot be used in this version of Neuro Bone Editor.");
