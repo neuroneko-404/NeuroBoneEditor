@@ -43,6 +43,10 @@ public sealed class GroundedFeet : IDisposable
     private const float MostDown = -0.15f;
     private const float MostUp = 0.50f;
 
+    /// <summary>Hips this much higher than when standing, or this far aside (both as a part of the hip height), are held by somebody else.</summary>
+    private const float LiftedUp = 1.15f;
+    private const float LiftedAside = 0.5f;
+
     private readonly PluginConfiguration _configuration;
     private readonly IDalamudPluginInterface _pi;
     private readonly IObjectTable _objects;
@@ -83,6 +87,10 @@ public sealed class GroundedFeet : IDisposable
     private Vector3 _place;
     private (CharacterModes, byte) _mode;
     private bool _failed;
+
+    /// <summary>Carried by somebody, with a plugin such as Slappy &amp; Grabby. Nothing is measured then.</summary>
+    private bool _lifted;
+    private long _nextLiftedLog;
 
     /// <summary>What it does now, for in the settings.</summary>
     public string Status { get; private set; } = string.Empty;
@@ -156,6 +164,14 @@ public sealed class GroundedFeet : IDisposable
         }
 
         Expect(player.Address);
+        if (IsLifted(player.Address, now))
+        {
+            _heights.Clear();
+            _dance.Clear();
+            Status = "Paused: someone carries you.";
+            return;
+        }
+
         Measure(player.Address, player.Position);
         MeasureDance(player.Address);
         if (PoseHeight(player.Address) is not { } offset)
@@ -188,6 +204,32 @@ public sealed class GroundedFeet : IDisposable
 
         if (_commands.ProcessCommand(string.Create(CultureInfo.InvariantCulture, $"/heels temp set height {height:0.0000} silent")))
             _set = height;
+    }
+
+    /// <summary>
+    /// Whether somebody carries the character. The carrying plugin holds the hips at a place in the world, so lowering the character
+    /// makes the feet seem higher, and measuring that would lower it again and again.
+    /// </summary>
+    private bool IsLifted(nint address, long now)
+    {
+        // Jumping, flying and swimming have rules of their own, and move the whole character and not the hips.
+        if (_loading || !BoneSkeletonReader.Read(address, _nodes)
+         || _nodes.FirstOrDefault(n => n.Name == "j_kosi") is not { Name: not null } hips || hips.Rest.Translation.Y < 0.1f)
+            return _lifted = false;
+
+        var tall = hips.Rest.Translation.Y;
+        var aside = new Vector2(hips.Position.X, hips.Position.Z).Length();
+        var lifted = hips.Position.Y > LiftedUp * tall || aside > LiftedAside * tall;
+        if (lifted != _lifted || lifted && now >= _nextLiftedLog)
+        {
+            // Legs that got longer mean that the feet stayed behind while the body was lifted.
+            _nextLiftedLog = now + 2000;
+            var foot = _nodes.FirstOrDefault(n => n.Name == "j_asi_d_l");
+            _logger.Information($"Lifted: {lifted}, hips {hips.Position.Y:0.00} m up and {aside:0.00} m aside (standing {tall:0.00}), "
+                + $"left foot {foot.Position.Y:0.00} m up, legs {LegsOf(_nodes):0.00} m (standing {_legs:0.00}).");
+        }
+
+        return _lifted = lifted;
     }
 
     private static unsafe (CharacterModes, byte) ModeOf(nint address)
