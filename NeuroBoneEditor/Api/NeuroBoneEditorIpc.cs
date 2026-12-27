@@ -26,6 +26,7 @@ public partial class NeuroBoneEditorIpc : IDisposable
     private readonly ActorManager _actorManager;
     private readonly GameObjectService _gameObjectService;
     private readonly CutsceneService _cutsceneService;
+    private readonly Features.GroundedFeet _feet;
     private readonly Configuration.Data.PluginConfiguration _configuration;
 
     private readonly ArmatureChanged _armatureChangedEvent;
@@ -46,7 +47,7 @@ public partial class NeuroBoneEditorIpc : IDisposable
         CutsceneService cutsceneService,
         Configuration.Data.PluginConfiguration configuration,
         ArmatureChanged armatureChangedEvent,
-        TemplateChanged templateChangedEvent)
+        TemplateChanged templateChangedEvent, Features.GroundedFeet feet)
     {
         _pluginInterface = pluginInterface;
         _configuration = configuration;
@@ -62,12 +63,15 @@ public partial class NeuroBoneEditorIpc : IDisposable
 
         EzIPC.Init(this, "CustomizePlus");
 
+        _feet = feet;
+        _feet.SharedChanged += OnFeetChanged;
         _armatureChangedEvent.Subscribe(OnArmatureChanged, ArmatureChanged.Priority.NeuroBoneEditorIpc);
         _templateChangedEvent.Subscribe(OnTemplateChanged, TemplateChanged.Priority.NeuroBoneEditorIpc);
     }
 
     public void Dispose()
     {
+        _feet.SharedChanged -= OnFeetChanged;
         _armatureChangedEvent.Unsubscribe(OnArmatureChanged);
         _templateChangedEvent.Unsubscribe(OnTemplateChanged);
     }

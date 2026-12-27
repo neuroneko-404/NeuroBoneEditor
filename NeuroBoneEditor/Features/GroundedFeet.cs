@@ -121,6 +121,7 @@ public sealed partial class GroundedFeet : IDisposable
         try
         {
             Look(now);
+            Share(now);
             _failed = false;
         }
         catch (Exception ex)
@@ -139,6 +140,7 @@ public sealed partial class GroundedFeet : IDisposable
         if (!_configuration.EditorConfiguration.FeetOnGround)
         {
             Release();
+            Tell(SharedAnkles.None, now);
             (_soles, _doneFor, _offset, _standing, _legs, _done, Status) = (null, null, null, null, 0f, false, string.Empty);
             _still.Forget();
             _watch.Reset();
@@ -305,6 +307,10 @@ public sealed partial class GroundedFeet : IDisposable
         _newSoles = false;
         if (_done && _doneFor is { } old && soles.IsLike(old))
             return;
+
+        // The turns were for the old shoes.
+        Tell(SharedAnkles.None, Environment.TickCount64);
+        _toldAt = 0;
 
         var before = _offset;
         (_done, _offset) = (false, null);

@@ -90,6 +90,9 @@ public partial class NeuroBoneEditorIpc
         {
             var asking = AskingPlugin();
             TidyRoot(convertedProfile, asking);
+            // Others only get the height of "Feet always on the ground" from Simple Heels, so the turn of the ankles goes along with the own body.
+            if (OwnProfile()?.UniqueId == profile.UniqueId)
+                _feet.Shared.AddTo(convertedProfile);
             var json = JsonConvert.SerializeObject(convertedProfile, _ipcProfileSerializerSettings);
             // So the log tells what other players are shown, when they see something else than the user does. Some ask every frame, so only what is new.
             var told = $"{asking} asked for profile {profile.UniqueId}: gave {convertedProfile.Bones.Count} bones, {convertedProfile.Bones.Keys.Count(b => b.StartsWith("j_f_", StringComparison.Ordinal))} of the face.";
@@ -109,6 +112,20 @@ public partial class NeuroBoneEditorIpc
     }
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _told = new();
+
+    /// <summary>The profile the own character wears now.</summary>
+    private Profile? OwnProfile()
+    {
+        var actor = _gameObjectService.GetLocalPlayerActor();
+        return actor.Valid ? _profileManager.GetActiveProfileByActor(actor) : null;
+    }
+
+    /// <summary>The ankles stand differently now, so sync plugins have to ask for the profile again.</summary>
+    private void OnFeetChanged()
+    {
+        if (OwnProfile() is { } profile && _gameObjectService.GetDalamudGameObjectFromActor(_gameObjectService.GetLocalPlayerActor()) is ICharacter player)
+            OnProfileUpdateInternal(player, profile);
+    }
 
     /// <summary>The internal name of the plugin that is asking for a profile now.</summary>
     private string AskingPlugin()

@@ -32,6 +32,13 @@ public sealed class CharacterAnkles
 
     private Rig? _rig;
 
+    /// <summary>The whole turn of each foot, as rotations of the ankle and toe bones themselves. For <see cref="SharedAnkles"/>.</summary>
+    private SharedAnkles _bones = SharedAnkles.None;
+
+    /// <summary>The turns, once both feet have arrived and stay there. Else null.</summary>
+    public SharedAnkles? Settled
+        => _turned['l'] >= 1f && _turned['r'] >= 1f ? _bones : null;
+
     /// <summary>Lets go of both feet at once. After this they turn again slowly.</summary>
     public void Reset()
         => (_turned['l'], _turned['r']) = (0f, 0f);
@@ -90,7 +97,12 @@ public sealed class CharacterAnkles
             var toes = rig.Toes[side];
             Vector3? ball = toes.Length > 0 ? At(toes[0]) : null;
             if (AnkleTurn.Find(ankle, ball, foot, _sole, -above / size) is not { } whole)
+            {
+                Keep(side, Quaternion.Identity, Quaternion.Identity);
                 continue;
+            }
+
+            Keep(side, Own(bones[0], whole.Ankle), ball == null ? Quaternion.Identity : Own(toes[0], whole.Toes));
 
             var slow = part * part * (3f - 2f * part);
             if (ball is { } joint && MathF.Abs(whole.Toes.W) < 0.9999999f)
@@ -111,6 +123,14 @@ public sealed class CharacterAnkles
 
         static float Degrees(Quaternion turn)
             => 2f * MathF.Acos(Math.Clamp(MathF.Abs(turn.W), 0f, 1f)) * 180f / MathF.PI;
+
+        // A turn in the space of the character, written as a rotation of the bone itself, the way a profile holds it. Read before the bone is turned.
+        Quaternion Own(int bone, Quaternion turn)
+        {
+            ref var t = ref pose[bone];
+            var now = new Quaternion(t.Rotation.X, t.Rotation.Y, t.Rotation.Z, t.Rotation.W);
+            return Quaternion.Normalize(Quaternion.Inverse(now) * turn * now);
+        }
 
         Vector3 At(int bone)
             => new(pose[bone].Translation.X, pose[bone].Translation.Y, pose[bone].Translation.Z);
@@ -141,6 +161,9 @@ public sealed class CharacterAnkles
             }
         }
     }
+
+    private void Keep(char side, Quaternion ankle, Quaternion toes)
+        => _bones = side == 'l' ? _bones with { LeftAnkle = ankle, LeftToes = toes } : _bones with { RightAnkle = ankle, RightToes = toes };
 
     private const string Hips = "j_kosi";
 

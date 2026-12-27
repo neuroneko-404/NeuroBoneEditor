@@ -58,6 +58,7 @@ public static class NeuroTheme
     public static IDisposable? OnDark()
         => Light ? Dark() : null;
 
+    /// <summary>Pushes the colors and shapes of the own dark look, until the returned object is disposed.</summary>
     private static IDisposable Dark()
     {
         var pink = new Vector4(0.96f, 0.72f, 0.85f, 1f);

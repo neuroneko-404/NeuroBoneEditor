@@ -23,6 +23,43 @@ public sealed partial class GroundedFeet
     private bool _byHand;
     private bool _turnFailed;
 
+    /// <summary>In milliseconds. A turn has to stay this long before others are told, and they are not told more often than the second.</summary>
+    private const long SteadyFor = 1500, BetweenTelling = 5000;
+
+    private SharedAnkles _seen = SharedAnkles.None;
+    private long _seenSince, _toldAt;
+
+    /// <summary>The turns that go along with the profile that sync plugins get.</summary>
+    public SharedAnkles Shared { get; private set; } = SharedAnkles.None;
+
+    /// <summary><see cref="Shared"/> changed, so sync plugins have to ask for the profile again.</summary>
+    public event Action? SharedChanged;
+
+    /// <summary>Tells others once the feet stand differently for a while. Walking, sitting and dancing keep what they had, like the height.</summary>
+    private void Share(long now)
+    {
+        if (_clientState.IsGPosing || _editor.IsEditorActive || _ankles.Settled is not { } settled)
+        {
+            _seenSince = now;
+            return;
+        }
+
+        if (!settled.IsLike(_seen))
+            (_seen, _seenSince) = (settled, now);
+        else if (now - _seenSince >= SteadyFor && now - _toldAt >= BetweenTelling && !_seen.IsLike(Shared))
+            Tell(_seen, now);
+    }
+
+    private void Tell(SharedAnkles turns, long now)
+    {
+        if (turns == Shared)
+            return;
+
+        (Shared, _toldAt) = (turns, now);
+        _logger.Information("Feet on the ground: told other plugins how the ankles are turned.");
+        SharedChanged?.Invoke();
+    }
+
     /// <summary>Every frame, right before it is drawn.</summary>
     private void OnEdited()
     {
