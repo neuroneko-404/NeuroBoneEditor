@@ -19,11 +19,14 @@ public static class NeuroNews
 
     public const string LookPose = "look_pose";
 
+    public const string OwnColors = "own_colors";
+
     // What is new for everybody since 1.0. Emptied at the next big version.
     private static readonly (string Id, MainTabType Page, SettingsPage Part)[] All =
     [
         (LookInColor, MainTabType.Settings, SettingsPage.Preview),
         (LookPose, MainTabType.Settings, SettingsPage.Preview),
+        (OwnColors, MainTabType.Settings, SettingsPage.Window),
     ];
 
     public static bool IsNew(string id)

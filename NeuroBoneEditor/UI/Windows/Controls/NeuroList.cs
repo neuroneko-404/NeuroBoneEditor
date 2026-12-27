@@ -7,8 +7,10 @@ namespace NeuroBoneEditor.UI.Windows.Controls;
 /// <summary>How the lists on the left of every tab look, so all of them look the same.</summary>
 public static class NeuroList
 {
-    public static readonly Vector4 BrightText = new(0.96f, 0.95f, 0.99f, 1f);
-    public static readonly Vector4 SoftText = new(0.74f, 0.72f, 0.81f, 1f);
+    public static Vector4 BrightText
+        => NeuroTheme.Text;
+    public static Vector4 SoftText
+        => NeuroTheme.Soft;
 
     public static float RowHeight
         => MathF.Round(Im.Style.TextHeight + 10f * ImGuiHelpers.GlobalScale);
@@ -95,7 +97,7 @@ public static class NeuroList
         if (selected)
             Im.Window.DrawList.Shape.RectangleFilled(bounds, Paint(NeuroStyle.Selected, NeuroStyle.PickedFill), 6f * scale);
         else if (Im.Item.Hovered())
-            Im.Window.DrawList.Shape.RectangleFilled(bounds, Paint(Vector4.One, 0.09f), 6f * scale);
+            Im.Window.DrawList.Shape.RectangleFilled(bounds, Paint(NeuroTheme.Text, 0.09f), 6f * scale);
         return (clicked, bounds);
     }
 

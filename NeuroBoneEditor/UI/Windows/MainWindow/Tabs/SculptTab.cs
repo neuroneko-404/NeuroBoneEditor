@@ -1044,6 +1044,7 @@ public sealed partial class SculptTab : ITab<MainTabType>, IDisposable
         _lastMouse = mouse;
 
         var dl = Im.Window.DrawList;
+        using (NeuroTheme.OnDark())
         using (dl.PushClipRect(new global::ImSharp.Rectangle(min, max), true))
         {
             BodyGuide.DrawStudio(dl, _configuration.EditorConfiguration.StudioNow, min, max, 4f * scale);

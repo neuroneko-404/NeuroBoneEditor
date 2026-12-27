@@ -516,7 +516,7 @@ public partial class NeuroLinkTab : ITab<MainTabType>
                 Im.Text(title);
 
             Im.Line.Same();
-            using (Im.Color.Push(ImGuiColor.Text, new Vector4(0.62f, 0.60f, 0.70f, 1f)))
+            using (Im.Color.Push(ImGuiColor.Text, NeuroTheme.Soft))
                 Im.Text(source);
 
             content();

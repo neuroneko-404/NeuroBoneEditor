@@ -242,7 +242,7 @@ public partial class BoneEditorPanel
         using var colors = Im.Color.Push(ImGuiColor.FrameBackground, TintFrame(DarkenWithMinimumAlpha(ImGuiColor.FrameBackground, 0.52f, 0.78f), 0.30f))
             .Push(ImGuiColor.FrameBackgroundHovered, TintFrame(DarkenWithMinimumAlpha(ImGuiColor.FrameBackgroundHovered, 0.64f, 0.86f), 0.40f))
             .Push(ImGuiColor.FrameBackgroundActive, TintFrame(DarkenWithMinimumAlpha(ImGuiColor.FrameBackgroundActive, 0.76f, 0.94f), 0.50f))
-            .Push(ImGuiColor.Border, edited ? NeuroStyle.Selected with { W = 0.55f } : new Vector4(1f, 1f, 1f, 0.09f))
+            .Push(ImGuiColor.Border, edited ? NeuroStyle.Selected with { W = 0.55f } : NeuroTheme.Ink(0.09f))
             // What you changed stands out from what is still normal.
             .Push(ImGuiColor.Text, edited ? NeuroStyle.TextOn(NeuroStyle.Selected) : NeuroList.SoftText);
         using var style = Im.Style.Push(ImStyleSingle.FrameBorderThickness, ImGuiHelpers.GlobalScale);

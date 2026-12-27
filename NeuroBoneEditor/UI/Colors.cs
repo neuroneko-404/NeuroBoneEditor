@@ -1,4 +1,6 @@
-﻿namespace NeuroBoneEditor.UI;
+﻿using NeuroBoneEditor.UI.Windows.Controls;
+
+namespace NeuroBoneEditor.UI;
 
 /// <summary>The colors the user can change.</summary>
 public enum ColorId
@@ -42,7 +44,23 @@ public static class Colors
 
     /// <summary> Obtain the configured value for a color. </summary>
     public static Rgba32 Value(this ColorId color)
-        => _colors.TryGetValue(color, out var value) ? value : color.Data().DefaultColor;
+        => Readable(_colors.TryGetValue(color, out var value) ? value : color.Data().DefaultColor);
+
+    private static Rgba32 Solid(Vector4 c)
+        => new((byte)(c.X * 255), (byte)(c.Y * 255), (byte)(c.Z * 255), (byte)(c.W * 255));
+
+    /// <summary>These are made for a dark window. On a light theme white becomes the theme's text, and the rest gets deeper.</summary>
+    private static Rgba32 Readable(Rgba32 color)
+    {
+        if (!NeuroTheme.Light)
+            return color;
+
+        var found = color.ToVector();
+        if (found.X == found.Y && found.Y == found.Z)
+            return Solid(found.X > 0.9f ? NeuroTheme.Text : NeuroTheme.Soft);
+
+        return Solid(NeuroTheme.Accent(found));
+    }
 
     /// <summary> Set the configurable colors dictionary to a value. </summary>
     /*public static void SetColors(Configuration config)

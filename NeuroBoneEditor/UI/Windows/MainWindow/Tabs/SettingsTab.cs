@@ -268,8 +268,11 @@ public class SettingsTab : ITab<MainTabType>
 
     private void DrawWindow()
     {
-        NeuroStyle.Section("Opening", string.Empty, NeuroStyle.Choice);
         var ui = _configuration.UISettings;
+        NeuroStyle.Section("Colors", string.Empty, NeuroStyle.Choice);
+        Setting("Use the plugin's own dark colors", "Off: the window follows your Dalamud theme.", ui.OwnColors, on => ui.OwnColors = on, NeuroNews.IsNew(NeuroNews.OwnColors));
+        NeuroNews.Seen(_configuration, NeuroNews.OwnColors);
+        NeuroStyle.Section("Opening", string.Empty, NeuroStyle.Choice);
         var builder = _pluginInterface.UiBuilder;
         Setting("Open when the game starts", "You can always open it with /neuro, /neurobone or /nbe.", ui.OpenWindowAtStart, on => ui.OpenWindowAtStart = on);
         Pick("Start page", "The page this window opens on.", MainWindow.StartPages.Select(p => (p.Page, p.Name, string.Empty)).ToList(), ui.StartPage, page => ui.StartPage = page);

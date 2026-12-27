@@ -11,9 +11,11 @@ public partial class MainWindow
 {
     private readonly record struct Entry(string Name, FontAwesomeIcon Icon, Vector4 Color, string Help);
 
-    private static readonly Vector4 Quiet = new(0.74f, 0.72f, 0.81f, 1f);
+    private static Vector4 Quiet
+        => NeuroTheme.Soft;
 
-    private static readonly (MainTabType Page, Entry Entry)[] Pages =
+    private static (MainTabType Page, Entry Entry)[] Pages
+        =>
     [
         (MainTabType.Templates, new Entry("NeuroTemplates", FontAwesomeIcon.Bone, NeuroStyle.Selected, "Make and change body shapes.")),
         (MainTabType.Profiles, new Entry("NeuroProfiles", FontAwesomeIcon.Users, NeuroStyle.Choice, "Pick which character wears which templates.")),
@@ -23,9 +25,11 @@ public partial class MainWindow
         (MainTabType.StateMonitoring, new Entry("State", FontAwesomeIcon.Bug, Quiet, "Only for finding bugs.")),
     ];
 
-    private static readonly Entry SettingsEntry = new("Settings", FontAwesomeIcon.Cog, Quiet, "Settings of Neuro Bone Editor.");
+    private static Entry SettingsEntry
+        => new("Settings", FontAwesomeIcon.Cog, Quiet, "Settings of Neuro Bone Editor.");
 
-    private static readonly (SettingsPage Page, Entry Entry)[] SettingsPages =
+    private static (SettingsPage Page, Entry Entry)[] SettingsPages
+        =>
     [
         (SettingsPage.General, new Entry("General", FontAwesomeIcon.SlidersH, NeuroStyle.Choice, "Turn everything on or off, your feet on the ground, and what is new.")),
         (SettingsPage.Window, new Entry("Window", FontAwesomeIcon.WindowMaximize, NeuroStyle.Choice, "When this window opens and hides.")),
@@ -99,7 +103,7 @@ public partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var x = MathF.Round(top.X + 8f * scale);
         var end = Im.Cursor.ScreenPosition.Y - Im.Style.ItemSpacing.Y;
-        Im.Window.DrawList.Shape.Line(new Vector2(x, top.Y), new Vector2(x, end), new Rgba32(255, 255, 255, 40), MathF.Max(1f, scale));
+        Im.Window.DrawList.Shape.Line(new Vector2(x, top.Y), new Vector2(x, end), NeuroTheme.InkPaint(0.16f), MathF.Max(1f, scale));
     }
 
     /// <summary>The last row: only the pictures, or the names too. Not in a narrow window, where the names never fit.</summary>
@@ -128,7 +132,7 @@ public partial class MainWindow
 
         var dl = Im.Window.DrawList;
         if (open || hovered)
-            dl.Shape.RectangleFilled(start, start + size, open ? new Rgba32(0, 0, 0, 90) : NeuroList.Paint(Vector4.One, 0.06f), 6f * scale);
+            dl.Shape.RectangleFilled(start, start + size, open ? NeuroList.Paint(NeuroTheme.Shade(0.35f)) : NeuroList.Paint(NeuroTheme.Text, 0.06f), 6f * scale);
         if (open)
             dl.Shape.RectangleFilled(start + new Vector2(0f, 6f * scale), start + new Vector2(3f * scale, size.Y - 6f * scale), NeuroList.Paint(entry.Color), 2f * scale);
         NeuroList.Icon(entry.Icon, start + new Vector2(narrow ? size.X * 0.5f : 22f * scale, size.Y * 0.5f), entry.Color);

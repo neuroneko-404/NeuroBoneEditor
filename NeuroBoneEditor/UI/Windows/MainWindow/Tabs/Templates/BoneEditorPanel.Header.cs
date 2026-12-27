@@ -46,7 +46,7 @@ public partial class BoneEditorPanel
         Im.Separator();
 
         bool isShouldDraw;
-        using (Im.Color.Push(ImGuiColor.Header, new Vector4(0f, 0f, 0f, 0.28f))
+        using (Im.Color.Push(ImGuiColor.Header, NeuroTheme.Shade(0.28f))
                    .Push(ImGuiColor.HeaderHovered, NeuroStyle.Choice with { W = 0.14f })
                    .Push(ImGuiColor.HeaderActive, NeuroStyle.Choice with { W = 0.25f }))
             isShouldDraw = Im.Tree.Header("Change preview character"u8);

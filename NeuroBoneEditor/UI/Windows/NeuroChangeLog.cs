@@ -23,7 +23,7 @@ public class NeuroChangeLog
 
     // Oldest first, new ones at the end. A small version only gets an entry for a new function, and that one stays until the next big version.
     // Then its lines go into the entry of the big version, so only big version numbers are left.
-    private static readonly Action<Changelog>[] Versions = { Add0_1_0_0, Add0_2_0_0, Add0_3_0_0, Add1_0_0_0 };
+    private static readonly Action<Changelog>[] Versions = { Add0_1_0_0, Add0_2_0_0, Add0_3_0_0, Add1_0_0_0, Add1_0_1_6 };
 
     private readonly PluginConfiguration _configuration;
     public readonly Changelog Changelog;
@@ -89,4 +89,8 @@ public class NeuroChangeLog
             .RegisterEntry("NeuroSculpt: the brush strength goes from blue to pink, and shows on black too. (1.0.0.0)"u8)
             .RegisterEntry("Fixed: a modded idle could give a long neck in the 3D view. (1.0.0.0)"u8)
             .RegisterEntry("Whipped since the start: 61 neuros, 1000 min in total (about 17 hours)."u8);
+
+    private static void Add1_0_1_6(Changelog log)
+        => log.NextVersion("Version 1.0.1"u8)
+            .RegisterHighlight("Readable with every Dalamud theme, also light ones: Settings, Window has a switch for it. (1.0.1.6)"u8);
 }

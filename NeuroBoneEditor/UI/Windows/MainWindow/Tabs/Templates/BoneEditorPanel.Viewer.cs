@@ -106,6 +106,7 @@ public partial class BoneEditorPanel
         // The clipping has to end before the panel and the help text, which are outside of it.
         string hint;
         var dl = Im.Window.DrawList;
+        using (NeuroTheme.OnDark())
         using (dl.PushClipRect(new global::ImSharp.Rectangle(min, max), true))
         {
             DrawStudio(dl, min, max, 4f * scale);

@@ -1,5 +1,6 @@
 ﻿using NeuroBoneEditor.Configuration.Data;
 using NeuroBoneEditor.UI.Windows;
+using NeuroBoneEditor.UI.Windows.Controls;
 using NeuroBoneEditor.UI.Windows.MainWindow;
 using Dalamud.Interface;
 
@@ -30,6 +31,9 @@ public class NeuroWindowSystem : IDisposable, IUiService
         _windowSystem.AddWindow(changelog.Changelog);
         _windowSystem.AddWindow(popupSystem);
         _windowSystem.AddWindow(syncHelperWindow);
+        // Draw the windows from here, so the own colors can go around all of them, also the update history.
+        _windowSystem.Dispose();
+        _uiBuilder.Draw += Draw;
         _uiBuilder.OpenMainUi += _mainWindow.Toggle;
         _uiBuilder.OpenConfigUi += _mainWindow.OpenSettings;
 
@@ -38,8 +42,18 @@ public class NeuroWindowSystem : IDisposable, IUiService
         _uiBuilder.DisableUserUiHide = !configuration.UISettings.HideWindowWhenUiHidden;
     }
 
+    private void Draw()
+    {
+        if (!ImSharpConfiguration.IsInitialized)
+            return;
+
+        using var colors = NeuroTheme.Push();
+        ((Dalamud.Interface.Windowing.WindowSystem)_windowSystem).Draw();
+    }
+
     public void Dispose()
     {
+        _uiBuilder.Draw -= Draw;
         _uiBuilder.OpenMainUi -= _mainWindow.Toggle;
         _uiBuilder.OpenConfigUi -= _mainWindow.OpenSettings;
     }

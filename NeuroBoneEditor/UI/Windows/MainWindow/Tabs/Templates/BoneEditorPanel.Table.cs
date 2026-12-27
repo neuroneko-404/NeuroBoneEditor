@@ -26,7 +26,7 @@ public partial class BoneEditorPanel
         using var tableSpacing = Im.Style.PushY(ImStyleDouble.ItemSpacing, 0)
             .Push(ImStyleDouble.CellPadding, new Vector2(6f, 3f) * ImGuiHelpers.GlobalScale)
             .Push(ImStyleSingle.FrameRounding, 5f * ImGuiHelpers.GlobalScale);
-        using var tableColors = Im.Color.Push(ImGuiColor.TableHeaderBackground, new Vector4(0f, 0f, 0f, 0.38f));
+        using var tableColors = Im.Color.Push(ImGuiColor.TableHeaderBackground, NeuroTheme.Shade(0.38f));
         using (var table = Im.Table.Begin(
             "BoneEditorContents"u8,
             showAllColumn ? 6 : 5,

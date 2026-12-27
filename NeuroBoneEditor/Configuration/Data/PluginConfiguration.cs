@@ -61,6 +61,14 @@ public class PluginConfiguration : IPluginConfiguration, ISavable
         public bool MayDelete()
             => DeleteWithoutAsking || DeleteModifier.IsActive();
 
+        /// <summary>Keep the dark look of the plugin, whatever theme Dalamud has. Off: follow that theme.</summary>
+        /// <remarks>Kept in <see cref="NeuroTheme"/>, where every color comes from.</remarks>
+        public bool OwnColors
+        {
+            get => NeuroTheme.OwnColors;
+            set => NeuroTheme.OwnColors = value;
+        }
+
         public bool FoldersDefaultOpen { get; set; } = true;
 
         public bool OpenWindowAtStart { get; set; } = false;

@@ -1,3 +1,4 @@
+using NeuroBoneEditor.UI.Windows.Controls;
 using NeuroBoneEditor.Core.Data;
 using NeuroBoneEditor.Core.Helpers;
 using Dalamud.Interface;
@@ -107,6 +108,8 @@ public partial class BoneEditorPanel
     /// <summary>The numbers of the picked bone, over the view.</summary>
     private void DrawValuesPanel(Vector2 min, Vector2 max)
     {
+        // It lies over the 3D view, so it is dark with every theme.
+        using var dark = NeuroTheme.OnDark();
         if (string.IsNullOrEmpty(_viewSelected))
             return;
 

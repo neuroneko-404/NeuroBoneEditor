@@ -90,11 +90,11 @@ internal static class Constants
 
     internal static class Colors
     {
-        public static Vector4 Normal = new Vector4(1, 1, 1, 1);
-        public static Vector4 Info = new Vector4(0.3f, 0.5f, 1f, 1);
-        public static Vector4 Warning = new Vector4(1, 0.5f, 0, 1);
-        public static Vector4 Error = new Vector4(1, 0, 0, 1);
-        public static Vector4 Active = new Vector4(0, 1, 0, 1);
-        public static Vector4 Favorite = new Vector4(0.9f, 0.8f, 0.4f, 1);
+        public static Vector4 Normal => UI.Windows.Controls.NeuroTheme.Text;
+        public static Vector4 Info => UI.Windows.Controls.NeuroTheme.Accent(new Vector4(0.3f, 0.5f, 1f, 1));
+        public static Vector4 Warning => UI.Windows.Controls.NeuroTheme.Accent(new Vector4(1, 0.5f, 0, 1));
+        public static Vector4 Error => UI.Windows.Controls.NeuroTheme.Accent(new Vector4(1, 0, 0, 1));
+        public static Vector4 Active => UI.Windows.Controls.NeuroTheme.Accent(new Vector4(0, 1, 0, 1));
+        public static Vector4 Favorite => UI.Windows.Controls.NeuroTheme.Accent(new Vector4(0.9f, 0.8f, 0.4f, 1));
     }
 }

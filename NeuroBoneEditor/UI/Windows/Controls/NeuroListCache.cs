@@ -18,8 +18,10 @@ public interface IQuickFilter
 public abstract class NeuroListCache<TData>(FileSystemDrawer<TData> parent) : FileSystemCache<TData>(parent)
     where TData : class, IFileSystemNodeCache
 {
-    protected static readonly Vector4 BrightText = NeuroList.BrightText;
-    protected static readonly Vector4 SoftText = NeuroList.SoftText;
+    protected static Vector4 BrightText
+        => NeuroList.BrightText;
+    protected static Vector4 SoftText
+        => NeuroList.SoftText;
 
     private readonly List<(IFileSystemNode Node, int Depth)> _rows = [];
     private int _total;
@@ -162,7 +164,7 @@ public abstract class NeuroListCache<TData>(FileSystemDrawer<TData> parent) : Fi
         var hovered = Im.Item.Hovered();
         var dragging = Im.DragDrop.PeekPayload().Valid;
         if (hovered && !node.Selected)
-            dl.Shape.RectangleFilled(bounds, Paint(Vector4.One, 0.09f), 6f * scale);
+            dl.Shape.RectangleFilled(bounds, Paint(NeuroTheme.Text, 0.09f), 6f * scale);
 
         if (node is IFileSystemFolder folder && data is FileSystemFolderCache folderData)
         {

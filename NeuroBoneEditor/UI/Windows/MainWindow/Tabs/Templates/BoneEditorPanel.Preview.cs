@@ -180,6 +180,7 @@ public partial class BoneEditorPanel
 
         var clicked = false;
         var dl = Im.Window.DrawList;
+        using (NeuroTheme.OnDark())
         using (dl.PushClipRect(new global::ImSharp.Rectangle(min, max), true))
         {
             DrawStudio(dl, min, max, 4f * scale);
