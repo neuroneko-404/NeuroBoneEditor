@@ -129,7 +129,10 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
                 // Mods with several choices keep all of them in one model, and only bring the material of the one you picked.
                 // The game does not show the others. Skin always has to be there, and a model without any material is more likely our fault.
                 Missing.Add(name);
-                if (!SkinRegex().IsMatch(name[(name.LastIndexOf('/') + 1)..]) && model.Part.Materials.Values.Any(m => PathsOf(model, m).Any(p => Read(p) is { Length: > 0 })))
+                // A tail without its material is not shown by the game. Mods use that to take a piece of it away.
+                if (model.Slot == 12)
+                    found[i] = [Nothing];
+                else if (!SkinRegex().IsMatch(name[(name.LastIndexOf('/') + 1)..]) && model.Part.Materials.Values.Any(m => PathsOf(model, m).Any(p => Read(p) is { Length: > 0 })))
                     found[i] = [Nothing];
                 return;
             }
@@ -163,6 +166,12 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
         }
     }
 
+    /// <summary>
+    /// The second clan of a race, such as Xaela. Where it has no face of its own, the game takes the one of the first clan,
+    /// with its own skin: number 101 instead of 1.
+    /// </summary>
+    public bool SecondClan { get; init; }
+
     /// <summary>Models only name their material. These are the places it can be, the best one first.</summary>
     private IEnumerable<string> PathsOf(Model model, string name)
     {
@@ -182,6 +191,17 @@ public sealed partial class LookPainter(Func<string, byte[]?> read, ushort race,
             yield return known;
 
         var folder = model.GamePath[..Math.Max(0, model.GamePath.IndexOf("/model/", StringComparison.OrdinalIgnoreCase))] + "/material/";
+        const string first = "/obj/face/f00";
+        var at = folder.IndexOf(first, StringComparison.OrdinalIgnoreCase);
+        if (SecondClan && at > 0)
+        {
+            var number = folder.Substring(at + first.Length, 2);
+            var own = folder.Replace($"f00{number}", $"f01{number}");
+            var renamed = file.Replace($"f00{number}", $"f01{number}");
+            yield return own + "v0001/" + renamed;
+            yield return own + renamed;
+        }
+
         if (model.Slot is >= 0 and < 10 or 16)
             yield return $"{folder}v{model.Version:D4}/{file}";
         yield return folder + "v0001/" + file;

@@ -380,14 +380,14 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
                     var colors = LookColors.Of(question.Designs.Select(d => d.Design), question.WornColors, data.GetFile("chara/xls/charamake/human.cmp")?.Data);
                     var models = ModelsToPaint(parts, look, collection, question.RaceNow == race ? question.WornMaterials : []);
                     // First with small textures, which shows colors in a moment. Then the sharp ones take their place.
-                    var first = new LookPainter(path => Read(path, path), race, HasOtherBody(question, race), colors, IsWet(question), question.InFullDetail, _mixed, LookPainter.FirstLook);
+                    var first = new LookPainter(path => Read(path, path), race, HasOtherBody(question, race), colors, IsWet(question), question.InFullDetail, _mixed, LookPainter.FirstLook) { SecondClan = IsSecondClan(question) };
                     first.PaintAll(models);
                     _mixed = first.Made;
                     if (question.Preset != _preset)
                         return;
 
                     (_bones, _parts, _status) = (bones, parts, status);
-                    var painter = new LookPainter(path => Read(path, path), race, HasOtherBody(question, race), colors, IsWet(question), question.InFullDetail, first.Made);
+                    var painter = new LookPainter(path => Read(path, path), race, HasOtherBody(question, race), colors, IsWet(question), question.InFullDetail, first.Made) { SecondClan = IsSecondClan(question) };
                     painter.PaintAll(models);
                     _mixed = painter.Made;
                     if (!painter.Missing.IsEmpty)
@@ -412,6 +412,20 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
             // Materials and textures are only known once the models are read.
             byte[]? Read(string resolved, string gamePath)
             {
+                if (ReadAt(resolved, gamePath) is { } found)
+                    return found;
+
+                foreach (var shared in OtherPlaces(gamePath))
+                {
+                    if (ReadAt(shared, shared) is { } other)
+                        return other;
+                }
+
+                return null;
+            }
+
+            byte[]? ReadAt(string resolved, string gamePath)
+            {
                 if (resolved == gamePath)
                     resolved = Resolve(gamePath);
                 if (Path.IsPathRooted(resolved) && File.Exists(resolved))
@@ -419,14 +433,7 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
                 if (data.FileExists(resolved))
                     return data.GetFile(resolved)?.Data;
                 // A mod can name a file it does not have.
-                if (data.FileExists(gamePath))
-                    return data.GetFile(gamePath)?.Data;
-
-                // Races share hair. Its material is then in the folder of the race in its name.
-                return MaterialRegex().Match(gamePath) is { Success: true } other && other.Groups[2].Value != other.Groups[4].Value
-                    && $"{other.Groups[1].Value}{other.Groups[4].Value}{other.Groups[3].Value}{other.Groups[4].Value}{other.Groups[5].Value}" is var shared
-                    ? Read(shared, shared)
-                    : null;
+                return data.FileExists(gamePath) ? data.GetFile(gamePath)?.Data : null;
             }
         }
         catch (Exception ex)
@@ -461,6 +468,9 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
     /// <summary>Xaela have a skin of their own, and share their race with Raen.</summary>
     private static bool HasOtherBody(Question question, ushort race)
         => race is 1301 or 1401 && CustomizeOf(question, "Clan", question.WornColors.Customize.ElementAtOrDefault(4)) == 12;
+
+    private static bool IsSecondClan(Question question)
+        => CustomizeOf(question, "Clan", question.WornColors.Customize.ElementAtOrDefault(4)) is > 0 and var clan && clan % 2 == 0;
 
     private static bool IsWet(Question question)
         => CustomizeOf(question, "Wetness", 0) != 0;
@@ -893,6 +903,44 @@ public sealed partial class LookModels(IDalamudPluginInterface pi, IDataManager 
         catch (Exception)
         {
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Where else a material can be that is not at the place its name gives. Races share materials: the race in the file name has them
+    /// in its own folder. Many hairstyles have only one, with the Midlanders, while their models still name the race that wears them.
+    /// Without it the hair is drawn as solid strips.
+    /// Materials of old mods can also ask for textures of hair, tails and ears by names that the game does not have any more.
+    /// </summary>
+    internal static IEnumerable<string> OtherPlaces(string gamePath)
+    {
+        if (gamePath.Contains("/obj/hair/", StringComparison.OrdinalIgnoreCase) || gamePath.Contains("/obj/tail/", StringComparison.OrdinalIgnoreCase)
+         || gamePath.Contains("/obj/zear/", StringComparison.OrdinalIgnoreCase))
+        {
+            if (gamePath.EndsWith("_n.tex", StringComparison.OrdinalIgnoreCase))
+                yield return gamePath[..^"_n.tex".Length] + "_norm.tex";
+            if (gamePath.EndsWith("_s.tex", StringComparison.OrdinalIgnoreCase))
+                yield return gamePath[..^"_s.tex".Length] + "_mask.tex";
+        }
+
+        if (MaterialRegex().Match(gamePath) is not { Success: true } m)
+            yield break;
+
+        var (folder, named) = (m.Groups[2].Value, m.Groups[4].Value);
+        string At(string code)
+            => $"{m.Groups[1].Value}{code}{m.Groups[3].Value}{code}{m.Groups[5].Value}";
+
+        if (folder != named)
+            yield return At(named);
+        if (!gamePath.Contains("/obj/hair/", StringComparison.OrdinalIgnoreCase))
+            yield break;
+
+        // The codes of women have an even number of hundreds. Their own Midlanders first, then the other.
+        var woman = int.Parse(named) / 100 % 2 == 0;
+        foreach (var code in (string[])(woman ? ["0201", "0101"] : ["0101", "0201"]))
+        {
+            if (code != named)
+                yield return At(code);
         }
     }
 

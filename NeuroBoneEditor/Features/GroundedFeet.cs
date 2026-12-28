@@ -62,6 +62,12 @@ public sealed partial class GroundedFeet : IDisposable
     private SolePoints? _doneFor;
 
     /// <summary>
+    /// The height of new shoes was only worked out from how the character stood before, which can be centimeters wrong.
+    /// So it is still measured once on these shoes.
+    /// </summary>
+    private bool _check;
+
+    /// <summary>
     /// The number the game has for plain standing. Other ways of standing can hold the feet higher, so a height from one of those is only used
     /// until the character stands plainly. That happens once, as the height of all other shoes is worked out from it.
     /// </summary>
@@ -141,7 +147,7 @@ public sealed partial class GroundedFeet : IDisposable
         {
             Release();
             Tell(SharedAnkles.None, now);
-            (_soles, _doneFor, _offset, _standing, _legs, _done, Status) = (null, null, null, null, 0f, false, string.Empty);
+            (_soles, _doneFor, _offset, _standing, _legs, _done, _check, Status) = (null, null, null, null, 0f, false, false, string.Empty);
             _still.Forget();
             _watch.Reset();
             return;
@@ -296,8 +302,8 @@ public sealed partial class GroundedFeet : IDisposable
     }
 
     /// <summary>
-    /// Works out the height of new shoes, or of bare feet, from how the character stood before. So it is right at once, also in the middle of a dance.
-    /// The same shoes keep their height.
+    /// Works out the height of new shoes, or of bare feet, from how the character stood before. So it is about right at once, also in the middle of a dance.
+    /// <see cref="Measure"/> checks it on these shoes at the next moment of standing still. The same shoes keep their height.
     /// </summary>
     private void Expect(nint address)
     {
@@ -313,14 +319,14 @@ public sealed partial class GroundedFeet : IDisposable
         _toldAt = 0;
 
         var before = _offset;
-        (_done, _offset) = (false, null);
+        (_done, _offset, _check) = (false, null, false);
         _still.Forget();
         if (_standing is not { } stood || stood.Race != BoneSkeletonReader.RaceCode(address) || soles.LowestFlat(stood.Skins) is not { } lowest
          || stood.Rise - lowest * stood.Size is var height && height is < MostDown or > MostUp)
             return;
 
         _logger.Information($"Feet on the ground: {height * 100f:0.00} cm for the new shoes, was {(before ?? 0f) * 100f:0.00} cm.");
-        (_offset, _legs, _doneFor, _done) = (height, stood.Legs, soles, true);
+        (_offset, _legs, _doneFor, _done, _check) = (height, stood.Legs, soles, true, true);
     }
 
     /// <summary>Works out the height from how the character stands now, once for each pair of shoes. Only while standing still: else the last height stays.</summary>
@@ -341,8 +347,17 @@ public sealed partial class GroundedFeet : IDisposable
         // Only another body shape makes a height that is done wrong.
         var legs = LegsOf(_nodes);
         var plain = ((Character*)address)->Timeline.TimelineSequencer.TimelineIds[0] == PlainStanding;
-        if (_done && MathF.Abs(legs / _legs - 1f) < OtherShape && (!plain || _standing is { Plain: true }))
+        var sameShape = MathF.Abs(legs / _legs - 1f) < OtherShape;
+        // Checked in the same kind of standing as before: a height measured plainly is not replaced by one from a way of standing that holds the feet higher.
+        var check = _check && (plain || _standing is not { Plain: true });
+        if (_done && sameShape && !check && (!plain || _standing is { Plain: true }))
             return;
+
+        if (_check && !check && sameShape)
+        {
+            _still.Moved();
+            return;
+        }
 
         var skins = new Dictionary<string, Matrix4x4>();
         foreach (var node in _nodes)
@@ -383,7 +398,7 @@ public sealed partial class GroundedFeet : IDisposable
             return;
 
         _standing = (skins, CharacterSize.Of(address), BoneSkeletonReader.RaceCode(address), legs, offset - now, plain);
-        (_legs, _doneFor, _done) = (legs, soles, true);
+        (_legs, _doneFor, _done, _check) = (legs, soles, true, false);
         _logger.Information($"Feet on the ground: {offset * 100f:0.00} cm stays until there are other shoes.");
     }
 
